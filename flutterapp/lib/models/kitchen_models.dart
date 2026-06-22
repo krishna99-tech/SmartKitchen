@@ -1,0 +1,594 @@
+/// KitchenOS Data Models
+/// Designed around the ESP32 MQTT events:
+///   consumption → weight decreased
+///   refill      → weight increased
+library;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DEVICE
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One paired kitchen scale device
+class KDevice {
+  final String id;
+  final String name;
+  final bool isPaired;
+  final bool isConfigured;
+  final int sensorCount;
+  final List<KSensorConfig> sensors;
+
+  const KDevice({
+    required this.id,
+    this.name = 'My Scale',
+    this.isPaired = false,
+    this.isConfigured = false,
+    this.sensorCount = 1,
+    this.sensors = const [],
+  });
+
+  bool get needsSetup => isPaired && !isConfigured;
+
+  factory KDevice.fromJson(Map<String, dynamic> j) => KDevice(
+        id: (j['deviceId'] ?? j['id']) as String? ?? '',
+        name: j['name'] as String? ?? 'My Scale',
+        isPaired: j.containsKey('isPaired')
+            ? (((j['isPaired'] as num?)?.toInt() ?? 0) == 1)
+            : true,
+        isConfigured: (j['configured'] ?? j['isConfigured']) as bool? ?? false,
+        sensorCount: (j['dataCount'] ?? j['sensorCount'] as num?)?.toInt() ?? 1,
+        sensors: ((j['labels'] ?? j['sensors']) as List?)
+                ?.map((e) => KSensorConfig.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'deviceId': id,
+        'name': name,
+        'isPaired': isPaired ? 1 : 0,
+        'configured': isConfigured,
+        'dataCount': sensorCount,
+        'labels': sensors.map((s) => s.toJson()).toList(),
+      };
+}
+
+/// Per-sensor label + limits configuration
+class KSensorConfig {
+  final int index;
+  final String materialName;
+  final double containerCapacity; // grams
+  final double weeklyHealthLimit; // grams/week (0 = no limit)
+
+  const KSensorConfig({
+    required this.index,
+    required this.materialName,
+    this.containerCapacity = 1000.0,
+    this.weeklyHealthLimit = 0.0,
+  });
+
+  factory KSensorConfig.fromJson(Map<String, dynamic> j) => KSensorConfig(
+        index: (j['index'] as num?)?.toInt() ?? 0,
+        materialName: (j['name'] ?? j['materialName']) as String? ?? 'Material',
+        containerCapacity:
+            (j['capacity'] ?? j['containerCapacity'] as num?)?.toDouble() ??
+                1000.0,
+        weeklyHealthLimit:
+            (j['weeklyLimit'] ?? j['weeklyHealthLimit'] as num?)?.toDouble() ??
+                0.0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'index': index,
+        'name': materialName,
+        'capacity': containerCapacity,
+        'weeklyLimit': weeklyHealthLimit,
+      };
+
+  KSensorConfig copyWith({
+    String? materialName,
+    double? containerCapacity,
+    double? weeklyHealthLimit,
+  }) =>
+      KSensorConfig(
+        index: index,
+        materialName: materialName ?? this.materialName,
+        containerCapacity: containerCapacity ?? this.containerCapacity,
+        weeklyHealthLimit: weeklyHealthLimit ?? this.weeklyHealthLimit,
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LIVE READING (WebSocket push from ESP32 via Lambda)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A single weight reading from all sensors
+class KLiveReading {
+  final String deviceId;
+  final DateTime receivedAt;
+  final List<double?> weights; // grams per sensor slot
+  final String? type;
+  final String? material;
+  final double? amount;
+
+  const KLiveReading({
+    required this.deviceId,
+    required this.receivedAt,
+    required this.weights,
+    this.type,
+    this.material,
+    this.amount,
+  });
+
+  bool get hasData => weights.any((w) => w != null && w >= 0);
+
+  factory KLiveReading.fromJson(Map<String, dynamic> j) => KLiveReading(
+        deviceId: j['deviceId']?.toString() ?? '',
+        receivedAt: j['receivedAt'] != null
+            ? DateTime.tryParse(j['receivedAt'].toString()) ?? DateTime.now()
+            : DateTime.now(),
+        weights: (j['weights'] as List?)
+                ?.map((e) => (e as num?)?.toDouble())
+                .toList() ??
+            [],
+        type: j['type']?.toString(),
+        material: j['material']?.toString(),
+        amount: (j['amount'] as num?)?.toDouble(),
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INVENTORY (from backend kitchen/materials endpoint)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Stock state for one material
+class KMaterialStock {
+  final String name;
+  final double currentGrams;
+  final double capacityGrams;
+  final double usedTodayGrams;
+  final double usedYesterdayGrams;
+  final double usedThisWeekGrams;
+  final double weeklyLimitGrams;
+  final double stockPercent;
+  final bool weeklyLimitBreached;
+  final double weeklyUsedPercent;
+  final String lastUpdated;
+  final double? lastConsumedGrams;
+  final int? lastConsumedAt;
+
+  const KMaterialStock({
+    required this.name,
+    this.currentGrams = 0,
+    this.capacityGrams = 0,
+    this.usedTodayGrams = 0,
+    this.usedYesterdayGrams = 0,
+    this.usedThisWeekGrams = 0,
+    this.weeklyLimitGrams = 0,
+    this.stockPercent = 0,
+    this.weeklyLimitBreached = false,
+    this.weeklyUsedPercent = 0,
+    this.lastUpdated = '',
+    this.lastConsumedGrams,
+    this.lastConsumedAt,
+  });
+
+  KMaterialStock copyWith({
+    String? name,
+    double? currentGrams,
+    double? capacityGrams,
+    double? usedTodayGrams,
+    double? usedYesterdayGrams,
+    double? usedThisWeekGrams,
+    double? weeklyLimitGrams,
+    double? stockPercent,
+    bool? weeklyLimitBreached,
+    double? weeklyUsedPercent,
+    String? lastUpdated,
+    double? lastConsumedGrams,
+    int? lastConsumedAt,
+  }) {
+    return KMaterialStock(
+      name: name ?? this.name,
+      currentGrams: currentGrams ?? this.currentGrams,
+      capacityGrams: capacityGrams ?? this.capacityGrams,
+      usedTodayGrams: usedTodayGrams ?? this.usedTodayGrams,
+      usedYesterdayGrams: usedYesterdayGrams ?? this.usedYesterdayGrams,
+      usedThisWeekGrams: usedThisWeekGrams ?? this.usedThisWeekGrams,
+      weeklyLimitGrams: weeklyLimitGrams ?? this.weeklyLimitGrams,
+      stockPercent: stockPercent ?? this.stockPercent,
+      weeklyLimitBreached: weeklyLimitBreached ?? this.weeklyLimitBreached,
+      weeklyUsedPercent: weeklyUsedPercent ?? this.weeklyUsedPercent,
+      lastUpdated: lastUpdated ?? this.lastUpdated,
+      lastConsumedGrams: lastConsumedGrams ?? this.lastConsumedGrams,
+      lastConsumedAt: lastConsumedAt ?? this.lastConsumedAt,
+    );
+  }
+
+  /// Inventory fill level 0–1
+  double get fillFraction => stockPercent > 0
+      ? (stockPercent / 100).clamp(0.0, 1.0)
+      : (capacityGrams > 0
+          ? (currentGrams / capacityGrams).clamp(0.0, 1.0)
+          : 0.0);
+
+  /// Health fraction 0–1 (weekly intake vs limit)
+  double get healthFraction =>
+      weeklyLimitGrams > 0 ? (weeklyUsedPercent / 100).clamp(0.0, 1.0) : 0.0;
+
+  InventoryLevel get inventoryLevel {
+    final f = fillFraction;
+    if (f <= 0.1) return InventoryLevel.critical;
+    if (f <= 0.25) return InventoryLevel.low;
+    if (f <= 0.5) return InventoryLevel.medium;
+    return InventoryLevel.full;
+  }
+
+  HealthLevel get healthLevel {
+    if (weeklyLimitGrams <= 0) return HealthLevel.noLimit;
+    if (weeklyLimitBreached || weeklyUsedPercent >= 100) {
+      return HealthLevel.exceeded;
+    }
+    if (weeklyUsedPercent >= 80) return HealthLevel.warning;
+    return HealthLevel.good;
+  }
+
+  factory KMaterialStock.fromJson(Map<String, dynamic> j) => KMaterialStock(
+        name: (j['name'] ?? j['material']) as String? ?? '',
+        currentGrams:
+            (j['currentGrams'] ?? j['currentWeight'] as num?)?.toDouble() ?? 0,
+        capacityGrams:
+            (j['capacityGrams'] ?? j['capacity'] as num?)?.toDouble() ?? 0,
+        usedTodayGrams:
+            (j['usedTodayGrams'] ?? j['consumedToday'] as num?)?.toDouble() ??
+                0,
+        usedYesterdayGrams:
+            (j['usedYesterdayGrams'] ?? j['consumedYesterday'] as num?)?.toDouble() ??
+                0,
+        usedThisWeekGrams:
+            (j['usedThisWeekGrams'] ?? j['consumedThisWeek'] as num?)
+                    ?.toDouble() ??
+                0,
+        weeklyLimitGrams:
+            (j['healthLimitGrams'] ?? j['weeklyLimit'] as num?)?.toDouble() ??
+                0,
+        stockPercent: (j['stockPercent'] as num?)?.toDouble() ?? 0,
+        weeklyLimitBreached:
+            (j['weeklyLimitBreached'] ?? j['weeklyLimitExceeded']) as bool? ??
+                false,
+        weeklyUsedPercent: (j['weeklyPercent'] as num?)?.toDouble() ?? 0,
+        lastUpdated: j['lastUpdated']?.toString() ?? '',
+        lastConsumedGrams: (j['lastConsumedGrams'] as num?)?.toDouble(),
+        lastConsumedAt: (j['lastConsumedAt'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'material': name,
+        'currentWeight': currentGrams,
+        'capacity': capacityGrams,
+        'consumedToday': usedTodayGrams,
+        'consumedYesterday': usedYesterdayGrams,
+        'consumedThisWeek': usedThisWeekGrams,
+        'weeklyLimit': weeklyLimitGrams,
+        'stockPercent': stockPercent,
+        'weeklyLimitExceeded': weeklyLimitBreached,
+        'weeklyPercent': weeklyUsedPercent,
+        'lastUpdated': lastUpdated,
+      };
+}
+
+enum InventoryLevel { full, medium, low, critical }
+
+enum HealthLevel { good, warning, exceeded, noLimit }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONSUMPTION EVENT (from kitchen/activity endpoint)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One event (consumption or refill) in the activity feed
+class KEvent {
+  final String type; // 'consumption' | 'refill' | 'alert'
+  final String material;
+  final double amountGrams;
+  final DateTime happenedAt;
+  final String title;
+  final String detail;
+
+  const KEvent({
+    required this.type,
+    required this.material,
+    required this.amountGrams,
+    required this.happenedAt,
+    this.title = '',
+    this.detail = '',
+  });
+
+  bool get isConsumption => type == 'consumption';
+  bool get isRefill => type == 'refill';
+  bool get isAlert => type == 'alert';
+
+  factory KEvent.fromJson(Map<String, dynamic> j) {
+    DateTime dt;
+    final ts = j['happenedAt'] ?? j['timestamp'];
+    try {
+      if (ts is num) {
+        dt = DateTime.fromMillisecondsSinceEpoch((ts * 1000).toInt());
+      } else if (ts is String) {
+        final n = num.tryParse(ts);
+        dt = n != null
+            ? DateTime.fromMillisecondsSinceEpoch((n * 1000).toInt())
+            : DateTime.parse(ts).toLocal();
+      } else {
+        dt = DateTime.now();
+      }
+    } catch (_) {
+      dt = DateTime.now();
+    }
+
+    // Support both API format and raw DB format
+    String eventType = j['type']?.toString() ?? 'consumption';
+    if (j.containsKey('isRefill') && j['isRefill'] == true) {
+      eventType = 'refill';
+    } else if (j.containsKey('isConsumption') && j['isConsumption'] == true) {
+      eventType = 'consumption';
+    }
+
+    return KEvent(
+      type: eventType,
+      material: j['material']?.toString() ?? '',
+      amountGrams: (j['amountGrams'] ?? j['amount'] as num?)?.toDouble() ?? 0,
+      happenedAt: dt,
+      title: j['title']?.toString() ?? '',
+      detail: j['description']?.toString() ?? '',
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ANALYTICS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Aggregated consumption for one material over a period
+class KConsumptionSummary {
+  final String material;
+  final double totalConsumedGrams;
+  final double totalRefilledGrams;
+  final double currentGrams;
+  final double capacityGrams;
+  final double weeklyLimitGrams;
+  final bool limitExceeded;
+
+  const KConsumptionSummary({
+    required this.material,
+    this.totalConsumedGrams = 0,
+    this.totalRefilledGrams = 0,
+    this.currentGrams = 0,
+    this.capacityGrams = 0,
+    this.weeklyLimitGrams = 0,
+    this.limitExceeded = false,
+  });
+
+  factory KConsumptionSummary.fromJson(Map<String, dynamic> j) =>
+      KConsumptionSummary(
+        material: j['material'] as String? ?? '',
+        totalConsumedGrams:
+            (j['consumedThisWeekGrams'] ?? j['consumed'] as num?)?.toDouble() ??
+                0,
+        totalRefilledGrams:
+            (j['totalRefilledGrams'] ?? j['refilled'] as num?)?.toDouble() ?? 0,
+        currentGrams:
+            (j['currentGrams'] ?? j['currentWeight'] as num?)?.toDouble() ?? 0,
+        capacityGrams:
+            (j['capacityGrams'] ?? j['capacity'] as num?)?.toDouble() ?? 0,
+        weeklyLimitGrams:
+            (j['weeklyLimitGrams'] ?? j['weeklyLimit'] as num?)?.toDouble() ??
+                0,
+        limitExceeded:
+            (j['isBreached'] ?? j['limitExceeded']) as bool? ?? false,
+      );
+}
+
+/// History point for timeline charts
+class KTimePoint {
+  final DateTime time;
+  final List<double?> values;
+
+  const KTimePoint({required this.time, required this.values});
+
+  factory KTimePoint.fromJson(Map<String, dynamic> j) {
+    DateTime dt;
+    final ts = j['timestamp'];
+    try {
+      final n = ts is num ? ts : num.tryParse(ts.toString()) ?? 0;
+      dt = DateTime.fromMillisecondsSinceEpoch((n * 1000).toInt());
+    } catch (_) {
+      dt = DateTime.now();
+    }
+    return KTimePoint(
+      time: dt,
+      values: (j['values'] as List?)
+              ?.map((e) => (e as num?)?.toDouble())
+              .toList() ??
+          [],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PREDICTIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+class KPrediction {
+  final String material;
+  final int daysRemaining;
+  final double dailyAvgGrams;
+  final double currentGrams;
+  final double stockPercent;
+  final double trendPercent; // positive = increasing usage
+
+  const KPrediction({
+    required this.material,
+    this.daysRemaining = 0,
+    this.dailyAvgGrams = 0,
+    this.currentGrams = 0,
+    this.stockPercent = 0,
+    this.trendPercent = 0,
+  });
+
+  factory KPrediction.fromJson(Map<String, dynamic> j) => KPrediction(
+        material: j['material'] as String? ?? '',
+        daysRemaining:
+            (j['daysRemaining'] ?? j['remainingDays'] as num?)?.toInt() ?? 0,
+        dailyAvgGrams:
+            (j['dailyAvgGrams'] ?? j['dailyAverage'] as num?)?.toDouble() ?? 0,
+        currentGrams:
+            (j['currentGrams'] ?? j['currentWeight'] as num?)?.toDouble() ?? 0,
+        stockPercent: (j['stockPercent'] as num?)?.toDouble() ?? 0,
+        trendPercent: (j['trendPercent'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SHOPPING LIST
+// ─────────────────────────────────────────────────────────────────────────────
+
+class KShoppingItem {
+  final String material;
+  final double currentGrams;
+  final double targetGrams;
+  final String urgency; // 'Critical' | 'Low' | 'OK'
+
+  const KShoppingItem({
+    required this.material,
+    this.currentGrams = 0,
+    this.targetGrams = 0,
+    this.urgency = 'OK',
+  });
+
+  factory KShoppingItem.fromJson(Map<String, dynamic> j) => KShoppingItem(
+        material: (j['name'] ?? j['material']) as String? ?? '',
+        currentGrams:
+            (j['currentGrams'] ?? j['currentWeight'] as num?)?.toDouble() ?? 0,
+        targetGrams:
+            (j['capacityGrams'] ?? j['target'] as num?)?.toDouble() ?? 0,
+        urgency: (j['urgency'] ?? j['status']) as String? ?? 'OK',
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// KITCHEN SCORE / INSIGHTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+class KKitchenScore {
+  final int score; // 0–100
+  final List<String> aiObservations;
+  final int lowStockCount;
+  final int limitBreachCount;
+  final double usedTodayGrams;
+  final double usedWeekGrams;
+  final double usedMonthGrams;
+  final int refillsThisMonth;
+  final int cookingSessionsThisMonth;
+  final int? peakHour;
+  final String? peakDayName;
+
+  const KKitchenScore({
+    this.score = 0,
+    this.aiObservations = const [],
+    this.lowStockCount = 0,
+    this.limitBreachCount = 0,
+    this.usedTodayGrams = 0,
+    this.usedWeekGrams = 0,
+    this.usedMonthGrams = 0,
+    this.refillsThisMonth = 0,
+    this.cookingSessionsThisMonth = 0,
+    this.peakHour,
+    this.peakDayName,
+  });
+
+  factory KKitchenScore.fromJson(Map<String, dynamic> j) => KKitchenScore(
+        score: (j['score'] as num?)?.toInt() ?? 0,
+        aiObservations:
+            (j['patterns'] as List?)?.map((e) => e.toString()).toList() ?? [],
+        lowStockCount: (j['lowItemsCount'] as num?)?.toInt() ?? 0,
+        limitBreachCount: (j['weeklyLimitsExceeded'] as num?)?.toInt() ?? 0,
+        usedTodayGrams: (j['totalConsumedToday'] as num?)?.toDouble() ?? 0,
+        usedWeekGrams: (j['totalConsumedWeek'] as num?)?.toDouble() ?? 0,
+        usedMonthGrams: (j['totalConsumedMonth'] as num?)?.toDouble() ?? 0,
+        refillsThisMonth: (j['refillCountMonth'] as num?)?.toInt() ?? 0,
+        cookingSessionsThisMonth:
+            (j['cookingSessionsMonth'] as num?)?.toInt() ?? 0,
+        peakHour: (j['peakUsageHour'] as num?)?.toInt(),
+        peakDayName: j['peakUsageDay'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'score': score,
+        'patterns': aiObservations,
+        'lowItemsCount': lowStockCount,
+        'weeklyLimitsExceeded': limitBreachCount,
+        'totalConsumedToday': usedTodayGrams,
+        'totalConsumedWeek': usedWeekGrams,
+        'totalConsumedMonth': usedMonthGrams,
+        'refillCountMonth': refillsThisMonth,
+        'cookingSessionsMonth': cookingSessionsThisMonth,
+        'peakUsageHour': peakHour,
+        'peakUsageDay': peakDayName,
+      };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTIFICATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum KNotifType { info, success, warning, alert }
+
+class KNotification {
+  final String id;
+  final String title;
+  final String body;
+  final KNotifType type;
+  final DateTime createdAt;
+
+  KNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.type = KNotifType.info,
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+
+  static KNotifType _typeFrom(String s) {
+    switch (s.toLowerCase()) {
+      case 'alert':
+        return KNotifType.alert;
+      case 'warning':
+        return KNotifType.warning;
+      case 'success':
+        return KNotifType.success;
+      default:
+        return KNotifType.info;
+    }
+  }
+
+  factory KNotification.simple(String body, String typeStr,
+          {String title = ''}) =>
+      KNotification(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: title.isEmpty ? _defaultTitle(_typeFrom(typeStr)) : title,
+        body: body,
+        type: _typeFrom(typeStr),
+      );
+
+  static String _defaultTitle(KNotifType t) {
+    switch (t) {
+      case KNotifType.alert:
+        return 'Alert';
+      case KNotifType.warning:
+        return 'Warning';
+      case KNotifType.success:
+        return 'Success';
+      default:
+        return 'Info';
+    }
+  }
+}

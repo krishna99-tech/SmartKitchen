@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "655744647181",
+    "project_id": "smartkitchen-62fa6",
+    "storage_bucket": "smartkitchen-62fa6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:655744647181:android:035d922662bd58919d9544",
+        "android_client_info": {
+          "package_name": "com.slotdev.smartkitchen"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCMMlLR-44wYo0tdU37_EMztIZeq_8MuRI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,272 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: KitchenOS Unified AWS Backend Infrastructure
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 256
+    Runtime: nodejs24.x
+    Environment:
+      Variables:
+        INVENTORY_TABLE: !Ref InventoryTable
+        ACTIVITY_TABLE: !Ref ActivityTable
+        DEVICE_TABLE: !Ref DeviceTable
+        FCM_TOKEN_TABLE: !Ref FcmTokenTable
+        CONNECTIONS_TABLE: !Ref ConnectionsTable
+        WSS_ENDPOINT: !Sub "https://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
+
+Resources:
+  # =========================================================
+  # 1. AWS Cognito (Authentication)
+  # =========================================================
+  KitchenUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: KitchenOS_Users
+      AutoVerifiedAttributes:
+        - email
+      UsernameAttributes:
+        - email
+
+  KitchenUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: KitchenOS_Flutter_App
+      UserPoolId: !Ref KitchenUserPool
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      SupportedIdentityProviders:
+        - COGNITO
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - email
+        - openid
+        - profile
+      AllowedOAuthFlowsUserPoolClient: true
+      CallbackURLs:
+        - "com.slotdev.smartkitchen://callback"
+      LogoutURLs:
+        - "com.slotdev.smartkitchen://callback"
+
+  KitchenUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref KitchenUserPool
+      # Creates a unique domain prefix: kitchenos-123456789012
+      Domain: !Sub "kitchenos-${AWS::AccountId}"
+  # =========================================================
+  # 1. DynamoDB Tables
+  # =========================================================
+  DeviceTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_Devices
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: deviceId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: deviceId
+          KeyType: HASH
+
+  InventoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_Inventory
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: deviceId
+          AttributeType: S
+        - AttributeName: material
+          AttributeType: S
+      KeySchema:
+        - AttributeName: deviceId
+          KeyType: HASH
+        - AttributeName: material
+          KeyType: RANGE
+
+  ActivityTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_Activity
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: deviceId
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: N
+      KeySchema:
+        - AttributeName: deviceId
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+
+  FcmTokenTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_FcmTokens
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+
+  ConnectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_Connections
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: connectionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: connectionId
+          KeyType: HASH
+
+  # =========================================================
+  # 2. Unified Lambda Function (API + IoT)
+  # =========================================================
+  KitchenOSUnifiedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: lambdas/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DeviceTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref InventoryTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ActivityTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FcmTokenTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - iot:Publish
+              Resource: "*"
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*/*"
+      Events:
+        # API Gateway Trigger
+        ProxyApiRoot:
+          Type: Api
+          Properties:
+            Path: /kitchenos/v1/{proxy+}
+            Method: ANY
+
+  # =========================================================
+  # 3. IoT Core Integration (Rule Triggering Unified Lambda)
+  # =========================================================
+  KitchenIotRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: KitchenOS_Telemetry_Rule
+      TopicRulePayload:
+        RuleDisabled: false
+        Sql: "SELECT * FROM 'kitchen/+/data' WHERE event = 'consumption' OR event = 'refill'"
+        Actions:
+          - Lambda:
+              FunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn
+
+  # Permission for IoT Rule to invoke the Lambda
+  KitchenOSUnifiedFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref KitchenOSUnifiedFunction
+      Principal: iot.amazonaws.com
+      SourceArn: !GetAtt KitchenIotRule.Arn
+
+  # =========================================================
+  # 4. WebSocket API
+  # =========================================================
+  KitchenWebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: KitchenOS_WebSocket
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: "$request.body.action"
+
+  WebSocketIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref KitchenWebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${KitchenOSUnifiedFunction.Arn}/invocations"
+
+  ConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref KitchenWebSocketApi
+      RouteKey: "$connect"
+      AuthorizationType: NONE
+      Target: !Join [ "/", [ "integrations", !Ref WebSocketIntegration ] ]
+
+  DisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref KitchenWebSocketApi
+      RouteKey: "$disconnect"
+      AuthorizationType: NONE
+      Target: !Join [ "/", [ "integrations", !Ref WebSocketIntegration ] ]
+
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref KitchenWebSocketApi
+      RouteKey: "$default"
+      AuthorizationType: NONE
+      Target: !Join [ "/", [ "integrations", !Ref WebSocketIntegration ] ]
+      
+  SubscribeRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref KitchenWebSocketApi
+      RouteKey: "subscribe"
+      AuthorizationType: NONE
+      Target: !Join [ "/", [ "integrations", !Ref WebSocketIntegration ] ]
+
+  WebSocketStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref KitchenWebSocketApi
+      StageName: production
+      AutoDeploy: true
+
+  # Permissions for API Gateway to invoke Lambda
+  WebSocketInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref KitchenOSUnifiedFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${KitchenWebSocketApi}/*"
+
+Outputs:
+  KitchenApiUrl:
+    Description: "API Gateway endpoint URL for KitchenOS"
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/kitchenos/v1/"
+  CognitoUserPoolId:
+    Description: "Cognito User Pool ID"
+    Value: !Ref KitchenUserPool
+  CognitoAppClientId:
+    Description: "Cognito App Client ID"
+    Value: !Ref KitchenUserPoolClient
+  CognitoIssuerUrl:
+    Description: "Cognito Issuer URL (for Flutter Auth Service)"
+    Value: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${KitchenUserPool}"
+  KitchenWssUrl:
+    Description: "WebSocket API endpoint URL"
+    Value: !Sub "wss://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
