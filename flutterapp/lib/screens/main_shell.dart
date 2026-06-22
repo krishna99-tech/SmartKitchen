@@ -43,18 +43,84 @@ class _MainShellState extends State<MainShell> {
 
     return Scaffold(
       backgroundColor: isDark ? kSurface00 : kLightBg,
-      body: PageTransitionSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (child, animation, secondaryAnimation) {
-          return FadeThroughTransition(
-            animation: animation,
-            secondaryAnimation: secondaryAnimation,
-            child: child,
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey<int>(_tab),
-          child: _pages[_tab],
+      body: Container(
+        decoration: BoxDecoration(
+          color: isDark ? kSurface00 : kLightBg,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: isDark
+                ? [
+                    const Color(0xFF0F1423), 
+                    const Color(0xFF161F36), 
+                    const Color(0xFF0F1423),
+                  ]
+                : [
+                    const Color(0xFFF0F2FA), 
+                    const Color(0xFFEFEFF6), 
+                    const Color(0xFFF7F7FA),
+                  ],
+            stops: const [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            // Ambient glowing orb top right
+            Positioned(
+              top: -100,
+              right: -100,
+              child: Container(
+                width: 300,
+                height: 300,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isDark ? kNeonViolet.withValues(alpha: 0.06) : kNeonViolet.withValues(alpha: 0.08),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark ? kNeonViolet.withValues(alpha: 0.06) : kNeonViolet.withValues(alpha: 0.08),
+                      blurRadius: 100,
+                      spreadRadius: 50,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Ambient glowing orb bottom left
+            Positioned(
+              bottom: 100,
+              left: -150,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isDark ? kNeonCyan.withValues(alpha: 0.04) : kNeonCyan.withValues(alpha: 0.06),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark ? kNeonCyan.withValues(alpha: 0.04) : kNeonCyan.withValues(alpha: 0.06),
+                      blurRadius: 150,
+                      spreadRadius: 100,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            PageTransitionSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (child, animation, secondaryAnimation) {
+                return FadeThroughTransition(
+                  animation: animation,
+                  secondaryAnimation: secondaryAnimation,
+                  fillColor: Colors.transparent,
+                  child: child,
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey<int>(_tab),
+                child: _pages[_tab],
+              ),
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: Container(

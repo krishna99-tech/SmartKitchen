@@ -12,6 +12,8 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
     
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -19,15 +21,26 @@ class NotificationsScreen extends StatelessWidget {
           if (store.notifications.isNotEmpty)
             TextButton(
               onPressed: store.clearNotifications,
-              child: const Text('Clear All', style: TextStyle(color: kTextSecDark)),
+              child: Text('Clear All', style: TextStyle(color: isDark ? kTextSecDark : kTextSecLight)),
             ),
         ],
       ),
       body: store.notifications.isEmpty
-          ? const Center(
-              child: Text(
-                'No notifications yet',
-                style: TextStyle(color: kTextSecDark, fontSize: 16),
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.notifications_active_outlined,
+                    size: 64,
+                    color: isDark ? kTextSecDark.withValues(alpha: 0.5) : kTextSecLight.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No notifications yet',
+                    style: TextStyle(color: isDark ? kTextSecDark : kTextSecLight, fontSize: 16),
+                  ),
+                ],
               ),
             )
           : ListView.builder(

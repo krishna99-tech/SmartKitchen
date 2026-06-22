@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/theme/colors.dart';
 
@@ -200,44 +201,280 @@ class KProgressBar extends StatelessWidget {
     super.key,
     required this.fraction,
     this.color,
-    this.height = 6,
-    this.radius = 4,
+    this.height = 18,
+    this.radius = 18,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = color ?? kNeonViolet;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return LayoutBuilder(builder: (ctx, constraints) {
+      final liquidWidth = constraints.maxWidth * fraction.clamp(0.0, 1.0);
+      
       return Stack(
         children: [
+          // ── Glass Tube (Empty Backing) ──
           Container(
             height: height,
+            width: double.infinity,
             decoration: BoxDecoration(
-              color: c.withValues(alpha: 0.12),
+              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: isDark ? Colors.white.withValues(alpha: 0.2) : Colors.black.withValues(alpha: 0.1),
+                width: 1.5,
+              ),
             ),
           ),
+          
+          // ── Liquid Fill ──
           AnimatedContainer(
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 1400),
+            curve: Curves.elasticOut, // Elastic bounce to simulate liquid sloshing
             height: height,
-            width: constraints.maxWidth * fraction.clamp(0.0, 1.0),
+            width: liquidWidth,
             decoration: BoxDecoration(
-              color: c,
               borderRadius: BorderRadius.circular(radius),
+              gradient: LinearGradient(
+                colors: [
+                  c.withValues(alpha: 0.6),
+                  c,
+                ],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: c.withValues(alpha: 0.4),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
+                  color: c.withValues(alpha: 0.5),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
                 ),
               ],
+            ),
+            child: Stack(
+              children: [
+                // Top white reflection (liquid gloss)
+                Positioned(
+                  top: 2,
+                  left: 6,
+                  right: 12,
+                  height: height * 0.3,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                // Liquid surface meniscus highlight
+                if (liquidWidth > 16)
+                  Positioned(
+                    right: 2,
+                    top: 2,
+                    bottom: 2,
+                    width: 4,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          
+          // ── Overlaid Glass Glare (3D Cylinder lighting) ──
+          Container(
+            height: height,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              gradient: LinearGradient(
+                colors: [
+                  Colors.white.withValues(alpha: 0.25),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.15),
+                ],
+                stops: const [0.0, 0.4, 1.0],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
             ),
           ),
         ],
       );
     });
   }
+}
+
+/// A 3D glass bowl filled with animated liquid waves
+class LiquidBowl extends StatefulWidget {
+  final double fraction;
+  final Color color;
+  final double size;
+
+  const LiquidBowl({
+    super.key,
+    required this.fraction,
+    required this.color,
+    this.size = 60,
+  });
+
+  @override
+  State<LiquidBowl> createState() => _LiquidBowlState();
+}
+
+class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000))..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    return Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.1),
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          // The liquid wave animation
+          ClipOval(
+            child: AnimatedBuilder(
+              animation: _ctrl,
+              builder: (ctx, _) {
+                return CustomPaint(
+                  painter: _LiquidPainter(
+                    fraction: widget.fraction.clamp(0.0, 1.0),
+                    color: widget.color,
+                    phase: _ctrl.value * 2 * math.pi,
+                  ),
+                  size: Size(widget.size, widget.size),
+                );
+              },
+            ),
+          ),
+          
+          // Glass Glare (3D sphere effect)
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  Colors.white.withValues(alpha: 0.4),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.3),
+                ],
+                stops: const [0.0, 0.5, 1.0],
+                center: const Alignment(-0.3, -0.3),
+                radius: 0.8,
+              ),
+            ),
+          ),
+          
+          // Glossy highlight top-left
+          Positioned(
+            top: widget.size * 0.05,
+            left: widget.size * 0.1,
+            width: widget.size * 0.4,
+            height: widget.size * 0.25,
+            child: Transform.rotate(
+              angle: -0.6,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(widget.size),
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.white.withValues(alpha: 0.6),
+                      Colors.white.withValues(alpha: 0.0),
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LiquidPainter extends CustomPainter {
+  final double fraction;
+  final Color color;
+  final double phase;
+
+  _LiquidPainter({required this.fraction, required this.color, required this.phase});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (fraction <= 0) return;
+
+    final paint1 = Paint()
+      ..color = color.withValues(alpha: 0.5)
+      ..style = PaintingStyle.fill;
+      
+    final paint2 = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    // We add a tiny offset so at fraction 0 or 1 it doesn't clip awkwardly, but it looks fine natively
+    final baseHeight = size.height * (1 - fraction);
+    final amplitude = size.height * 0.06;
+
+    // Draw back wave (offset by Pi)
+    final path1 = Path();
+    path1.moveTo(0, size.height);
+    for (double i = 0; i <= size.width; i += 2) {
+      path1.lineTo(i, baseHeight + math.sin((i / size.width * 2 * math.pi) + phase + math.pi) * amplitude);
+    }
+    path1.lineTo(size.width, size.height);
+    path1.close();
+    canvas.drawPath(path1, paint1);
+
+    // Draw front wave
+    final path2 = Path();
+    path2.moveTo(0, size.height);
+    for (double i = 0; i <= size.width; i += 2) {
+      path2.lineTo(i, baseHeight + math.sin((i / size.width * 2 * math.pi) + phase) * amplitude);
+    }
+    path2.lineTo(size.width, size.height);
+    path2.close();
+    canvas.drawPath(path2, paint2);
+  }
+
+  @override
+  bool shouldRepaint(_LiquidPainter old) => fraction != old.fraction || color != old.color || phase != old.phase;
 }
 
 /// Shimmer loading placeholder block

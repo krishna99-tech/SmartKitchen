@@ -48,10 +48,12 @@ class KAuthService extends ChangeNotifier {
   }
 
   // ── Get fresh token (Amplify auto-refreshes natively) ───────────────────
-  Future<String?> freshToken() async {
+  Future<String?> freshToken({bool force = false}) async {
     if (!_signedIn) return null;
     try {
-      final session = await Amplify.Auth.fetchAuthSession() as CognitoAuthSession;
+      final session = await Amplify.Auth.fetchAuthSession(
+        options: FetchAuthSessionOptions(forceRefresh: force),
+      ) as CognitoAuthSession;
       _idToken = session.userPoolTokensResult.value.idToken.raw;
       return _idToken;
     } catch (e) {
@@ -59,6 +61,8 @@ class KAuthService extends ChangeNotifier {
       return null;
     }
   }
+
+  String? _localNameOverride;
 
   // ── Fetch user info from JWT payload ──────────────────────────────────────────
   Map<String, String> userInfo() {
@@ -71,15 +75,40 @@ class KAuthService extends ChangeNotifier {
       final data = jsonDecode(payload) as Map<String, dynamic>;
       final info = <String, String>{};
       if (data['email'] != null) info['email'] = data['email'].toString();
-      final name = data['name']?.toString() ??
-          '${data['given_name'] ?? ''} ${data['family_name'] ?? ''}'.trim();
-      if (name.isNotEmpty) info['name'] = name;
-      else if (data['cognito:username'] != null) {
-        info['name'] = data['cognito:username'].toString();
+      
+      if (_localNameOverride != null) {
+        info['name'] = _localNameOverride!;
+      } else {
+        final name = data['name']?.toString() ??
+            '${data['given_name'] ?? ''} ${data['family_name'] ?? ''}'.trim();
+        if (name.isNotEmpty) info['name'] = name;
+        else if (data['cognito:username'] != null) {
+          info['name'] = data['cognito:username'].toString();
+        }
       }
+      
+      if (data['sub'] != null) info['userId'] = data['sub'].toString();
       return info;
     } catch (_) {
       return {};
+    }
+  }
+
+  // ── Update User Name ──────────────────────────────────────────────────────
+  Future<bool> updateName(String newName) async {
+    try {
+      await Amplify.Auth.updateUserAttribute(
+        userAttributeKey: AuthUserAttributeKey.name,
+        value: newName,
+      );
+      _localNameOverride = newName;
+      // The updated attribute will be included in the next token refresh.
+      await freshToken(force: true);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('[Auth] update name error: $e');
+      return false;
     }
   }
 }

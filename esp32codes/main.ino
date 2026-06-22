@@ -12,8 +12,8 @@
 // 1. CONFIGURATION – UPDATE THESE
 // ============================================================
 
-const char* WIFI_SSID = "LD207 4G";
-const char* WIFI_PASSWORD = "Password";
+const char* WIFI_SSID = "COE IOT";
+const char* WIFI_PASSWORD = "00000000";
 const char* AWS_IOT_ENDPOINT = "YOUR_AWS_IOT_ENDPOINT.iot.REGION.amazonaws.com";
 const char* DEVICE_ID = "scale_01";  // Must match QR code
 
@@ -34,8 +34,6 @@ const int ADDR_IS_PAIRED = 0;
 const int ADDR_IS_TARED = 1;
 const int ADDR_TARE_OFFSET = 10;
 const int ADDR_LAST_STABLE_WEIGHT = 20;
-const int ADDR_CONSUMED_TODAY = 30;
-const int ADDR_DAILY_LIMIT = 40;
 
 // Thresholds
 const float MIN_EVENT_DELTA = 10.0;
@@ -98,9 +96,10 @@ SemaphoreHandle_t stateMutex;
 SemaphoreHandle_t displayMutex;
 QueueHandle_t eventQueue;
 
-struct EventMessage {
-  char type[16];
-  float amount;
+struct UpdateMessage {
+  float weight;
+  time_t timestamp;
+  bool isTare;
 };
 
 // ============================================================
@@ -111,11 +110,14 @@ char materialName[32] = "Sensor";
 float dailyLimit = 25.0;
 float currentWeight = 0.0;
 float lastStableWeight = 0.0;
-float consumedToday = 0.0;
 float tareOffset = 0.0;
 bool isPaired = false;
 bool isTared = false;
-int currentDay = -1;
+
+// OLED Data from Cloud
+float oledLastConsumedWeight = 0.0;
+char oledLastConsumedDay[10] = "--";
+char oledLastConsumedTime[10] = "--:--";
 
 // Stability tracking (RAM only, reset on boot)
 float weightHistory[STABILITY_SAMPLES];
@@ -126,7 +128,6 @@ bool scaleIsStable = false;
 enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT };
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
-float lastEventDelta = 0.0;
 
 // ============================================================
 // 5. STORAGE HELPERS (Must be called with Mutex OR in Setup)
@@ -173,10 +174,7 @@ void loadStateFromEEPROM() {
   EEPROM.get(ADDR_IS_TARED, isTared);
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
-  EEPROM.get(ADDR_CONSUMED_TODAY, consumedToday);
-  EEPROM.get(ADDR_DAILY_LIMIT, dailyLimit);
 
-  if (isnan(consumedToday) || consumedToday < 0) consumedToday = 0;
   if (isnan(lastStableWeight) || lastStableWeight < 0) lastStableWeight = 0;
 }
 
@@ -184,8 +182,6 @@ void saveStateToEEPROM() {
   EEPROM.put(ADDR_IS_TARED, isTared);
   EEPROM.put(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.put(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
-  EEPROM.put(ADDR_CONSUMED_TODAY, consumedToday);
-  EEPROM.put(ADDR_DAILY_LIMIT, dailyLimit);
   EEPROM.commit();
 }
 
@@ -235,7 +231,7 @@ void drawEvent(float delta) {
   }
 }
 
-void drawMainDashboard(const char* name, float weight, float consumed) {
+void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr) {
   display.setCursor(0, 0);
   display.print(name);
   display.setTextSize(2);
@@ -243,10 +239,10 @@ void drawMainDashboard(const char* name, float weight, float consumed) {
   display.print(weight, 0);
   display.setTextSize(1);
   display.print(" g");
-  display.setCursor(0, 48);
-  display.print("Today: ");
-  display.print(consumed, 0);
-  display.print("g used");
+  display.setCursor(0, 42);
+  display.print("Consumed: "); display.print(lastConsumed, 0); display.print("g");
+  display.setCursor(0, 54);
+  display.print(day); display.print(" "); display.print(timeStr);
 }
 
 // ============================================================
@@ -300,11 +296,22 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     tareOffset = scale.get_offset();
     currentWeight = 0.0;
     lastStableWeight = 0.0;
-    consumedToday = 0.0;
+    oledLastConsumedWeight = 0.0;
+    strcpy(oledLastConsumedDay, "--");
+    strcpy(oledLastConsumedTime, "--:--");
     for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[i] = 0.0;
     historyIndex = 0;
     isTared = true;
     saveStateToEEPROM();
+    
+    // Dispatch tare event to Lambda
+    UpdateMessage msg;
+    msg.weight = 0.0;
+    time_t now; time(&now);
+    msg.timestamp = now;
+    msg.isTare = true;
+    xQueueSend(eventQueue, &msg, portMAX_DELAY);
+    
     xSemaphoreGive(stateMutex);
 
     setUIState(UI_TARE_COMPLETE, 5000);
@@ -330,6 +337,17 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID);
     char buf[256]; serializeJson(confirmDoc, buf);
     mqttClient.publish(topicBuf, buf);
+  }
+  else if (action == "update_dashboard") {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    String matName = doc["materialName"] | "Sensor";
+    matName.toCharArray(materialName, 32);
+    oledLastConsumedWeight = doc["lastConsumedWeight"] | 0.0;
+    String day = doc["lastConsumedDay"] | "--";
+    String timeStr = doc["lastConsumedTime"] | "--:--";
+    day.toCharArray(oledLastConsumedDay, 10);
+    timeStr.toCharArray(oledLastConsumedTime, 10);
+    xSemaphoreGive(stateMutex);
   }
 }
 
@@ -385,19 +403,20 @@ void TaskNetwork(void* pvParameters) {
         mqttClient.loop();
         
         // Process any outgoing telemetry events in the queue
-        EventMessage msg;
+        UpdateMessage msg;
         while (xQueueReceive(eventQueue, &msg, 0) == pdPASS) {
           xSemaphoreTake(stateMutex, portMAX_DELAY);
-          float cw = currentWeight;
           char nameBuf[32]; strcpy(nameBuf, materialName);
           xSemaphoreGive(stateMutex);
 
           StaticJsonDocument<200> doc;
           doc["device"] = DEVICE_ID;
-          doc["event"] = msg.type;
-          doc["amount"] = msg.amount;
-          doc["inventory"] = cw;
           doc["name"] = nameBuf;
+          doc["weight"] = msg.weight;
+          doc["timestamp"] = (long)msg.timestamp;
+          if (msg.isTare) {
+            doc["event"] = "tare";
+          }
 
           char jsonBuffer[256];
           serializeJson(doc, jsonBuffer);
@@ -449,25 +468,18 @@ void TaskSensor(void* pvParameters) {
     if (stableNow && !scaleIsStable) {
       if (currentWeight < 15.0) {
         // Container was removed from scale. Do nothing yet!
-        // We preserve lastStableWeight so when it is placed back, we calculate the true delta.
       } else {
         float delta = lastStableWeight - currentWeight;
         if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
-          EventMessage msg;
-          if (delta > 0) {
-            consumedToday += delta;
-            strcpy(msg.type, "consumption");
-            msg.amount = delta;
-          } else {
-            strcpy(msg.type, "refill");
-            msg.amount = abs(delta);
-          }
+          UpdateMessage msg;
+          msg.weight = currentWeight;
+          time_t now;
+          time(&now);
+          msg.timestamp = now;
+          msg.isTare = false;
+          
           lastStableWeight = currentWeight;
           saveStateToEEPROM();
-          lastEventDelta = delta;
-          
-          currentUIState = UI_EVENT;
-          uiStateTimeout = millis() + 4000;
           
           // Send to Network Task
           xQueueSend(eventQueue, &msg, portMAX_DELAY);
@@ -485,32 +497,17 @@ void TaskSensor(void* pvParameters) {
 // TaskDisplay: Updates OLED (Pinned to Core 1)
 void TaskDisplay(void* pvParameters) {
   while (true) {
-    // Check for day change to reset daily consumption
-    time_t now = time(nullptr);
-    if (now > 1600000000) {
-      struct tm timeinfo;
-      localtime_r(&now, &timeinfo);
-      if (currentDay == -1) {
-        currentDay = timeinfo.tm_yday;
-      } else if (currentDay != timeinfo.tm_yday) {
-        xSemaphoreTake(stateMutex, portMAX_DELAY);
-        consumedToday = 0.0;
-        saveStateToEEPROM();
-        xSemaphoreGive(stateMutex);
-        currentDay = timeinfo.tm_yday;
-      }
-    }
-
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     bool paired = isPaired;
     bool tared = isTared;
     float weight = currentWeight;
-    float consumed = consumedToday;
+    float lastConsumed = oledLastConsumedWeight;
+    char dayStr[10]; strcpy(dayStr, oledLastConsumedDay);
+    char timeStr[10]; strcpy(timeStr, oledLastConsumedTime);
     float limit = dailyLimit;
     char nameBuf[32]; strcpy(nameBuf, materialName);
     UIState ui = currentUIState;
     unsigned long uiTimeout = uiStateTimeout;
-    float deltaVal = lastEventDelta;
     xSemaphoreGive(stateMutex);
 
     xSemaphoreTake(displayMutex, portMAX_DELAY);
@@ -552,12 +549,12 @@ void TaskDisplay(void* pvParameters) {
       drawTareComplete();
     }
     else if (ui == UI_EVENT) {
-      drawEvent(deltaVal);
+      drawMainDashboard(nameBuf, weight, lastConsumed, dayStr, timeStr);
     }
     else {
       if (!paired) drawPairingMode();
       else if (!tared) drawTareComplete(); // Waiting for sync essentially
-      else drawMainDashboard(nameBuf, weight, consumed);
+      else drawMainDashboard(nameBuf, weight, lastConsumed, dayStr, timeStr);
     }
 
     display.display();
@@ -621,7 +618,7 @@ void setup() {
   // Initialize FreeRTOS Primitives
   stateMutex = xSemaphoreCreateMutex();
   displayMutex = xSemaphoreCreateMutex();
-  eventQueue = xQueueCreate(10, sizeof(EventMessage));
+  eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
 
   loadConfigFromSPIFFS();
   loadStateFromEEPROM();
@@ -642,7 +639,6 @@ void setup() {
   if (isPaired && isTared && lastStableWeight > 0) {
     float delta = lastStableWeight - currentWeight;
     if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
-      if (delta > 0) consumedToday += delta;
       lastStableWeight = currentWeight;
       saveStateToEEPROM();
     }

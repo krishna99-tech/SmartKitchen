@@ -8,6 +8,8 @@ import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/charts.dart';
+import '../../widgets/kitchen_widgets.dart';
+import '../material_analysis_screen.dart';
 
 /// HEALTH TAB — dual system: weekly intake vs configured limits
 class HealthTab extends StatefulWidget {
@@ -120,13 +122,23 @@ class _HealthTabState extends State<HealthTab> {
         ),
       ));
     }
-    // ── Health limit overview chart ────────────────────────────────────────
-    widgets.add(Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text('${_range == 'day' ? 'Daily' : _range == 'week' ? 'Weekly' : 'Monthly'} Intake vs Limits',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-    ));
 
+    // ── Kitchen Score ──────────────────────────────────────────────────────
+    if (store.scoreAsync case AsyncData(value: final score)) {
+      widgets.addAll([
+        ScoreBanner(score: score),
+        const SizedBox(height: 16),
+        QuickStatsRow(score: score),
+        const SizedBox(height: 20),
+      ]);
+    } else if (store.scoreAsync case AsyncLoading()) {
+      widgets.addAll([
+        const ShimmerBlock(height: 100, radius: 20),
+        const SizedBox(height: 16),
+        const ShimmerBlock(height: 72, radius: 16),
+        const SizedBox(height: 20),
+      ]);
+    }
     if (store.inventoryAsync case AsyncData(value: final stocks)) {
       if (stocks.isEmpty) {
         widgets.add(EmptyState(
@@ -158,27 +170,6 @@ class _HealthTabState extends State<HealthTab> {
           }).toList();
         }
 
-        // Top Chart
-        widgets.addAll([
-          GlassCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                HealthLimitsChart(stocks: displayStocks),
-                const SizedBox(height: 8),
-                Row(children: [
-                  _Legend(color: kHealthGood,     label: 'Good'),
-                  const SizedBox(width: 12),
-                  _Legend(color: kHealthWarn,     label: 'Warning (80%)'),
-                  const SizedBox(width: 12),
-                  _Legend(color: kHealthExceeded, label: 'Exceeded'),
-                ]),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-        ]);
-
         // Detail Cards Section Title
         widgets.add(const Padding(
           padding: EdgeInsets.only(bottom: 12),
@@ -188,7 +179,18 @@ class _HealthTabState extends State<HealthTab> {
 
         // Detail Cards
         for (int i = 0; i < displayStocks.length; i++) {
-          widgets.addAll([_HealthCard(stock: displayStocks[i], index: i, range: _range), const SizedBox(height: 12)]);
+          final stock = displayStocks[i];
+          final sensorIndex = store.activeDevice?.sensors.indexWhere((s) => s.materialName == stock.name) ?? i;
+          widgets.addAll([
+            _HealthCard(
+              stock: stock, 
+              index: i, 
+              range: _range,
+              sensorIndex: sensorIndex,
+              history: store.consumptionHistory,
+            ), 
+            const SizedBox(height: 12)
+          ]);
         }
       }
     } else if (store.inventoryAsync case AsyncLoading()) {
@@ -196,20 +198,6 @@ class _HealthTabState extends State<HealthTab> {
         const ShimmerBlock(height: 130, radius: 20),
         const SizedBox(height: 12),
         const ShimmerBlock(height: 130, radius: 20),
-      ]);
-    }
-
-    // ── Consumption chart ─────────────────────────────────────────────────
-    if (store.consumptionAsync case AsyncData(value: final list) when list.isNotEmpty) {
-      widgets.addAll([
-        const SizedBox(height: 8),
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: Text('Consumption This Period',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-        ),
-        GlassCard(child: ConsumptionBarChart(data: list)),
-        const SizedBox(height: 20),
       ]);
     }
 
@@ -222,84 +210,179 @@ class _HealthCard extends StatelessWidget {
   final KMaterialStock stock;
   final int index;
   final String range;
+  final int sensorIndex;
+  final List<KTimePoint> history;
 
-  const _HealthCard({required this.stock, required this.index, required this.range});
+  const _HealthCard({
+    required this.stock, 
+    required this.index, 
+    required this.range,
+    required this.sensorIndex,
+    required this.history,
+  });
 
   @override
   Widget build(BuildContext context) {
     final accent = materialAccent(index);
     final (statusLabel, statusColor) = _statusStyle(stock.healthLevel);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GlassCard(
-      borderColor: statusColor.withValues(alpha: 0.3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.favorite_rounded, color: accent, size: 20),
-              const SizedBox(width: 8),
-              Text(stock.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              const Spacer(),
-              NeonBadge(label: statusLabel, color: statusColor),
-            ],
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MaterialAnalysisScreen(
+              stock: stock,
+              sensorIndex: sensorIndex,
+            ),
           ),
-          const SizedBox(height: 14),
-
-          if (stock.weeklyLimitGrams > 0) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('${range == 'day' ? 'Daily' : range == 'week' ? 'Weekly' : 'Monthly'} used', style: Theme.of(context).textTheme.bodyMedium),
-                Text(
-                  '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: statusColor,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            KProgressBar(fraction: stock.healthFraction, color: statusColor, height: 8),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${fmtPct(stock.weeklyUsedPercent)} of weekly limit used',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                Text(
-                  stock.weeklyLimitBreached
-                      ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams)}'
-                      : '${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} remaining',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: statusColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ] else ...[
-            Text(
-              'No weekly health limit set for this material.',
-              style: Theme.of(context).textTheme.bodyMedium,
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: isDark ? kSurface01.withValues(alpha: 0.8) : Colors.white.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: statusColor.withValues(alpha: 0.2), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: statusColor.withValues(alpha: 0.05),
+              blurRadius: 15,
+              offset: const Offset(0, 8),
             ),
           ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Header ─────────────────────────────────────────────────────────
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.favorite_rounded, color: accent, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    stock.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                      letterSpacing: -0.5,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                  ),
+                ),
+                NeonBadge(label: statusLabel, color: statusColor),
+              ],
+            ),
+            const SizedBox(height: 20),
 
-          const Divider(height: 20),
-          Row(
-            children: [
-              _MiniStat(label: todayWithDay(), value: formatWeight(stock.usedTodayGrams)),
-              _MiniStat(label: yesterdayWithDay(), value: formatWeight(stock.usedYesterdayGrams)),
-              _MiniStat(label: 'This Week', value: formatWeight(stock.usedThisWeekGrams)),
+            // ── Health Limits ──────────────────────────────────────────────────
+            if (stock.weeklyLimitGrams > 0) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: statusColor.withValues(alpha: 0.15)),
+                ),
+                child: Row(
+                  children: [
+                    LiquidBowl(
+                      fraction: stock.healthFraction,
+                      color: statusColor,
+                      size: 80,
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${range == 'day' ? 'Daily' : range == 'week' ? 'Weekly' : 'Monthly'} used',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? kTextSecDark : kTextSecLight,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: statusColor,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            stock.weeklyLimitBreached
+                                ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams)}'
+                                : '${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} remaining',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: statusColor,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: isDark ? kTextSecDark : kTextSecLight),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'No weekly health limit set for this material.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? kTextSecDark : kTextSecLight,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              WeightSparkLine(
+                points: history,
+                sensorIndex: sensorIndex,
+                color: accent,
+              ),
             ],
-          ),
-        ],
+
+            const SizedBox(height: 20),
+
+            // ── Mini Stats Footer ─────────────────────────────────────────────
+            Row(
+              children: [
+                _MiniStat(label: 'Today', value: formatWeight(stock.usedTodayGrams), color: accent),
+                _MiniStat(label: 'Yesterday', value: formatWeight(stock.usedYesterdayGrams), color: accent),
+                _MiniStat(label: 'This Week', value: formatWeight(stock.usedThisWeekGrams), color: accent),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -316,19 +399,24 @@ class _HealthCard extends StatelessWidget {
 
 class _MiniStat extends StatelessWidget {
   final String label, value;
-  const _MiniStat({required this.label, required this.value});
+  final Color color;
+  const _MiniStat({required this.label, required this.value, required this.color});
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.labelSmall),
-            Text(value,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? kTextSecDark : kTextSecLight)),
+          const SizedBox(height: 4),
+          Text(value,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color)),
+        ],
+      ),
+    );
+  }
 }
 
 class _Legend extends StatelessWidget {

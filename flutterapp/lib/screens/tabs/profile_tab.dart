@@ -8,8 +8,15 @@ import 'package:glassmorphism/glassmorphism.dart';
 
 
 /// PROFILE TAB — settings, notifications, account, theme toggle
-class ProfileTab extends StatelessWidget {
+class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
+
+  @override
+  State<ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<ProfileTab> {
+  bool _obscureUserId = true;
 
   @override
   Widget build(BuildContext context) {
@@ -17,6 +24,7 @@ class ProfileTab extends StatelessWidget {
     final info  = store.auth.userInfo();
     final name  = store.userName.isEmpty ? (info['name'] ?? 'User') : store.userName;
     final email = store.userEmail.isEmpty ? (info['email'] ?? '') : store.userEmail;
+    final userId = info['userId'] ?? 'Unknown-ID';
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -57,7 +65,7 @@ class ProfileTab extends StatelessWidget {
                         ),
                         child: Center(
                           child: Text(
-                            name.isNotEmpty ? name[0].toUpperCase() : 'K',
+                            email.isNotEmpty ? email[0].toUpperCase() : (name.isNotEmpty ? name[0].toUpperCase() : 'K'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 26,
@@ -71,13 +79,57 @@ class ProfileTab extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(name,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w700, fontSize: 17)),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(name,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700, fontSize: 17),
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                                GestureDetector(
+                                  onTap: () => _editUserName(context, store, name),
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 8.0),
+                                    child: Icon(Icons.edit_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+                                  ),
+                                ),
+                              ],
+                            ),
                             if (email.isNotEmpty)
                               Text(email,
                                   style: Theme.of(context).textTheme.bodyMedium,
                                   overflow: TextOverflow.ellipsis),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _obscureUserId ? 'ID: ••••••••-••••-••••-••••' : 'ID: $userId',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _obscureUserId = !_obscureUserId;
+                                    });
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 8.0),
+                                    child: Icon(
+                                      _obscureUserId ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                      size: 16,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
@@ -294,7 +346,47 @@ class ProfileTab extends StatelessWidget {
     );
   }
 
-
+  void _editUserName(BuildContext context, KitchenStore store, String currentName) {
+    final controller = TextEditingController(text: currentName);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Profile Name'),
+        content: TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            hintText: 'Enter your new name',
+            filled: true,
+            fillColor: Colors.grey.withValues(alpha: 0.1),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final newName = controller.text.trim();
+              if (newName.isNotEmpty && newName != currentName) {
+                Navigator.pop(ctx);
+                await store.auth.updateName(newName);
+              } else {
+                Navigator.pop(ctx);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SectionLabel extends StatelessWidget {

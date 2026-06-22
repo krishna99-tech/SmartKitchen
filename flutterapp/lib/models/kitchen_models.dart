@@ -109,6 +109,7 @@ class KLiveReading {
   final String? type;
   final String? material;
   final double? amount;
+  final double? currentWeightGrams;
 
   const KLiveReading({
     required this.deviceId,
@@ -117,6 +118,7 @@ class KLiveReading {
     this.type,
     this.material,
     this.amount,
+    this.currentWeightGrams,
   });
 
   bool get hasData => weights.any((w) => w != null && w >= 0);
@@ -133,6 +135,7 @@ class KLiveReading {
         type: j['type']?.toString(),
         material: j['material']?.toString(),
         amount: (j['amount'] as num?)?.toDouble(),
+        currentWeightGrams: (j['currentWeightGrams'] as num?)?.toDouble(),
       );
 }
 
@@ -504,6 +507,34 @@ class KKitchenScore {
     this.peakHour,
     this.peakDayName,
   });
+
+  KKitchenScore copyWith({
+    int? score,
+    List<String>? aiObservations,
+    int? lowStockCount,
+    int? limitBreachCount,
+    double? usedTodayGrams,
+    double? usedWeekGrams,
+    double? usedMonthGrams,
+    int? refillsThisMonth,
+    int? cookingSessionsThisMonth,
+    int? peakHour,
+    String? peakDayName,
+  }) {
+    return KKitchenScore(
+      score: score ?? this.score,
+      aiObservations: aiObservations ?? this.aiObservations,
+      lowStockCount: lowStockCount ?? this.lowStockCount,
+      limitBreachCount: limitBreachCount ?? this.limitBreachCount,
+      usedTodayGrams: usedTodayGrams ?? this.usedTodayGrams,
+      usedWeekGrams: usedWeekGrams ?? this.usedWeekGrams,
+      usedMonthGrams: usedMonthGrams ?? this.usedMonthGrams,
+      refillsThisMonth: refillsThisMonth ?? this.refillsThisMonth,
+      cookingSessionsThisMonth: cookingSessionsThisMonth ?? this.cookingSessionsThisMonth,
+      peakHour: peakHour ?? this.peakHour,
+      peakDayName: peakDayName ?? this.peakDayName,
+    );
+  }
 
   factory KKitchenScore.fromJson(Map<String, dynamic> j) => KKitchenScore(
         score: (j['score'] as num?)?.toInt() ?? 0,

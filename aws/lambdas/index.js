@@ -55,34 +55,66 @@ exports.handler = async (event, context) => {
 async function handleIotEvent(event) {
     try {
         const deviceId = event.device || event.deviceId;
-        const type = event.event || event.type;
-        const material = event.name || event.material;
-        const amount = Number(event.amount);
+        const incomingWeight = event.weight;
 
-        if (!deviceId || !material || isNaN(amount)) {
+        if (!deviceId || incomingWeight === undefined) {
             throw new Error("Missing required fields");
         }
 
-        const isConsumption = type === 'consumption';
-        const absoluteAmount = Math.abs(amount);
-        const weightChange = isConsumption ? -absoluteAmount : absoluteAmount;
-
-        // Fetch limits
+        // 1. Fetch material name from device config
         const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
         const deviceData = configResp.Item || {};
         const labels = deviceData.labels || [];
-        const sensorConfig = labels.find(l => l.name === material) || { capacity: 1000, weeklyLimit: 0 };
-        const weeklyLimit = sensorConfig.weeklyLimit || 0;
+        if (labels.length === 0) {
+            console.log("Device not configured with labels yet.");
+            return { statusCode: 200, body: "Device unconfigured" };
+        }
+        
+        const sensorConfig = labels[0] || {}; 
+        const material = event.name || event.material || sensorConfig.name || sensorConfig.materialName;
+        const weeklyLimit = sensorConfig.weeklyLimit || sensorConfig.weeklyHealthLimit || 0;
+        const configuredCapacity = sensorConfig.capacity || sensorConfig.containerCapacity || 0;
 
-        // Fetch current inventory state to check for day/week reset
+        if (!material) {
+            console.log("Material not specified in event or config.");
+            return { statusCode: 200, body: "Material unknown" };
+        }
+
+        // 2. Fetch current inventory state
         const invResp = await docClient.send(new GetCommand({ TableName: INVENTORY_TABLE, Key: { deviceId, material } }));
         let currentInv = invResp.Item || {
             currentWeight: 0,
             consumedToday: 0,
+            consumedYesterday: 0,
             consumedThisWeek: 0,
             capacity: 0,
-            lastConsumedAt: 0
+            lastConsumedAt: 0,
+            lastConsumedAmount: 0
         };
+
+        const oldWeight = currentInv.currentWeight || 0;
+        const delta = incomingWeight - oldWeight;
+        const absoluteDelta = Math.abs(delta);
+        
+        let type = null;
+        let amount = 0;
+        let isConsumption = false;
+
+        const isTare = event.event === 'tare';
+
+        // Threshold for event detection
+        if (isTare) {
+            type = 'tare';
+            amount = 0;
+        } else if (absoluteDelta > 10.0) {
+            amount = absoluteDelta;
+            if (delta < 0) {
+                type = 'consumption';
+                isConsumption = true;
+            } else {
+                type = 'refill';
+            }
+        }
 
         const now = new Date();
         const lastDate = new Date(currentInv.lastConsumedAt || 0);
@@ -105,15 +137,18 @@ async function handleIotEvent(event) {
             }
         }
 
-        const newConsumedToday = (resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? absoluteAmount : 0);
-        const newConsumedThisWeek = (resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? absoluteAmount : 0);
-        const newCurrentWeight = (currentInv.currentWeight || 0) + weightChange;
+        let newConsumedYesterday = currentInv.consumedYesterday || 0;
+        if (resetToday) {
+            // Simplified handling for yesterday
+            newConsumedYesterday = currentInv.consumedToday || 0;
+        }
 
-        // Auto-learn capacity based on highest recorded weight
-        const configuredCapacity = sensorConfig.capacity || 0;
+        const newConsumedToday = (resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? amount : 0);
+        const newConsumedThisWeek = (resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? amount : 0);
+        const newCurrentWeight = incomingWeight;
+
         const capacity = Math.max(configuredCapacity, currentInv.capacity || 0, newCurrentWeight);
 
-        // Health & Stock Checks
         let weeklyLimitExceeded = false;
         let weeklyPercent = 0;
         if (weeklyLimit > 0) {
@@ -121,7 +156,6 @@ async function handleIotEvent(event) {
             if (newConsumedThisWeek > weeklyLimit) weeklyLimitExceeded = true;
         }
 
-        // Calculate stock percent safely
         const stockPercentValue = capacity > 0 ? Math.max(0, Math.min(100, Math.round((newCurrentWeight / capacity) * 100))) : 0;
 
         let extraUpdateExp = "";
@@ -129,12 +163,11 @@ async function handleIotEvent(event) {
         if (isConsumption) {
             extraUpdateExp = ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
             extraExpValues = {
-                ":lca": absoluteAmount,
+                ":lca": amount,
                 ":lcat": Date.now()
             };
         }
 
-        // Write calculated stats back
         const updateParams = {
             TableName: INVENTORY_TABLE,
             Key: { deviceId, material },
@@ -159,42 +192,66 @@ async function handleIotEvent(event) {
         const updateResult = await docClient.send(new UpdateCommand(updateParams));
         const updatedInventory = updateResult.Attributes;
 
-        // Record Activity Timeline
-        await docClient.send(new PutCommand({
-            TableName: ACTIVITY_TABLE,
-            Item: {
+        if (type) {
+            await docClient.send(new PutCommand({
+                TableName: ACTIVITY_TABLE,
+                Item: {
+                    deviceId,
+                    timestamp: Date.now(),
+                    type,
+                    material,
+                    amount,
+                    title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? `Used ${material}` : `Refilled ${material}`),
+                    description: type === 'tare' ? `The container was zeroed (Tared).` : `${amount}g was ${isConsumption ? 'consumed' : 'added'}.`
+                }
+            }));
+
+            const previousStockPercent = capacity > 0 ? Math.max(0, Math.round((oldWeight / capacity) * 100)) : 0;
+            const justBecameLowStock = previousStockPercent >= 10 && stockPercentValue < 10;
+            const previousConsumedWeek = isConsumption ? updatedInventory.consumedThisWeek - amount : updatedInventory.consumedThisWeek;
+            const justBreachedHealth = weeklyLimit > 0 && previousConsumedWeek <= weeklyLimit && updatedInventory.consumedThisWeek > weeklyLimit;
+
+            await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth);
+
+            const wsPayload = {
                 deviceId,
-                timestamp: Date.now(),
                 type,
                 material,
-                amount,
-                title: isConsumption ? `Used ${material}` : `Refilled ${material}`,
-                description: `${amount}g was ${isConsumption ? 'consumed' : 'added'}.`
-            }
-        }));
+                amountGrams: amount,
+                currentWeightGrams: updatedInventory.currentWeight,
+                timestamp: Date.now()
+            };
+            await broadcastWebSocketMessage(deviceId, wsPayload);
+        }
 
-        // Calculate previous state to prevent notification spam
-        const previousWeight = updatedInventory.currentWeight - weightChange;
-        const previousStockPercent = capacity > 0 ? Math.max(0, Math.round((previousWeight / capacity) * 100)) : 0;
+        // Send MQTT back to device for OLED update regardless of event,
+        // so it periodically gets the correct synced display data.
+        let lastConsumedAmount = updatedInventory.lastConsumedAmount || 0;
+        let lastConsumedAt = updatedInventory.lastConsumedAt || 0;
+        let dayName = "--";
+        let timeStr = "--:--";
+        if (lastConsumedAt > 0) {
+            const dt = new Date(lastConsumedAt);
+            const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            dayName = days[dt.getDay()];
+            const hh = String(dt.getHours()).padStart(2, '0');
+            const mm = String(dt.getMinutes()).padStart(2, '0');
+            timeStr = `${hh}:${mm}`;
+        }
 
-        // Check alerts - ONLY trigger if they just crossed the threshold
-        const justBecameLowStock = previousStockPercent >= 10 && stockPercentValue < 10;
-        const previousConsumedWeek = isConsumption ? updatedInventory.consumedThisWeek - absoluteAmount : updatedInventory.consumedThisWeek;
-        const justBreachedHealth = weeklyLimit > 0 && previousConsumedWeek <= weeklyLimit && updatedInventory.consumedThisWeek > weeklyLimit;
-
-        // Send Push Notifications if needed
-        await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth);
-
-        // Broadcast Live Event via WebSockets
-        const payload = {
-            deviceId,
-            type,
-            material,
-            amountGrams: amount,
-            currentWeightGrams: updatedInventory.currentWeight,
-            timestamp: Date.now()
+        const oledPayload = {
+            action: "update_dashboard",
+            materialName: material,
+            currentWeight: updatedInventory.currentWeight,
+            lastConsumedWeight: lastConsumedAmount,
+            lastConsumedDay: dayName,
+            lastConsumedTime: timeStr
         };
-        await broadcastWebSocketMessage(deviceId, payload);
+        
+        await iotClient.send(new PublishCommand({ 
+            topic: `kitchen/${deviceId}/commands`, 
+            payload: Buffer.from(JSON.stringify(oledPayload)) 
+        }));
 
         return { statusCode: 200, body: "IoT Event processed successfully" };
     } catch (err) {

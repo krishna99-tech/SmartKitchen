@@ -14,7 +14,14 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
       formWidget = SignInForm();
       break;
     case AuthenticatorStep.signUp:
-      formWidget = SignUpForm();
+      formWidget = SignUpForm.custom(
+        fields: [
+          SignUpFormField.name(required: true),
+          SignUpFormField.email(required: true),
+          SignUpFormField.password(),
+          SignUpFormField.passwordConfirmation(),
+        ],
+      );
       break;
     case AuthenticatorStep.confirmSignUp:
       formWidget = ConfirmSignUpForm();

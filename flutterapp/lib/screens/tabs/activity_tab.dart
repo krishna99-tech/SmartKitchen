@@ -117,10 +117,40 @@ class _ActivityTabState extends State<ActivityTab> {
           widgets.add(const SizedBox(height: 16));
         }
 
-        // Filtered and grouped events
-        final filtered = _filterMaterial == null
+        // Apply material filter
+        List<KEvent> filtered = _filterMaterial == null
             ? events
             : events.where((e) => e.material == _filterMaterial).toList();
+
+        // Apply time range filter
+        final now = DateTime.now();
+        final todayStart = DateTime(now.year, now.month, now.day);
+        
+        filtered = filtered.where((e) {
+          if (_range == 'day') {
+            final d = e.happenedAt;
+            return d.year == todayStart.year && d.month == todayStart.month && d.day == todayStart.day;
+          } else if (_range == 'week') {
+            return e.happenedAt.isAfter(now.subtract(const Duration(days: 7)));
+          } else if (_range == 'month') {
+            return e.happenedAt.isAfter(now.subtract(const Duration(days: 30)));
+          }
+          return true;
+        }).toList();
+
+        if (filtered.isEmpty) {
+          widgets.add(Padding(
+            padding: const EdgeInsets.only(top: 40),
+            child: EmptyState(
+              icon: Icons.history_toggle_off_rounded,
+              title: 'No activity found',
+              subtitle: _range == 'day' 
+                  ? 'There is no activity data for today. 📉' 
+                  : 'There is no activity data for this time period.',
+            ),
+          ));
+          break; // Stop building content if there are no filtered events
+        }
 
         // Group by date
         final Map<String, List<KEvent>> grouped = {};

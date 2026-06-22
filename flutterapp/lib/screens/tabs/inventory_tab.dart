@@ -8,6 +8,8 @@ import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/kitchen_widgets.dart';
 
+import '../shopping_screen.dart';
+
 /// INVENTORY TAB — stock levels, refill predictions, shopping list
 class InventoryTab extends StatefulWidget {
   const InventoryTab({super.key});
@@ -16,8 +18,7 @@ class InventoryTab extends StatefulWidget {
   State<InventoryTab> createState() => _InventoryTabState();
 }
 
-class _InventoryTabState extends State<InventoryTab>
-    with SingleTickerProviderStateMixin {
+class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderStateMixin {
   late TabController _tabCtrl;
 
   @override
@@ -53,10 +54,7 @@ class _InventoryTabState extends State<InventoryTab>
             SliverAppBar(
               floating: true,
               pinned: true,
-              backgroundColor:
-                  Theme.of(context).brightness == Brightness.dark
-                      ? kSurface00
-                      : kLightBg,
+              backgroundColor: Colors.transparent,
               title: const Text('Inventory',
                   style: TextStyle(fontWeight: FontWeight.w800)),
               bottom: TabBar(
@@ -76,7 +74,7 @@ class _InventoryTabState extends State<InventoryTab>
             controller: _tabCtrl,
             children: [
               _StockLevelsView(store: store),
-              _ShoppingListView(store: store),
+              const ShoppingScreen(isEmbedded: true),
             ],
           ),
         ),
@@ -175,7 +173,6 @@ class _StockDetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent  = materialAccent(colorIndex);
     final invLevel = stock.inventoryLevel;
     final invColor = _invColor(invLevel);
 
@@ -184,74 +181,113 @@ class _StockDetailCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
-          Row(children: [
-            Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                    colors: [accent, accent.withValues(alpha: 0.5)]),
-                borderRadius: BorderRadius.circular(12),
+          Row(
+            children: [
+              // Gauge on the left
+              SizedBox(
+                width: 70,
+                height: 70,
+                child: CustomPaint(
+                  painter: _CircularGaugePainter(
+                    fraction: stock.fillFraction,
+                    color: invColor,
+                    backgroundColor: invColor.withValues(alpha: 0.1),
+                  ),
+                  child: Center(
+                    child: Text(
+                      fmtPct(stock.fillFraction * 100),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: invColor,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              child: const Icon(Icons.kitchen_rounded, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(width: 16),
+              
+              // Details
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            stock.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                        ),
+                        NeonBadge(label: _invLabel(invLevel), color: invColor),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${formatWeight(stock.currentGrams)} / ${formatWeight(stock.capacityGrams)} remaining',
+                      style: TextStyle(
+                        color: Theme.of(context).brightness == Brightness.dark 
+                            ? Colors.white70 : kTextSecLight,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+          Container(height: 1, color: invColor.withValues(alpha: 0.1)),
+          const SizedBox(height: 16),
+
+          // Stats row
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _MiniStat('Used Today', formatWeight(stock.usedTodayGrams), Icons.trending_down_rounded),
+              _MiniStat('This Week', formatWeight(stock.usedThisWeekGrams), Icons.calendar_today_rounded),
+              if (pred != null)
+                _MiniStat('Est. Left', daysLabel(pred!.daysRemaining), Icons.hourglass_bottom_rounded),
+            ],
+          ),
+
+          // Prediction detail
+          // Prediction detail
+          if (pred != null && pred!.dailyAvgGrams > 0) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: invColor.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: invColor.withValues(alpha: 0.1)),
+              ),
+              child: Row(
                 children: [
-                  Text(stock.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  Text(
-                    '${formatWeight(stock.currentGrams)} of ${formatWeight(stock.capacityGrams)}',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  Icon(Icons.insights_rounded, size: 16, color: invColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Avg ${formatWeight(pred!.dailyAvgGrams)}/day. Next refill ~${shortDate(DateTime.now().add(Duration(days: pred!.daysRemaining)))}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(context).brightness == Brightness.dark 
+                            ? Colors.white70 : kTextSecLight,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            NeonBadge(label: _invLabel(invLevel), color: invColor),
-          ]),
-
-          const SizedBox(height: 12),
-
-          // Stock progress
-          KProgressBar(fraction: stock.fillFraction, color: invColor, height: 8),
-          const SizedBox(height: 4),
-          Text(fmtPct(stock.fillFraction * 100),
-              style: TextStyle(
-                  fontSize: 12, color: invColor, fontWeight: FontWeight.w700)),
-
-          const Divider(height: 20),
-
-          // Stats row
-          Row(children: [
-            _MiniStat('Used Today', formatWeight(stock.usedTodayGrams)),
-            _MiniStat('This Week', formatWeight(stock.usedThisWeekGrams)),
-            if (pred != null)
-              _MiniStat('Days Left', daysLabel(pred!.daysRemaining)),
-          ]),
-
-          // Prediction detail
-          if (pred != null && pred!.dailyAvgGrams > 0) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: kNeonCyan.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: kNeonCyan.withValues(alpha: 0.2)),
-              ),
-              child: Row(children: [
-                const Icon(Icons.trending_down_rounded, color: kNeonCyan, size: 18),
-                const SizedBox(width: 8),
-                Expanded(child: Text(
-                  'Using ${formatWeight(pred!.dailyAvgGrams)}/day on average. '
-                  'Will run out in ~${daysLabel(pred!.daysRemaining)}.',
-                  style: const TextStyle(fontSize: 12, color: kNeonCyan),
-                )),
-              ]),
-            ),
-          ],
+          ]
         ],
       ),
     );
@@ -278,17 +314,25 @@ class _StockDetailCard extends StatelessWidget {
 
 class _MiniStat extends StatelessWidget {
   final String label, value;
-  const _MiniStat(this.label, this.value);
+  final IconData? icon;
+  const _MiniStat(this.label, this.value, [this.icon]);
 
   @override
   Widget build(BuildContext ctx) => Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
-                style: const TextStyle(fontSize: 10, color: kTextSecDark)),
-            Text(value,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 12, color: kTextSecDark),
+                  const SizedBox(width: 4),
+                ],
+                Text(label, style: const TextStyle(fontSize: 10, color: kTextSecDark)),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
           ],
         ),
       );
@@ -296,55 +340,175 @@ class _MiniStat extends StatelessWidget {
 
 // ── Shopping List ─────────────────────────────────────────────────────────────
 
-class _ShoppingListView extends StatelessWidget {
-  final KitchenStore store;
-  const _ShoppingListView({required this.store});
+class ShoppingSummaryCard extends StatelessWidget {
+  final Async<List<KShoppingItem>> shoppingState;
+
+  const ShoppingSummaryCard({super.key, required this.shoppingState});
 
   @override
   Widget build(BuildContext context) {
-    return switch (store.shoppingAsync) {
-      AsyncLoading() => const Padding(
-          padding: EdgeInsets.all(16),
-          child: Column(children: [
-            ShimmerBlock(height: 70), SizedBox(height: 12),
-            ShimmerBlock(height: 70), SizedBox(height: 12),
-            ShimmerBlock(height: 70),
-          ]),
-        ),
-      AsyncData(value: final list) when list.isEmpty => EmptyState(
-          icon: Icons.shopping_cart_outlined,
-          title: 'Shopping list is clear!',
-          subtitle: 'All materials are at good levels. Nothing to buy.',
-        ),
-      AsyncData(value: final list) => ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: list.length + 1,
-          itemBuilder: (ctx, i) {
-            if (i == 0) {
-              final critical = list.where((x) => x.urgency == 'Critical').length;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: GradientBanner(
-                  title: critical > 0 ? '$critical Critical Items' : 'Shop Soon',
-                  subtitle: '${list.length} items need restocking',
-                  colors: critical > 0
-                      ? [const Color(0xFFEF4444), const Color(0xFFDC2626)]
-                      : [const Color(0xFFF59E0B), const Color(0xFFD97706)],
-                ),
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ShoppingTile(item: list[i - 1]),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (shoppingState case AsyncData(value: final list)) {
+      if (list.isEmpty) return const SizedBox.shrink();
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ShoppingScreen()),
             );
           },
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  kNeonViolet.withValues(alpha: 0.2),
+                  kNeonViolet.withValues(alpha: 0.05),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: kNeonViolet.withValues(alpha: 0.4),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: kNeonViolet.withValues(alpha: 0.15),
+                  blurRadius: 15,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: kNeonViolet.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.shopping_cart_outlined, color: kNeonViolet, size: 28),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Shopping List',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: kNeonViolet,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${list.length} items running low',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white70 : kTextSecLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: isDark ? Colors.white30 : Colors.black26,
+                  size: 16,
+                ),
+              ],
+            ),
+          ),
         ),
-      AsyncError(message: final msg) => EmptyState(
-          icon: Icons.error_outline,
-          title: 'Could not load shopping list',
-          subtitle: msg,
-        ),
-      _ => const SizedBox.shrink(),
-    };
+      );
+    }
+    
+    return const SizedBox.shrink();
   }
 }
+
+class _CircularGaugePainter extends CustomPainter {
+  final double fraction;
+  final Color color;
+  final Color backgroundColor;
+
+  _CircularGaugePainter({
+    required this.fraction,
+    required this.color,
+    required this.backgroundColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width / 2) - 4; // stroke width padding
+    final strokeWidth = 8.0;
+
+    final bgPaint = Paint()
+      ..color = backgroundColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    final fgPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    // Draw background circle (with a small gap at the bottom)
+    const startAngle = 2.35619; // 135 degrees
+    const sweepAngle = 4.71239; // 270 degrees
+    
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      startAngle,
+      sweepAngle,
+      false,
+      bgPaint,
+    );
+
+    // Draw foreground arc
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      startAngle,
+      sweepAngle * fraction.clamp(0.0, 1.0),
+      false,
+      fgPaint,
+    );
+    
+    // Add glow effect to the foreground
+    final glowPaint = Paint()
+      ..color = color.withValues(alpha: 0.3)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth * 2
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      startAngle,
+      sweepAngle * fraction.clamp(0.0, 1.0),
+      false,
+      glowPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CircularGaugePainter oldDelegate) {
+    return oldDelegate.fraction != fraction || 
+           oldDelegate.color != color || 
+           oldDelegate.backgroundColor != backgroundColor;
+  }
+}
+

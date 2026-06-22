@@ -36,9 +36,22 @@ class MaterialStockCard extends StatelessWidget {
     // Use live reading if available, else backend value
     final displayGrams = liveWeightGrams ?? stock.currentGrams;
 
-    return GlassCard(
-      padding: const EdgeInsets.all(16),
-      borderColor: accent.withValues(alpha: 0.25),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? kSurface01.withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: accent.withValues(alpha: 0.15), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.05),
+            blurRadius: 20,
+            spreadRadius: 5,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -46,173 +59,164 @@ class MaterialStockCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 36, height: 36,
+                width: 48, height: 48,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [accent, accent.withValues(alpha: 0.5)],
-                    begin: Alignment.topLeft, end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(10),
+                  color: accent.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.kitchen_rounded, color: Colors.white, size: 18),
+                child: Icon(Icons.kitchen_rounded, color: accent, size: 24),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  stock.name,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            stock.name,
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.5,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (liveWeightGrams != null)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 8),
+                            child: LiveDot(size: 8),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Present weight: ${formatWeight(displayGrams)}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: isDark ? kTextSecDark : kTextSecLight,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              // Live pulse if fresh data
-              if (liveWeightGrams != null)
-                const Padding(
-                  padding: EdgeInsets.only(left: 6),
-                  child: LiveDot(),
-                ),
             ],
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 24),
 
-          // ── Weight display ────────────────────────────────────────────────
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                formatWeight(displayGrams, compact: true),
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: accent,
-                  height: 1,
+          // ── Consumed display ────────────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [accent.withValues(alpha: 0.1), accent.withValues(alpha: 0.02)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: accent.withValues(alpha: 0.2)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      formatWeight(stock.usedTodayGrams, compact: true),
+                      style: TextStyle(
+                        fontSize: 42,
+                        fontWeight: FontWeight.w900,
+                        color: accent,
+                        height: 1,
+                        letterSpacing: -1.0,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'consumed today',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? kTextSecDark : kTextSecLight,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-
-          if (stock.lastConsumedGrams != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: accent.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.history, size: 16, color: accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Last used: ${formatWeight(stock.lastConsumedGrams!)}'
-                      '${stock.lastConsumedAt != null ? "  •  ${formatTimestamp(stock.lastConsumedAt!.toString())}" : ""}',
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(Icons.history_toggle_off_rounded, size: 16, color: isDark ? kTextSecDark : kTextSecLight),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Yesterday: ${formatWeight(stock.usedYesterdayGrams)}',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: accent,
+                        color: isDark ? kTextSecDark : kTextSecLight,
                       ),
-                      overflow: TextOverflow.visible,
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Today: ${formatWeight(stock.usedTodayGrams)}',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: isDark ? kTextSecDark : kTextSecLight,
-                ),
-              ),
-              Text(
-                'Yesterday: ${formatWeight(stock.usedYesterdayGrams)}',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: isDark ? kTextSecDark : kTextSecLight,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // ── INVENTORY bar ─────────────────────────────────────────────────
-          Row(
-            children: [
-              Icon(Icons.inventory_2_outlined, size: 13,
-                  color: isDark ? kTextSecDark : kTextSecLight),
-              const SizedBox(width: 4),
-              Text('Stock', style: Theme.of(context).textTheme.labelSmall),
-              const Spacer(),
-              NeonBadge(label: _inventoryLabel(invLevel), color: invColor),
-            ],
-          ),
-          const SizedBox(height: 4),
-          KProgressBar(fraction: stock.fillFraction, color: invColor),
-
-          // ── HEALTH bar (only if limit set) ────────────────────────────────
-          if (stock.weeklyLimitGrams > 0) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(Icons.favorite_outline_rounded, size: 13,
-                    color: isDark ? kTextSecDark : kTextSecLight),
-                const SizedBox(width: 4),
-                Text('Weekly health', style: Theme.of(context).textTheme.labelSmall),
-                const Spacer(),
-                NeonBadge(label: _healthLabel(hlthLevel), color: hlthColor),
-              ],
-            ),
-            const SizedBox(height: 4),
-            KProgressBar(fraction: stock.healthFraction, color: hlthColor),
-            const SizedBox(height: 4),
-            Text(
-              '${formatWeight(stock.usedThisWeekGrams)} of ${formatWeight(stock.weeklyLimitGrams)} used',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ],
-
-          // ── Days remaining ────────────────────────────────────────────────
-          if (prediction != null && prediction!.daysRemaining < 999) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Icon(Icons.schedule_rounded, size: 13, color: kNeonCyan),
-                const SizedBox(width: 4),
-                Text(
-                  '~${daysLabel(prediction!.daysRemaining)} remaining',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: kNeonCyan,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '${formatWeight(prediction!.dailyAvgGrams)}/day',
-                  style: Theme.of(context).textTheme.labelSmall,
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
 
-          // ── Today usage ───────────────────────────────────────────────────
-          if (stock.usedTodayGrams > 0) ...[
-            const SizedBox(height: 6),
-            Text(
-              '${todayWithDay()}: ${formatWeight(stock.usedTodayGrams)} used',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ],
+          const SizedBox(height: 16),
+
+          // ── Chips Row ─────────────────────────────────────────────────────
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (stock.lastConsumedGrams != null && stock.lastConsumedAt != null)
+                _buildChip(
+                  icon: Icons.history,
+                  text: 'Last: ${formatWeight(stock.lastConsumedGrams!)} • ${formatTimestamp(stock.lastConsumedAt!.toString())}',
+                  color: accent,
+                )
+              else
+                _buildChip(
+                  icon: Icons.history,
+                  text: 'No recent usage',
+                  color: isDark ? kTextSecDark : kTextSecLight,
+                ),
+
+              if (stock.weeklyLimitGrams > 0)
+                _buildChip(
+                  icon: Icons.track_changes,
+                  text: 'Weekly Limit: ${formatWeight(stock.weeklyLimitGrams)}',
+                  color: kHealthGood,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChip({required IconData icon, required String text, required Color color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+          ),
         ],
       ),
     );
@@ -360,35 +364,60 @@ class QuickStatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _Stat(icon: Icons.today_outlined,     value: formatWeight(score.usedTodayGrams, compact: true), label: 'Today'),
-        _Stat(icon: Icons.date_range_outlined, value: formatWeight(score.usedWeekGrams,  compact: true), label: 'Week'),
-        _Stat(icon: Icons.restaurant_outlined, value: '${score.cookingSessionsThisMonth}', label: 'Cooking'),
-        _Stat(icon: Icons.refresh_outlined,    value: '${score.refillsThisMonth}',          label: 'Refills'),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          _StatCard(icon: Icons.today_outlined,     value: formatWeight(score.usedTodayGrams, compact: true), label: 'Today', color: kNeonViolet),
+          const SizedBox(width: 12),
+          _StatCard(icon: Icons.date_range_outlined, value: formatWeight(score.usedWeekGrams,  compact: true), label: 'Week', color: kNeonCyan),
+          const SizedBox(width: 12),
+          _StatCard(icon: Icons.restaurant_outlined, value: '${score.cookingSessionsThisMonth}', label: 'Cooking', color: const Color(0xFFEF4444)),
+          const SizedBox(width: 12),
+          _StatCard(icon: Icons.refresh_outlined,    value: '${score.refillsThisMonth}',          label: 'Refills', color: kHealthGood),
+        ],
+      ),
     );
   }
 }
 
-class _Stat extends StatelessWidget {
+class _StatCard extends StatelessWidget {
   final IconData icon;
   final String value;
   final String label;
+  final Color color;
 
-  const _Stat({required this.icon, required this.value, required this.label});
+  const _StatCard({required this.icon, required this.value, required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Expanded(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 80,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      decoration: BoxDecoration(
+        color: isDark ? color.withValues(alpha: 0.05) : color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.2), width: 1.0),
+      ),
       child: Column(
         children: [
-          Icon(icon, size: 20, color: cs.primary),
-          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(height: 6),
           Text(value,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: isDark ? Colors.white : Colors.black)),
+          const SizedBox(height: 2),
+          Text(label, 
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: isDark ? kTextSecDark : kTextSecLight)),
         ],
       ),
     );

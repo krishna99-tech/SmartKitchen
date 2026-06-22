@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../models/kitchen_models.dart';
 import '../services/auth_service.dart';
 import '../services/api_client.dart';
+import '../services/notification_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Async state wrapper
@@ -95,9 +95,44 @@ class KitchenStore extends ChangeNotifier {
   Async<List<KShoppingItem>> _shopping = const AsyncIdle();
   Async<List<KShoppingItem>> get shoppingAsync => _shopping;
 
-  // ── Kitchen score ─────────────────────────────────────────────────────────
   Async<KKitchenScore> _score = const AsyncIdle();
-  Async<KKitchenScore> get scoreAsync => _score;
+  Async<KKitchenScore> get scoreAsync {
+    if (_score case AsyncData(value: final s)) {
+      double today = 0;
+      double week = 0;
+      int lowCount = 0;
+      int limitBreachCount = 0;
+
+      if (_inventory case AsyncData(value: final inv)) {
+        for (final i in inv) {
+          today += i.usedTodayGrams;
+          week += i.usedThisWeekGrams;
+          if (i.inventoryLevel == InventoryLevel.critical ||
+              i.inventoryLevel == InventoryLevel.low) lowCount++;
+          if (i.weeklyLimitBreached) limitBreachCount++;
+        }
+      }
+
+      int refills = 0;
+      int cooking = 0;
+      if (_activity case AsyncData(value: final act)) {
+        for (final a in act) {
+          if (a.type == 'refill') refills++;
+          if (a.type == 'consumption') cooking++;
+        }
+      }
+
+      return AsyncData(s.copyWith(
+        usedTodayGrams: today,
+        usedWeekGrams: week,
+        lowStockCount: lowCount,
+        limitBreachCount: limitBreachCount,
+        refillsThisMonth: refills,
+        cookingSessionsThisMonth: cooking,
+      ));
+    }
+    return _score;
+  }
 
   // ── Notifications ─────────────────────────────────────────────────────────
   final List<KNotification> _notifications = [];
@@ -115,12 +150,17 @@ class KitchenStore extends ChangeNotifier {
       if (_inventory case AsyncData(value: final list)) {
         final updatedList = list.map((item) {
           if (item.name == reading.material) {
-            final currentWeight = (reading.weights.isNotEmpty ? reading.weights.first : item.currentGrams) ?? item.currentGrams;
+            final currentWeight = reading.currentWeightGrams ?? (reading.weights.isNotEmpty ? reading.weights.first : item.currentGrams) ?? item.currentGrams;
             final amount = (reading.amount ?? 0).abs();
             final isConsumption = reading.type == 'consumption';
             
             final usedToday = isConsumption ? item.usedTodayGrams + amount : item.usedTodayGrams;
             final usedWeek = isConsumption ? item.usedThisWeekGrams + amount : item.usedThisWeekGrams;
+            
+            final newlyBreached = item.weeklyLimitGrams > 0 && !item.weeklyLimitBreached && usedWeek > item.weeklyLimitGrams;
+            if (newlyBreached && isConsumption) {
+              _notify('${item.name} weekly health limit exceeded!', 'warning', title: '⚠️ Health Alert', showPush: true);
+            }
             
             return item.copyWith(
               currentGrams: currentWeight,
@@ -138,13 +178,52 @@ class KitchenStore extends ChangeNotifier {
         _inventory = AsyncData(updatedList);
       }
 
-      if (reading.type == 'consumption' || reading.type == 'refill') {
-        final action = reading.type == 'consumption' ? 'Used' : 'Refilled';
+      // Mutate consumption summaries locally
+      if (_consumption case AsyncData(value: final list)) {
+        final amount = (reading.amount ?? 0).abs();
+        final updatedList = list.map((c) {
+          if (c.material == reading.material) {
+            final isConsumption = reading.type == 'consumption';
+            final isRefill = reading.type == 'refill';
+            final newConsumed = isConsumption ? c.totalConsumedGrams + amount : c.totalConsumedGrams;
+            return KConsumptionSummary(
+              material: c.material,
+              totalConsumedGrams: newConsumed,
+              totalRefilledGrams: isRefill ? c.totalRefilledGrams + amount : c.totalRefilledGrams,
+              currentGrams: reading.currentWeightGrams ?? (reading.weights.isNotEmpty ? reading.weights.first : c.currentGrams) ?? c.currentGrams,
+              capacityGrams: c.capacityGrams,
+              weeklyLimitGrams: c.weeklyLimitGrams,
+              limitExceeded: c.weeklyLimitGrams > 0 && newConsumed > c.weeklyLimitGrams,
+            );
+          }
+          return c;
+        }).toList();
+        _consumption = AsyncData(updatedList);
+      }
+
+      // Mutate Kitchen Score locally
+      if (_score case AsyncData(value: final s)) {
+        final amount = (reading.amount ?? 0).abs();
+        if (reading.type == 'consumption') {
+          _score = AsyncData(s.copyWith(
+            usedTodayGrams: s.usedTodayGrams + amount,
+            usedWeekGrams: s.usedWeekGrams + amount,
+            usedMonthGrams: s.usedMonthGrams + amount,
+          ));
+        } else if (reading.type == 'refill') {
+          _score = AsyncData(s.copyWith(
+            refillsThisMonth: s.refillsThisMonth + 1,
+          ));
+        }
+      }
+
+      if (reading.type == 'consumption' || reading.type == 'refill' || reading.type == 'tare') {
+        final action = reading.type == 'tare' ? 'Zeroed' : (reading.type == 'consumption' ? 'Used' : 'Refilled');
         final material = reading.material ?? 'Unknown Material';
         final amount = reading.amount?.toInt() ?? 0;
         
-        final title = '$action $material';
-        final body = '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
+        final title = reading.type == 'tare' ? 'Scale Zeroed' : '$action $material';
+        final body = reading.type == 'tare' ? 'The container was zeroed (Tared).' : '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
         
         // Add to internal notifications feed and show system push
         _notify(body, 'info', title: title);
@@ -171,11 +250,15 @@ class KitchenStore extends ChangeNotifier {
   }
 
   void _onAuthChanged() {
-    if (auth.isSignedIn && _activeDeviceId == null && _devices is AsyncIdle) {
+    if (auth.isSignedIn) {
       final info = auth.userInfo();
-      _userName  = info['name']  ?? '';
-      _userEmail = info['email'] ?? '';
-      _loadDevices();
+      _userName  = info['name']  ?? _userName;
+      _userEmail = info['email'] ?? _userEmail;
+      
+      if (_activeDeviceId == null && _devices is AsyncIdle) {
+        _loadDevices();
+      }
+      notifyListeners();
     }
   }
 
@@ -286,12 +369,13 @@ class KitchenStore extends ChangeNotifier {
   }
 
   Future<void> pairDevice(String deviceId, int sensorCount) async {
-    _notify('Pairing device…', 'info');
+    _notify('Pairing device...', 'info');
     try {
       final ok = await api.pairDevice(deviceId, sensorCount);
       if (ok) {
         _notify('Device paired! Configure sensors next.', 'success');
         await _loadDevices();
+        await switchDevice(deviceId);
       } else {
         _notify('Pairing failed. Try again.', 'alert');
       }
@@ -346,6 +430,17 @@ class KitchenStore extends ChangeNotifier {
   Future<void> _loadInventory() async {
     final id = _activeDeviceId;
     if (id == null) return;
+    
+    // Remember previous state to avoid spamming notifications
+    Map<String, bool> prevBreaches = {};
+    Map<String, bool> prevCritical = {};
+    if (_inventory case AsyncData(value: final oldList)) {
+      for (final m in oldList) {
+        prevBreaches[m.name] = m.weeklyLimitBreached;
+        prevCritical[m.name] = m.inventoryLevel == InventoryLevel.critical;
+      }
+    }
+    
     _inventory = const AsyncLoading();
     notifyListeners();
     try {
@@ -353,12 +448,15 @@ class KitchenStore extends ChangeNotifier {
       _inventory = AsyncData(list);
       // Check for low-stock alerts
       for (final m in list) {
-        if (m.inventoryLevel == InventoryLevel.critical) {
+        final wasCritical = prevCritical[m.name] ?? false;
+        final wasBreached = prevBreaches[m.name] ?? false;
+        
+        if (m.inventoryLevel == InventoryLevel.critical && !wasCritical) {
           _notify('${m.name} is critically low — refill needed!', 'alert',
-              title: '⚠ Low Stock');
-        } else if (m.weeklyLimitBreached) {
+              title: '🚨 Low Stock', showPush: true);
+        } else if (m.weeklyLimitBreached && !wasBreached) {
           _notify('${m.name} weekly health limit exceeded!', 'warning',
-              title: '🏥 Health Alert');
+              title: '⚠️ Health Alert', showPush: true);
         }
       }
     } catch (e) {
@@ -461,28 +559,17 @@ class KitchenStore extends ChangeNotifier {
   }
 
   // ── Notifications ─────────────────────────────────────────────────────────
-  void _notify(String body, String type, {String title = '', bool showPush = true}) {
+  void _notify(String body, String type, {String title = '', bool showPush = false}) {
     final notif = KNotification.simple(body, type, title: title);
     _notifications.insert(0, notif);
     if (_notifications.length > 50) _notifications.removeLast();
     notifyListeners();
     
     if (showPush) {
-      _localNotificationsPlugin.show(
-        notif.id.hashCode,
-        notif.title.isEmpty ? 'Kitchen Alert' : notif.title,
-        notif.body,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'kitchen_alerts_channel',
-            'Kitchen Alerts',
-            channelDescription: 'Alerts from Smart Kitchen devices',
-            importance: Importance.max,
-            priority: Priority.high,
-            icon: '@drawable/ic_notification',
-            color: Color(0xFF7C3AED),
-          ),
-        ),
+      NotificationService().showNotification(
+        id: notif.id.hashCode,
+        title: notif.title.isEmpty ? 'Kitchen Alert' : notif.title,
+        body: notif.body,
       );
     }
   }
@@ -492,35 +579,30 @@ class KitchenStore extends ChangeNotifier {
 
   void clearNotifications() {
     _notifications.clear();
+    NotificationService().cancelAll();
     notifyListeners();
   }
 
   void removeNotification(String id) {
     _notifications.removeWhere((n) => n.id == id);
+    NotificationService().cancel(id.hashCode);
     notifyListeners();
   }
 
   // ── FCM push ──────────────────────────────────────────────────────────────
   StreamSubscription<RemoteMessage>? _fcmSub;
-  final FlutterLocalNotificationsPlugin _localNotificationsPlugin = FlutterLocalNotificationsPlugin();
+  
 
   Future<void> _setupFcm() async {
     try {
       await FirebaseMessaging.instance.requestPermission();
       
-      // Initialize local notifications
-      const AndroidInitializationSettings initializationSettingsAndroid =
-          AndroidInitializationSettings('@drawable/ic_notification');
-      const InitializationSettings initializationSettings =
-          InitializationSettings(android: initializationSettingsAndroid);
-      await _localNotificationsPlugin.initialize(initializationSettings);
-
       _fcmSub ??= FirebaseMessaging.onMessage.listen((msg) {
         if (msg.notification != null) {
           final t = msg.notification!.title ?? '';
           final b = msg.notification!.body ?? 'New alert';
           final type = t.toLowerCase().contains('alert') ? 'alert' : 'info';
-          _notify(b, type, title: t);
+          _notify(b, type, title: t, showPush: true);
         }
       });
       final token = await FirebaseMessaging.instance.getToken();

@@ -63,59 +63,93 @@ class _RootScreenState extends State<RootScreen>
     if (!store.bootDone) {
       return Scaffold(
         backgroundColor: kSurface00,
-        body: Center(
-          child: ScaleTransition(
-            scale: _introScale,
-            child: ScaleTransition(
-              scale: _breathScale,
-              child: FadeTransition(
-                opacity: _introOpacity,
+        body: Stack(
+          children: [
+            Center(
+              child: ScaleTransition(
+                scale: _introScale,
+                child: ScaleTransition(
+                  scale: _breathScale,
+                  child: FadeTransition(
+                    opacity: _introOpacity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 90, height: 90,
+                          decoration: BoxDecoration(
+                            gradient: kVioletGradient,
+                            borderRadius: BorderRadius.circular(26),
+                            boxShadow: [
+                              BoxShadow(
+                                color: kNeonViolet.withValues(alpha: 0.5),
+                                blurRadius: 30, offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(Icons.kitchen_rounded,
+                              color: Colors.white, size: 48),
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'KitchenOS',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Smart Kitchen Intelligence',
+                          style: TextStyle(color: kTextSecDark, fontSize: 13),
+                        ),
+                        const SizedBox(height: 40),
+                        const SizedBox(
+                          width: 24, height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: kNeonViolet,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 32.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 90, height: 90,
-                      decoration: BoxDecoration(
-                        gradient: kVioletGradient,
-                        borderRadius: BorderRadius.circular(26),
-                        boxShadow: [
-                          BoxShadow(
-                            color: kNeonViolet.withValues(alpha: 0.5),
-                            blurRadius: 30, offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(Icons.kitchen_rounded,
-                          color: Colors.white, size: 48),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'KitchenOS',
+                    Text(
+                      'Pioneering Smart Living for India',
                       style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        letterSpacing: -0.5,
+                        color: Colors.white70,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.5,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Smart Kitchen Intelligence',
-                      style: TextStyle(color: kTextSecDark, fontSize: 13),
-                    ),
-                    const SizedBox(height: 40),
-                    const SizedBox(
-                      width: 24, height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: kNeonViolet,
+                    SizedBox(height: 6),
+                    Text(
+                      'A smart kitchen application by © 2025 Padmi Smart Ventures Pvt. Ltd.',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
                       ),
+                      textAlign: TextAlign.center,
                     ),
                   ],
                 ),
               ),
             ),
-          ),
+          ],
         ),
       );
     }
