@@ -12,6 +12,7 @@ import 'core/theme/app_theme.dart';
 import 'providers/kitchen_store.dart';
 import 'services/auth_service.dart';
 import 'services/api_client.dart';
+import 'services/notification_service.dart';
 import 'screens/root_screen.dart';
 import 'amplifyconfiguration.dart';
 import 'screens/auth_screen.dart';
@@ -42,6 +43,14 @@ Future<void> main() async {
     FirebaseMessaging.onBackgroundMessage(_fcmBackgroundHandler);
   } catch (e) {
     debugPrint('[main] Firebase init skipped: $e');
+  }
+
+  // Local Notifications Setup
+  try {
+    await NotificationService().init();
+    await NotificationService().requestPermissions();
+  } catch (e) {
+    debugPrint('[main] Notification service init failed: $e');
   }
 
   // AWS Amplify

@@ -86,9 +86,39 @@ class _HomeTabState extends State<HomeTab> {
                           style: TextStyle(
                               fontWeight: FontWeight.w800, fontSize: 17)),
                       if (device != null)
-                        Text(
-                          device.id,
-                          style: Theme.of(context).textTheme.labelSmall,
+                        Builder(
+                          builder: (context) {
+                            var list = <KDevice>[device];
+                            if (store.devicesAsync case AsyncData(value: final v)) {
+                              list = v;
+                            }
+                            if (list.length <= 1) {
+                              return Text(device.id, style: Theme.of(context).textTheme.labelSmall);
+                            }
+                            return PopupMenuButton<String>(
+                              color: kSurface01,
+                              offset: const Offset(0, 30),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              onSelected: (val) {
+                                if (val != device.id) store.switchDevice(val);
+                              },
+                              itemBuilder: (context) => list.map((d) => PopupMenuItem(
+                                value: d.id,
+                                child: Text(d.id, style: TextStyle(
+                                  color: d.id == device.id ? kNeonCyan : Colors.white,
+                                  fontWeight: d.id == device.id ? FontWeight.bold : FontWeight.normal,
+                                )),
+                              )).toList(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(device.id, style: Theme.of(context).textTheme.labelSmall),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 14),
+                                ],
+                              ),
+                            );
+                          }
                         ),
                     ],
                   ),
@@ -175,34 +205,96 @@ class _HomeTabState extends State<HomeTab> {
     final widgets = <Widget>[];
 
     // ── Big Day Name ───────────────────────────────────────────────────────
+    final dayName = todayWithDay().split(' ').length > 1 
+        ? todayWithDay().split(' ')[1].replaceAll('(', '').replaceAll(')', '') 
+        : 'Today';
+    
+    final firstName = store.userName.isNotEmpty ? store.userName.split(' ').first : '';
+    final greetingText = firstName.isNotEmpty ? 'Hey $firstName! it\'s' : 'Hey! it\'s';
+        
     widgets.add(Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Text(
-        todayWithDay().split(' ')[1].replaceAll('(', '').replaceAll(')', ''), // extracts "Sunday" from "Today (Sunday)"
-        style: const TextStyle(
-          fontSize: 42,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -1.2,
-          color: kNeonCyan,
+      padding: const EdgeInsets.only(bottom: 20, top: 4),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              kNeonCyan.withOpacity(0.15),
+              kNeonCyan.withOpacity(0.02),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: kNeonCyan.withOpacity(0.3),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: kNeonCyan.withOpacity(0.1),
+              blurRadius: 15,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  greetingText,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).brightness == Brightness.dark 
+                        ? kTextSecDark 
+                        : kTextSecLight,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  dayName,
+                  style: const TextStyle(
+                    fontSize: 48,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.5,
+                    color: kNeonCyan,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: kNeonCyan.withOpacity(0.2),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.calendar_month_rounded, 
+                color: kNeonCyan, 
+                size: 32,
+              ),
+            ),
+          ],
         ),
       ),
     ));
 
-    // ── Kitchen Score ──────────────────────────────────────────────────────
+
+    // ── Kitchen Metrics ────────────────────────────────────────────────────
     if (store.scoreAsync case AsyncData(value: final score)) {
       widgets.addAll([
-        ScoreBanner(score: score),
-        const SizedBox(height: 16),
-        GlassCard(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: QuickStatsRow(score: score),
-        ),
+        QuickStatsRow(score: score),
         const SizedBox(height: 20),
       ]);
     } else if (store.scoreAsync case AsyncLoading()) {
       widgets.addAll([
-        const ShimmerBlock(height: 100, radius: 20),
-        const SizedBox(height: 16),
         const ShimmerBlock(height: 72, radius: 16),
         const SizedBox(height: 20),
       ]);
@@ -291,3 +383,4 @@ class _HomeTabState extends State<HomeTab> {
     return widgets;
   }
 }
+

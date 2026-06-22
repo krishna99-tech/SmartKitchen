@@ -175,7 +175,7 @@ Resources:
       RuleName: KitchenOS_Telemetry_Rule
       TopicRulePayload:
         RuleDisabled: false
-        Sql: "SELECT * FROM 'kitchen/+/data' WHERE event = 'consumption' OR event = 'refill'"
+        Sql: "SELECT * FROM 'kitchen/+/data'"
         Actions:
           - Lambda:
               FunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn

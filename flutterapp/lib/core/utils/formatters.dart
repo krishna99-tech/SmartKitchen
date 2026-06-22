@@ -20,9 +20,19 @@ String formatTimestamp(String? ts) {
     final diff = now.difference(dt);
     if (diff.inSeconds < 60) return 'Just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays == 1) return 'Yesterday ${DateFormat.jm().format(dt)}';
-    return DateFormat('MMM d, h:mm a').format(dt);
+    
+    final nowDay = DateTime(now.year, now.month, now.day);
+    final dtDay = DateTime(dt.year, dt.month, dt.day);
+    final dayDiff = nowDay.difference(dtDay).inDays;
+    
+    if (dayDiff == 0) {
+      if (diff.inHours < 24) return '${diff.inHours}h ago';
+      return DateFormat.jm().format(dt);
+    } else if (dayDiff == 1) {
+      return 'Yesterday at ${DateFormat.jm().format(dt)}';
+    } else {
+      return DateFormat('MMM d, h:mm a').format(dt);
+    }
   } catch (_) {
     return ts;
   }
