@@ -1,0 +1,337 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/kitchen_store.dart';
+import '../../core/theme/colors.dart';
+import '../../models/kitchen_models.dart';
+import '../../widgets/kit.dart';
+import 'package:glassmorphism/glassmorphism.dart';
+
+
+/// PROFILE TAB — settings, notifications, account, theme toggle
+class ProfileTab extends StatelessWidget {
+  const ProfileTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<KitchenStore>();
+    final info  = store.auth.userInfo();
+    final name  = store.userName.isEmpty ? (info['name'] ?? 'User') : store.userName;
+    final email = store.userEmail.isEmpty ? (info['email'] ?? '') : store.userEmail;
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            floating: true,
+            backgroundColor: Colors.transparent,
+            title: const Text('Profile',
+                style: TextStyle(fontWeight: FontWeight.w800)),
+            actions: [
+              IconButton(
+                icon: Icon(store.darkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+                onPressed: store.toggleTheme,
+                tooltip: 'Toggle theme',
+              ),
+              IconButton(
+                icon: const Icon(Icons.logout_rounded, color: kNeonRed),
+                onPressed: () => _confirmSignOut(context, store),
+                tooltip: 'Sign out',
+              ),
+            ],
+          ),
+
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                // ── Profile card ───────────────────────────────────────────
+                GlassCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 60, height: 60,
+                        decoration: BoxDecoration(
+                          gradient: kVioletGradient,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Center(
+                          child: Text(
+                            name.isNotEmpty ? name[0].toUpperCase() : 'K',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 17)),
+                            if (email.isNotEmpty)
+                              Text(email,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+
+
+                // ── Device info ────────────────────────────────────────────
+                Builder(
+                  builder: (context) {
+                    final activeDevice = store.activeDevice;
+                    if (activeDevice == null) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SectionLabel('Connected Device'),
+                        const SizedBox(height: 8),
+                        GlassCard(
+                          child: Row(
+                            children: [
+                              const Icon(Icons.device_hub_rounded, color: kNeonCyan, size: 28),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      activeDevice.id,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700, fontSize: 14),
+                                    ),
+                                    Text(
+                                      '${activeDevice.sensorCount} sensor(s)',
+                                      style: Theme.of(context).textTheme.bodyMedium,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              NeonBadge(
+                                label: activeDevice.isConfigured ? 'READY' : 'SETUP',
+                                color: activeDevice.isConfigured ? kHealthGood : kHealthWarn,
+                              ),
+                              const SizedBox(width: 4),
+                              PopupMenuButton<String>(
+                                icon: Icon(Icons.more_vert_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                onSelected: (value) {
+                                  if (value == 'tare') {
+                                    store.tareDevice();
+                                  } else if (value == 'unpair') {
+                                    _confirmUnpair(context, store, activeDevice.id);
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  const PopupMenuItem(
+                                    value: 'tare',
+                                    child: Text('Tare Scale Zero'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'unpair',
+                                    child: Text('Unpair Device', style: TextStyle(color: kNeonRed)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                ),
+                const SizedBox(height: 20),
+
+                // ── Settings ───────────────────────────────────────────────
+                _SectionLabel('Settings'),
+                const SizedBox(height: 8),
+                GlassmorphicContainer(
+                  width: double.infinity,
+                  height: 330,
+                  borderRadius: 20,
+                  blur: 20,
+                  alignment: Alignment.center,
+                  border: 1,
+                  linearGradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withAlpha(40),
+                      Colors.white.withAlpha(10),
+                    ],
+                    stops: const [0.1, 1],
+                  ),
+                  borderGradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withAlpha(100),
+                      Colors.white.withAlpha(20),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _SettingsTile(
+                        icon: store.darkMode
+                            ? Icons.dark_mode_rounded
+                            : Icons.light_mode_rounded,
+                        label: 'Theme',
+                        trailing: Text(
+                          store.darkMode ? 'Dark' : 'Light',
+                          style: const TextStyle(color: kNeonViolet, fontWeight: FontWeight.w600),
+                        ),
+                        onTap: store.toggleTheme,
+                      ),
+                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      _SettingsTile(
+                        icon: Icons.notifications_outlined,
+                        label: 'Push Notifications',
+                        trailing: const Icon(Icons.check_circle_rounded,
+                            color: kHealthGood, size: 20),
+                        onTap: () {},
+                      ),
+                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      _SettingsTile(
+                        icon: Icons.lock_outline_rounded,
+                        label: 'Account Security',
+                        onTap: () {},
+                      ),
+                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      _SettingsTile(
+                        icon: Icons.straighten_rounded,
+                        label: 'Unit Preferences',
+                        trailing: const Text(
+                          'Metric',
+                          style: TextStyle(color: kNeonViolet, fontWeight: FontWeight.w600),
+                        ),
+                        onTap: () {},
+                      ),
+                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      _SettingsTile(
+                        icon: Icons.privacy_tip_outlined,
+                        label: 'Privacy & Data',
+                        onTap: () {},
+                      ),
+                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      _SettingsTile(
+                        icon: Icons.help_outline_rounded,
+                        label: 'Help & Support',
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                const SizedBox(height: 32),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmSignOut(BuildContext context, KitchenStore store) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Sign Out'),
+        content: const Text('Are you sure you want to sign out?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+              store.signOut();
+            },
+            style: FilledButton.styleFrom(backgroundColor: kNeonRed),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmUnpair(BuildContext context, KitchenStore store, String deviceId) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Unpair Device'),
+        content: const Text('Are you sure you want to unpair this KitchenOS device? You will lose real-time monitoring until you pair it again.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+              store.unpairDevice(deviceId);
+            },
+            style: FilledButton.styleFrom(backgroundColor: kNeonRed),
+            child: const Text('Unpair'),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String label;
+  const _SectionLabel(this.label);
+
+  @override
+  Widget build(BuildContext context) => Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+      );
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.label,
+    this.trailing,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: ListTile(
+          leading: Icon(icon, color: kNeonViolet, size: 22),
+          title: Text(label),
+          trailing: trailing ?? const Icon(Icons.chevron_right, size: 18),
+          onTap: onTap,
+          dense: true,
+        ),
+      );
+}
+
+

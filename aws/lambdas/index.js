@@ -1,0 +1,591 @@
+const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
+const { DynamoDBDocumentClient, QueryCommand, PutCommand, ScanCommand, UpdateCommand, GetCommand, DeleteCommand } = require("@aws-sdk/lib-dynamodb");
+const { IoTDataPlaneClient, PublishCommand } = require("@aws-sdk/client-iot-data-plane");
+const { ApiGatewayManagementApiClient, PostToConnectionCommand } = require("@aws-sdk/client-apigatewaymanagementapi");
+
+const client = new DynamoDBClient({});
+const docClient = DynamoDBDocumentClient.from(client);
+const iotClient = new IoTDataPlaneClient({});
+
+const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
+const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
+const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
+
+const admin = require("firebase-admin");
+const serviceAccount = require("./smartkitchen-62fa6-firebase-adminsdk-fbsvc-6edce234f2.json");
+
+if (!admin.apps.length) {
+    admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount)
+    });
+}
+
+const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
+const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
+
+/**
+ * UNIFIED LAMBDA HANDLER
+ * Handles BOTH API Gateway requests AND IoT Core MQTT events
+ */
+exports.handler = async (event, context) => {
+    console.log("Received Event:", JSON.stringify(event));
+
+    // ROUTER: If the event has an HTTP Method, it came from API Gateway (REST)
+    if (event.httpMethod) {
+        return await handleApiRequest(event);
+    }
+    // ROUTER: If the event has a requestContext with connectionId, it's a WebSocket
+    else if (event.requestContext && event.requestContext.connectionId) {
+        return await handleWebSocketRequest(event);
+    }
+    // ROUTER: If it doesn't have an HTTP method but has a device ID, it came from IoT Core
+    else if (event.device || event.deviceId) {
+        return await handleIotEvent(event);
+    }
+    // Unknown event type
+    else {
+        console.error("Unknown event source");
+        return { statusCode: 400, body: "Unknown event source" };
+    }
+};
+
+// ========================================================================
+// 1. IOT CORE EVENT PROCESSING LOGIC
+// ========================================================================
+async function handleIotEvent(event) {
+    try {
+        const deviceId = event.device || event.deviceId;
+        const type = event.event || event.type;
+        const material = event.name || event.material;
+        const amount = Number(event.amount);
+
+        if (!deviceId || !material || isNaN(amount)) {
+            throw new Error("Missing required fields");
+        }
+
+        const isConsumption = type === 'consumption';
+        const absoluteAmount = Math.abs(amount);
+        const weightChange = isConsumption ? -absoluteAmount : absoluteAmount;
+
+        // Fetch limits
+        const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+        const deviceData = configResp.Item || {};
+        const labels = deviceData.labels || [];
+        const sensorConfig = labels.find(l => l.name === material) || { capacity: 1000, weeklyLimit: 0 };
+        const weeklyLimit = sensorConfig.weeklyLimit || 0;
+
+        // Fetch current inventory state to check for day/week reset
+        const invResp = await docClient.send(new GetCommand({ TableName: INVENTORY_TABLE, Key: { deviceId, material } }));
+        let currentInv = invResp.Item || {
+            currentWeight: 0,
+            consumedToday: 0,
+            consumedThisWeek: 0,
+            capacity: 0,
+            lastConsumedAt: 0
+        };
+
+        const now = new Date();
+        const lastDate = new Date(currentInv.lastConsumedAt || 0);
+
+        let resetToday = false;
+        let resetWeek = false;
+
+        if (currentInv.lastConsumedAt) {
+            if (now.getDate() !== lastDate.getDate() || now.getMonth() !== lastDate.getMonth() || now.getFullYear() !== lastDate.getFullYear()) {
+                resetToday = true;
+            }
+            
+            const day = now.getDay();
+            const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+            const startOfWeek = new Date(now.setDate(diff));
+            startOfWeek.setHours(0,0,0,0);
+            
+            if (lastDate.getTime() < startOfWeek.getTime()) {
+                resetWeek = true;
+            }
+        }
+
+        const newConsumedToday = (resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? absoluteAmount : 0);
+        const newConsumedThisWeek = (resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? absoluteAmount : 0);
+        const newCurrentWeight = (currentInv.currentWeight || 0) + weightChange;
+
+        // Auto-learn capacity based on highest recorded weight
+        const configuredCapacity = sensorConfig.capacity || 0;
+        const capacity = Math.max(configuredCapacity, currentInv.capacity || 0, newCurrentWeight);
+
+        // Health & Stock Checks
+        let weeklyLimitExceeded = false;
+        let weeklyPercent = 0;
+        if (weeklyLimit > 0) {
+            weeklyPercent = (newConsumedThisWeek / weeklyLimit) * 100;
+            if (newConsumedThisWeek > weeklyLimit) weeklyLimitExceeded = true;
+        }
+
+        // Calculate stock percent safely
+        const stockPercentValue = capacity > 0 ? Math.max(0, Math.min(100, Math.round((newCurrentWeight / capacity) * 100))) : 0;
+
+        let extraUpdateExp = "";
+        let extraExpValues = {};
+        if (isConsumption) {
+            extraUpdateExp = ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
+            extraExpValues = {
+                ":lca": absoluteAmount,
+                ":lcat": Date.now()
+            };
+        }
+
+        // Write calculated stats back
+        const updateParams = {
+            TableName: INVENTORY_TABLE,
+            Key: { deviceId, material },
+            UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp" + extraUpdateExp,
+            ExpressionAttributeNames: {
+                "#cap": "capacity"
+            },
+            ExpressionAttributeValues: {
+                ":cw": newCurrentWeight,
+                ":ct": newConsumedToday,
+                ":cy": newConsumedYesterday,
+                ":ctw": newConsumedThisWeek,
+                ":c": capacity,
+                ":wl": weeklyLimit,
+                ":sp": stockPercentValue,
+                ":wle": weeklyLimitExceeded,
+                ":wp": Math.max(0, weeklyPercent),
+                ...extraExpValues
+            },
+            ReturnValues: "ALL_NEW"
+        };
+        const updateResult = await docClient.send(new UpdateCommand(updateParams));
+        const updatedInventory = updateResult.Attributes;
+
+        // Record Activity Timeline
+        await docClient.send(new PutCommand({
+            TableName: ACTIVITY_TABLE,
+            Item: {
+                deviceId,
+                timestamp: Date.now(),
+                type,
+                material,
+                amount,
+                title: isConsumption ? `Used ${material}` : `Refilled ${material}`,
+                description: `${amount}g was ${isConsumption ? 'consumed' : 'added'}.`
+            }
+        }));
+
+        // Calculate previous state to prevent notification spam
+        const previousWeight = updatedInventory.currentWeight - weightChange;
+        const previousStockPercent = capacity > 0 ? Math.max(0, Math.round((previousWeight / capacity) * 100)) : 0;
+
+        // Check alerts - ONLY trigger if they just crossed the threshold
+        const justBecameLowStock = previousStockPercent >= 10 && stockPercentValue < 10;
+        const previousConsumedWeek = isConsumption ? updatedInventory.consumedThisWeek - absoluteAmount : updatedInventory.consumedThisWeek;
+        const justBreachedHealth = weeklyLimit > 0 && previousConsumedWeek <= weeklyLimit && updatedInventory.consumedThisWeek > weeklyLimit;
+
+        // Send Push Notifications if needed
+        await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth);
+
+        // Broadcast Live Event via WebSockets
+        const payload = {
+            deviceId,
+            type,
+            material,
+            amountGrams: amount,
+            currentWeightGrams: updatedInventory.currentWeight,
+            timestamp: Date.now()
+        };
+        await broadcastWebSocketMessage(deviceId, payload);
+
+        return { statusCode: 200, body: "IoT Event processed successfully" };
+    } catch (err) {
+        console.error("Error processing IoT event:", err);
+        return { statusCode: 500, body: "Failed to process event" };
+    }
+}
+
+async function checkAndSendPushNotifications(deviceId, material, isLowStock, isHealthBreach) {
+    if (!isLowStock && !isHealthBreach) return;
+
+    try {
+        const devRes = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+        if (!devRes.Item || !devRes.Item.ownerId) return; // No owner
+
+        const ownerId = devRes.Item.ownerId;
+
+        const res = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
+        if (res.Item && res.Item.token) {
+            const message = {
+                notification: {
+                    title: "KitchenOS Alert",
+                    body: isLowStock ? `Low stock alert: ${material} is running low!` : `Health alert: ${material} consumption limit breached!`
+                },
+                token: res.Item.token
+            };
+            await admin.messaging().send(message);
+        }
+    } catch (e) {
+        console.error("Push Notification error:", e);
+    }
+}
+
+async function broadcastWebSocketMessage(deviceId, payload) {
+    const wssEndpoint = process.env.WSS_ENDPOINT || "https://aogj67w0wc.execute-api.ap-south-1.amazonaws.com/production";
+    const apiGwClient = new ApiGatewayManagementApiClient({ endpoint: wssEndpoint });
+
+    // Find connections listening to this deviceId
+    const res = await docClient.send(new ScanCommand({
+        TableName: CONNECTIONS_TABLE,
+        FilterExpression: "deviceId = :d",
+        ExpressionAttributeValues: { ":d": deviceId }
+    }));
+
+    const connections = res.Items || [];
+
+    for (const conn of connections) {
+        try {
+            await apiGwClient.send(new PostToConnectionCommand({
+                ConnectionId: conn.connectionId,
+                Data: Buffer.from(JSON.stringify(payload))
+            }));
+        } catch (e) {
+            if (e.name === 'GoneException') {
+                // Remove stale connection
+                await docClient.send(new DeleteCommand({ TableName: CONNECTIONS_TABLE, Key: { connectionId: conn.connectionId } }));
+            } else {
+                console.error("Failed to post to connection:", conn.connectionId, e);
+            }
+        }
+    }
+}
+
+// ========================================================================
+// 2. WEBSOCKET ROUTING LOGIC
+// ========================================================================
+async function handleWebSocketRequest(event) {
+    const connectionId = event.requestContext.connectionId;
+    const routeKey = event.requestContext.routeKey;
+
+    if (routeKey === "$connect") {
+        return { statusCode: 200, body: "Connected" };
+    } else if (routeKey === "$disconnect") {
+        await docClient.send(new DeleteCommand({ TableName: CONNECTIONS_TABLE, Key: { connectionId } }));
+        return { statusCode: 200, body: "Disconnected" };
+    } else if (routeKey === "subscribe") {
+        const body = JSON.parse(event.body || '{}');
+        const deviceId = body.deviceId;
+        if (deviceId) {
+            await docClient.send(new PutCommand({ TableName: CONNECTIONS_TABLE, Item: { connectionId, deviceId } }));
+            return { statusCode: 200, body: "Subscribed" };
+        }
+        return { statusCode: 400, body: "Missing deviceId" };
+    }
+    return { statusCode: 400, body: "Unknown route" };
+}
+
+// ========================================================================
+// 3. API GATEWAY HTTP ROUTING LOGIC
+// ========================================================================
+
+function extractUserId(event) {
+    const authHeader = (event.headers && (event.headers.Authorization || event.headers.authorization)) || '';
+    if (!authHeader) return null;
+    const token = authHeader.replace('Bearer ', '');
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    try {
+        const base64Str = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payloadStr = Buffer.from(base64Str, 'base64').toString('utf8');
+        const payload = JSON.parse(payloadStr);
+        return payload.sub; // Cognito user ID
+    } catch (err) {
+        return null;
+    }
+}
+
+async function handleApiRequest(event) {
+    const path = event.path || '';
+    const method = event.httpMethod || 'GET';
+
+    if (method === 'OPTIONS') return respond(200, {});
+
+    try {
+        let deviceId = (event.headers && event.headers['x-device-id']) || (event.queryStringParameters && event.queryStringParameters.deviceId) || 'default_device';
+
+        // Authenticate all requests
+        const userId = extractUserId(event);
+        if (!userId) {
+            return respond(401, { error: "Unauthorized. Missing or invalid token." });
+        }
+
+        // Enforce ownership for device-specific calls
+        if (deviceId !== 'default_device' && path.includes('/devices/pair') === false) {
+            const devRes = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+            if (!devRes.Item || devRes.Item.ownerId !== userId) {
+                return respond(403, { error: "Forbidden. Device not owned by user." });
+            }
+        }
+
+        if (path.includes('/kitchenos/v1/inventory/status') && method === 'GET') return await getInventoryStatus(deviceId);
+        if (path.includes('/kitchenos/v1/health/metrics') && method === 'GET') {
+            const range = (event.queryStringParameters && event.queryStringParameters.range) || 'week';
+            const dateStr = (event.queryStringParameters && event.queryStringParameters.date) || null;
+            return await getHealthMetrics(deviceId, range, dateStr);
+        }
+        if (path.includes('/kitchenos/v1/activity/timeline') && method === 'GET') return await getActivityTimeline(deviceId);
+        if (path.includes('/kitchenos/v1/inventory/shopping-list') && method === 'GET') return await getShoppingList(deviceId);
+        if (path.includes('/kitchenos/v1/devices/pair') && method === 'POST') {
+            const body = JSON.parse(event.body || '{}');
+            return await pairDevice(body.deviceId, body.dataCount, userId);
+        }
+        if (path.includes('/kitchenos/v1/devices/command') && method === 'POST') {
+            return await handleDeviceCommand(event);
+        }
+        if (path.includes('/kitchenos/v1/devices/config') && method === 'PUT') {
+            const body = JSON.parse(event.body || '{}');
+            return await saveDeviceConfig(body.deviceId, body.labels);
+        }
+        if (path.includes('/kitchenos/v1/devices') && method === 'GET') return await getDevices(userId);
+        if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId);
+        if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId);
+
+        if (path.includes('/kitchenos/v1/fcm-token') && method === 'POST') {
+            const body = JSON.parse(event.body || '{}');
+            if (!body.token) return respond(400, { error: "Missing token" });
+            await docClient.send(new PutCommand({ TableName: FCM_TOKEN_TABLE, Item: { userId: userId, token: body.token } }));
+            return respond(200, { success: true });
+        }
+
+        return respond(404, { error: "Endpoint not found" });
+    } catch (err) {
+        console.error("API Error:", err);
+        return respond(500, { error: "Internal Server Error", details: err.message });
+    }
+}
+
+async function getInventoryStatus(deviceId) {
+    const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
+    
+    const now = new Date();
+    const tzOffset = 5.5 * 60 * 60 * 1000;
+    const nowIST = new Date(now.getTime() + tzOffset);
+    
+    return respond(200, (res.Items || []).map(item => {
+        let consumedToday = item.consumedToday || 0;
+        let consumedYesterday = item.consumedYesterday || 0;
+        let consumedThisWeek = item.consumedThisWeek || 0;
+        
+        if (item.lastConsumedAt) {
+            const lastDate = new Date(item.lastConsumedAt);
+            const lastIST = new Date(lastDate.getTime() + tzOffset);
+            
+            if (nowIST.getUTCFullYear() > lastIST.getUTCFullYear() || 
+                nowIST.getUTCMonth() > lastIST.getUTCMonth() || 
+                nowIST.getUTCDate() > lastIST.getUTCDate()) {
+                
+                const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
+                if (yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
+                    yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&
+                    yesterdayIST.getUTCDate() === lastIST.getUTCDate()) {
+                    consumedYesterday = consumedToday;
+                } else {
+                    consumedYesterday = 0;
+                }
+                consumedToday = 0;
+            }
+            
+            const currentDay = nowIST.getUTCDay();
+            const currentDiff = nowIST.getUTCDate() - currentDay + (currentDay === 0 ? -6 : 1);
+            const currentWeekStart = new Date(nowIST);
+            currentWeekStart.setUTCDate(currentDiff);
+            currentWeekStart.setUTCHours(0,0,0,0);
+            
+            if (lastIST < currentWeekStart) {
+                consumedThisWeek = 0;
+            }
+        }
+        
+        return {
+            name: item.material, currentGrams: item.currentWeight || 0, capacityGrams: item.capacity || 1000,
+            usedTodayGrams: consumedToday, usedYesterdayGrams: consumedYesterday, usedThisWeekGrams: consumedThisWeek,
+            healthLimitGrams: item.weeklyLimit || 0, weeklyLimitBreached: item.weeklyLimitExceeded || false,
+            lastConsumedGrams: item.lastConsumedAmount || null,
+            lastConsumedAt: item.lastConsumedAt || null
+        };
+    }));
+}
+
+async function getHealthMetrics(deviceId, range, dateStr) {
+    // 1. Calculate Timestamps
+    const targetDate = dateStr ? new Date(dateStr) : new Date();
+    targetDate.setHours(0, 0, 0, 0); // start of day
+
+    let startTs, endTs;
+    if (range === 'day') {
+        startTs = targetDate.getTime();
+        const endDate = new Date(targetDate);
+        endDate.setHours(23, 59, 59, 999);
+        endTs = endDate.getTime();
+    } else {
+        // week range (Monday to Sunday)
+        const day = targetDate.getDay();
+        const diff = targetDate.getDate() - day + (day === 0 ? -6 : 1); // adjust when day is sunday
+        const startOfWeek = new Date(targetDate.setDate(diff));
+        startOfWeek.setHours(0, 0, 0, 0);
+        startTs = startOfWeek.getTime();
+
+        const endOfWeek = new Date(startOfWeek);
+        endOfWeek.setDate(startOfWeek.getDate() + 6);
+        endOfWeek.setHours(23, 59, 59, 999);
+        endTs = endOfWeek.getTime();
+    }
+
+    // 2. Query Activity
+    const actRes = await docClient.send(new QueryCommand({
+        TableName: ACTIVITY_TABLE,
+        KeyConditionExpression: "deviceId = :d AND #ts BETWEEN :start AND :end",
+        ExpressionAttributeNames: { "#ts": "timestamp" },
+        ExpressionAttributeValues: { ":d": deviceId, ":start": startTs, ":end": endTs }
+    }));
+    const activities = actRes.Items || [];
+
+    const consumedMap = {};
+    activities.forEach(act => {
+        if (act.type === 'consumption') {
+            consumedMap[act.material] = (consumedMap[act.material] || 0) + (act.amount || 0);
+        }
+    });
+
+    // 3. Query Inventory limits
+    const invRes = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
+    const inventory = invRes.Items || [];
+
+    const aggregates = inventory.map(i => {
+        const consumed = consumedMap[i.material] || 0;
+        const limit = i.weeklyLimit || 0;
+        return {
+            material: i.material,
+            consumedThisWeekGrams: consumed,
+            weeklyLimitGrams: limit,
+            isBreached: limit > 0 && consumed > limit
+        };
+    });
+
+    return respond(200, {
+        aggregates: aggregates,
+        history: [{ timestamp: Date.now(), values: inventory.map(i => i.currentWeight) }]
+    });
+}
+
+async function getActivityTimeline(deviceId) {
+    const res = await docClient.send(new QueryCommand({ TableName: ACTIVITY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ScanIndexForward: false, Limit: 50 }));
+    return respond(200, (res.Items || []).map(i => ({
+        id: `${i.deviceId}_${i.timestamp}`, happenedAt: new Date(i.timestamp).toISOString(),
+        isConsumption: i.type === 'consumption', isRefill: i.type === 'refill',
+        amountGrams: i.amount || 0, material: i.material, title: i.title, description: i.description
+    })));
+}
+
+async function getShoppingList(deviceId) {
+    const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
+    return respond(200, (res.Items || []).map(i => {
+        let status = 'OK';
+        if (i.stockPercent < 10) status = 'Critical';
+        else if (i.stockPercent < 25) status = 'Low';
+        return { name: i.material, currentGrams: i.currentWeight || 0, capacityGrams: i.capacity || 1000, urgency: status };
+    }).filter(i => i.urgency !== 'OK'));
+}
+
+async function getPredictions(deviceId) {
+    const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
+    return respond(200, (res.Items || []).map(i => {
+        const dailyAvgGrams = (i.consumedThisWeek || 0) / 7 + 10;
+        return { material: i.material, dailyAvgGrams, daysRemaining: Math.max(0, Math.floor((i.currentWeight || 0) / dailyAvgGrams)) };
+    }));
+}
+
+async function getInsights(deviceId) {
+    return respond(200, { score: 85, healthFraction: 0.9, wasteFraction: 0.05, freshnessFraction: 0.95 });
+}
+
+async function pairDevice(deviceId, dataCount, userId) {
+    await docClient.send(new PutCommand({ TableName: DEVICE_TABLE, Item: { deviceId, ownerId: userId, isPaired: 1, configured: false, dataCount: dataCount || 1, labels: [] } }));
+    return respond(200, { success: true });
+}
+
+async function saveDeviceConfig(deviceId, labels) {
+    await docClient.send(new UpdateCommand({
+        TableName: DEVICE_TABLE,
+        Key: { deviceId },
+        UpdateExpression: "SET isPaired = :p, configured = :c, labels = :l",
+        ExpressionAttributeValues: {
+            ":p": 1,
+            ":c": true,
+            ":l": labels
+        }
+    }));
+
+    // Initialize Inventory for each configured label
+    for (const label of labels) {
+        const name = label.name || label.materialName;
+        const capacity = label.capacity || label.containerCapacity;
+        const weeklyLimit = label.weeklyLimit || label.weeklyHealthLimit;
+
+        if (label && name) {
+            try {
+                await docClient.send(new UpdateCommand({
+                    TableName: INVENTORY_TABLE,
+                    Key: { deviceId, material: name },
+                    UpdateExpression: "SET #cap = :cap, weeklyLimit = :wl, currentWeight = if_not_exists(currentWeight, :zero), consumedToday = if_not_exists(consumedToday, :zero), consumedThisWeek = if_not_exists(consumedThisWeek, :zero), stockPercent = if_not_exists(stockPercent, :zero), weeklyLimitExceeded = if_not_exists(weeklyLimitExceeded, :false)",
+                    ExpressionAttributeNames: {
+                        "#cap": "capacity"
+                    },
+                    ExpressionAttributeValues: {
+                        ":cap": capacity || 1000,
+                        ":wl": weeklyLimit || 0,
+                        ":zero": 0,
+                        ":false": false
+                    }
+                }));
+            } catch (e) {
+                console.error("Failed to initialize inventory:", e);
+            }
+        }
+    }
+
+    const topic = `kitchen/${deviceId}/commands`;
+    const limit = labels.length > 0 ? (labels[0].weeklyLimit || labels[0].weeklyHealthLimit) : 25.0;
+    const name = labels.length > 0 ? (labels[0].name || labels[0].materialName) : "Sensor";
+
+    await sendMqtt(topic, { action: "pair_confirm", d0_name: name, d0_limit: limit });
+    return respond(200, { success: true });
+}
+
+async function handleDeviceCommand(event) {
+    const body = JSON.parse(event.body || '{}');
+    const deviceId = body.deviceId;
+    const action = body.action;
+    if (!deviceId || !action) return respond(400, { error: "Missing deviceId or action" });
+    await sendMqtt(`kitchen/${deviceId}/commands`, { action });
+    return respond(200, { success: true });
+}
+
+async function sendMqtt(topic, payload) {
+    try { await iotClient.send(new PublishCommand({ topic, payload: Buffer.from(JSON.stringify(payload)) })); }
+    catch (e) { console.error("MQTT Publish failed:", e); }
+}
+
+async function getDevices(userId) {
+    const res = await docClient.send(new ScanCommand({
+        TableName: DEVICE_TABLE,
+        FilterExpression: "ownerId = :u",
+        ExpressionAttributeValues: { ":u": userId }
+    }));
+    return respond(200, (res.Items || []).map(i => ({
+        id: i.deviceId, name: "Kitchen Scale", isConfigured: i.configured || false,
+        sensors: (i.labels || []).map((l, idx) => ({ index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
+    })));
+}
+
+function respond(statusCode, bodyObj) {
+    return { statusCode, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(bodyObj) };
+}

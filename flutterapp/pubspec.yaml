@@ -1,0 +1,57 @@
+name: newsmartkitchen
+description: KitchenOS – Real-time IoT kitchen monitoring with Health & Inventory intelligence.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Auth – AWS Cognito natively via Amplify
+  amplify_flutter: ^2.4.1
+  amplify_auth_cognito: ^2.4.1
+
+  # Networking
+  http: ^1.2.2
+  web_socket_channel: ^3.0.3
+  retry: ^3.1.2
+
+  # State management
+  provider: ^6.1.2
+
+  # Persistence
+  shared_preferences: ^2.3.2
+
+  # Firebase push notifications
+  firebase_core: ^4.10.0
+  firebase_messaging: ^16.3.0
+  flutter_local_notifications: ^17.1.2
+  
+  # Charts
+  fl_chart: ^0.69.0
+
+  # QR Scanner (device pairing)
+  mobile_scanner: ^7.2.0
+
+  # Animation & UI
+  animations: ^2.2.0
+  google_fonts: ^6.2.1
+  cupertino_icons: ^1.0.8
+
+  # Utilities
+  intl: ^0.20.2
+  amplify_authenticator: ^2.5.2
+  glassmorphism: ^3.0.0
+  flex_color_scheme: ^8.4.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
