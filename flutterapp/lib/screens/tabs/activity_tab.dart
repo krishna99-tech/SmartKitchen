@@ -25,9 +25,9 @@ class _ActivityTabState extends State<ActivityTab> {
     final store  = context.watch<KitchenStore>();
 
     if (store.devicesAsync case AsyncData(value: final list)) {
-      if (list.isEmpty) return const NoPairingScreen();
+      if (list.isEmpty) return const NotPairedWidget();
     } else if (store.devicesAsync case AsyncError()) {
-      return const NoPairingScreen();
+      return const NotPairedWidget();
     }
 
     return Scaffold(
@@ -83,7 +83,7 @@ class _ActivityTabState extends State<ActivityTab> {
         }
 
       case AsyncData(value: final events) when events.isEmpty:
-        widgets.add(EmptyState(
+        widgets.add(const EmptyState(
           icon: Icons.timeline_outlined,
           title: 'No activity yet',
           subtitle: 'Use your kitchen scale to record consumption and refill events.',

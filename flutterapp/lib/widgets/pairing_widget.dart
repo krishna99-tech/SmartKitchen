@@ -167,71 +167,140 @@ class _Corner extends StatelessWidget {
 }
 
 /// Full screen shown when no device is paired
-class NoPairingScreen extends StatelessWidget {
+class NoPairingScreen extends StatefulWidget {
   const NoPairingScreen({super.key});
+
+  @override
+  State<NoPairingScreen> createState() => _NoPairingScreenState();
+}
+
+class _NoPairingScreenState extends State<NoPairingScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _floatCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  )..repeat(reverse: true);
+
+  late final Animation<double> _floatAnim = Tween<double>(begin: -8.0, end: 8.0).animate(
+    CurvedAnimation(parent: _floatCtrl, curve: Curves.easeInOutSine),
+  );
+
+  @override
+  void dispose() {
+    _floatCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 120, height: 120,
-                decoration: BoxDecoration(
-                  gradient: kVioletGradient,
-                  borderRadius: BorderRadius.circular(32),
-                  boxShadow: [
-                    BoxShadow(
-                      color: kNeonViolet.withValues(alpha: 0.35),
-                      blurRadius: 30,
-                      offset: const Offset(0, 10),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight,
+                  minWidth: constraints.maxWidth,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 130, height: 130,
+                  decoration: BoxDecoration(
+                    gradient: kVioletGradient,
+                    borderRadius: BorderRadius.circular(32),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kNeonViolet.withValues(alpha: 0.4),
+                        blurRadius: 40,
+                        spreadRadius: 5,
+                        offset: const Offset(0, 15),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.kitchen_rounded, color: Colors.white, size: 60),
+                ),
+                const SizedBox(height: 40),
+                const Text(
+                  'Welcome to KitchenOS',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Ready to smarten up your kitchen?\nScan the QR code on your scale to pair it.',
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 50),
+                AnimatedBuilder(
+                  animation: _floatAnim,
+                  builder: (context, child) {
+                    return Transform.translate(
+                      offset: Offset(0, _floatAnim.value),
+                      child: child,
+                    );
+                  },
+                  child: GestureDetector(
+                    onTap: () => _openScanner(context),
+                    child: Container(
+                      width: 90,
+                      height: 90,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: kNeonCyan.withValues(alpha: 0.4), width: 2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: kNeonCyan.withValues(alpha: 0.2),
+                            blurRadius: 25,
+                            spreadRadius: 5,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.qr_code_scanner_rounded, color: kNeonCyan, size: 40),
                     ),
-                  ],
+                  ),
                 ),
-                child: const Icon(Icons.kitchen_rounded, color: Colors.white, size: 60),
-              ),
-              const SizedBox(height: 32),
-              const Text(
-                'Welcome to KitchenOS',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Scan the QR code on your kitchen scale to pair it with the app.',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  height: 1.5,
+                const SizedBox(height: 16),
+                const Text(
+                  'TAP TO SCAN',
+                  style: TextStyle(
+                    color: kNeonCyan,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    letterSpacing: 1.5,
+                  ),
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 40),
-              FilledButton.icon(
-                onPressed: () => _openScanner(context),
-                icon: const Icon(Icons.qr_code_scanner_rounded),
-                label: const Text('Scan QR Code'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 54),
+                const SizedBox(height: 60),
+                Text(
+                  'Ensure your scale is powered on and in pairing mode',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Your scale must be powered on and in pairing mode',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  ),
+),
+);
+}
 
   void _openScanner(BuildContext context) {
     showModalBottomSheet(
@@ -241,4 +310,43 @@ class NoPairingScreen extends StatelessWidget {
       builder: (_) => const QrPairingSheet(),
     );
   }
+}
+
+/// Simple placeholder shown on other tabs when no device is paired
+class NotPairedWidget extends StatelessWidget {
+  const NotPairedWidget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.link_off_rounded, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
+          const SizedBox(height: 16),
+          Text(
+            'No Scale Paired',
+            style: TextStyle(
+              fontSize: 18, 
+              fontWeight: FontWeight.w700, 
+              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Go to the Home tab to pair a new device.',
+            style: TextStyle(
+              fontSize: 14,
+              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+}
 }

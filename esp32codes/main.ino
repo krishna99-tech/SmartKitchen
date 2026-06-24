@@ -213,7 +213,7 @@ void drawTareComplete() {
   display.setCursor(0, 20);
   display.println("Container zeroed!");
   display.setCursor(0, 40);
-  display.println("Tap SYNC to finish");
+  display.println("Syncing...");
 }
 
 void drawEvent(float delta) {
@@ -232,22 +232,23 @@ void drawEvent(float delta) {
 }
 
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr) {
-  display.setCursor(0, 0);
-  display.print(name);
-  display.setTextSize(2);
-  display.setCursor(0, 18);
-  if (weight < -5.0) {
-    display.print("REMOVED");
-  } else {
-    display.print(weight < 0 ? 0 : weight, 0);
-    display.setTextSize(1);
-    display.print(" g");
-  }
   display.setTextSize(1);
-  display.setCursor(0, 42);
-  display.print("Consumed: "); display.print(lastConsumed, 0); display.print("g");
+  display.setCursor(0, 0);
+  if (weight < -5.0) {
+    display.print("CONTAINER REMOVED");
+  } else {
+    display.print("LAST CONSUMED:");
+  }
+  
+  display.setTextSize(4);
+  display.setCursor(0, 18);
+  display.print(lastConsumed, 0);
+  display.setTextSize(2);
+  display.print("g");
+  
+  display.setTextSize(1);
   display.setCursor(0, 54);
-  display.print(day); display.print(" "); display.print(timeStr);
+  display.print("Time: "); display.print(day); display.print(" "); display.print(timeStr);
 }
 
 // ============================================================
@@ -570,7 +571,12 @@ void TaskDisplay(void* pvParameters) {
     }
     else {
       if (!paired) drawPairingMode();
-      else if (!tared) drawTareComplete(); // Waiting for sync essentially
+      else if (!tared) {
+        display.setCursor(0, 0);
+        display.println("=== WAITING ===");
+        display.setCursor(0, 20);
+        display.println("Please Tare in App");
+      }
       else drawMainDashboard(nameBuf, weight, lastConsumed, dayStr, timeStr);
     }
 
@@ -652,23 +658,26 @@ void setup() {
   delay(500);
   currentWeight = scale.get_units(5);
 
-  if (isPaired && isTared && lastStableWeight > 0) {
-    if (currentWeight >= -5.0) { // Only update if container is on scale
-      float actualWeight = currentWeight < 0 ? 0 : currentWeight;
-      float delta = lastStableWeight - actualWeight;
-      if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
-        lastStableWeight = actualWeight;
-        saveStateToEEPROM();
-      }
-    }
-  }
-
-  if (lastStableWeight == 0.0) {
-    if (currentWeight >= -5.0) {
-      float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+  if (isPaired && isTared && currentWeight >= -5.0) {
+    float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+    float delta = lastStableWeight - actualWeight;
+    
+    if (lastStableWeight == 0.0 || (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA)) {
       lastStableWeight = actualWeight;
       saveStateToEEPROM();
     }
+    
+    // Always send an initial boot telemetry event to update cloud & fetch OLED data
+    UpdateMessage msg;
+    msg.weight = actualWeight;
+    time_t now; time(&now);
+    msg.timestamp = now;
+    msg.isTare = false;
+    xQueueSend(eventQueue, &msg, portMAX_DELAY);
+  } else if (lastStableWeight == 0.0 && currentWeight >= -5.0) {
+    float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+    lastStableWeight = actualWeight;
+    saveStateToEEPROM();
   }
 
   Wire.begin(OLED_SDA, OLED_SCL);

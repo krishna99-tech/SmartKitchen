@@ -27,235 +27,215 @@ class MaterialStockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = materialAccent(colorIndex);
-    final invLevel  = stock.inventoryLevel;
-    final hlthLevel = stock.healthLevel;
-
-    final invColor  = _inventoryColor(invLevel);
-    final hlthColor = _healthColor(hlthLevel);
-
-    // Use live reading if available, else backend value
     final displayGrams = liveWeightGrams ?? stock.currentGrams;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? kSurface01.withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.8),
         borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: accent.withValues(alpha: 0.15), width: 1.5),
+        gradient: LinearGradient(
+          colors: [
+            isDark ? kSurface01 : Colors.white,
+            isDark ? kSurface01.withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.5),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         boxShadow: [
           BoxShadow(
-            color: accent.withValues(alpha: 0.05),
-            blurRadius: 20,
-            spreadRadius: 5,
-            offset: const Offset(0, 10),
+            color: accent.withValues(alpha: 0.15),
+            blurRadius: 30,
+            spreadRadius: 2,
+            offset: const Offset(0, 15),
           ),
         ],
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.05) : accent.withValues(alpha: 0.3),
+          width: 1.5,
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Header row ────────────────────────────────────────────────────
-          Row(
-            children: [
-              Container(
-                width: 48, height: 48,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(32),
+        child: Stack(
+          children: [
+            // Background abstract glow
+            Positioned(
+              right: -40,
+              top: -40,
+              child: Container(
+                width: 150,
+                height: 150,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.kitchen_rounded, color: accent, size: 24),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            stock.name,
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.5,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (liveWeightGrams != null)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 8),
-                            child: LiveDot(size: 8),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Present weight: ${formatWeight(displayGrams)}',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: isDark ? kTextSecDark : kTextSecLight,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                  color: accent.withValues(alpha: 0.15),
                 ),
               ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          // ── Consumed display ────────────────────────────────────────────────
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [accent.withValues(alpha: 0.1), accent.withValues(alpha: 0.02)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: accent.withValues(alpha: 0.2)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      formatWeight(stock.usedTodayGrams, compact: true),
-                      style: TextStyle(
-                        fontSize: 42,
-                        fontWeight: FontWeight.w900,
-                        color: accent,
-                        height: 1,
-                        letterSpacing: -1.0,
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header
+                  Row(
+                    children: [
+                      Container(
+                        width: 56, height: 56,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [accent.withValues(alpha: 0.2), accent.withValues(alpha: 0.05)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: accent.withValues(alpha: 0.3)),
+                        ),
+                        child: Icon(Icons.kitchen_rounded, color: accent, size: 28),
                       ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    stock.name.toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 1.2,
+                                      color: isDark ? Colors.white : Colors.black87,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (liveWeightGrams != null)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 8),
+                                    child: LiveDot(size: 8),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'Present: ${formatWeight(displayGrams)}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark ? Colors.white70 : Colors.black54,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  // Consumed Big Numbers
+                  Text(
+                    'CONSUMED TODAY',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.5,
+                      color: isDark ? kTextSecDark : kTextSecLight,
                     ),
-                    const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        'consumed today',
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        formatWeight(stock.usedTodayGrams, compact: true),
+                        style: TextStyle(
+                          fontSize: 56,
+                          fontWeight: FontWeight.w900,
+                          color: accent,
+                          height: 1,
+                          letterSpacing: -2.0,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'vs ${formatWeight(stock.usedYesterdayGrams)} yesterday',
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: isDark ? kTextSecDark : kTextSecLight,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(Icons.history_toggle_off_rounded, size: 16, color: isDark ? kTextSecDark : kTextSecLight),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Yesterday: ${formatWeight(stock.usedYesterdayGrams)}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? kTextSecDark : kTextSecLight,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Chips
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (stock.lastConsumedGrams != null && stock.lastConsumedAt != null)
+                        _buildChip(
+                          icon: Icons.history_rounded,
+                          text: 'Last: ${formatWeight(stock.lastConsumedGrams!)} at ${formatTimestamp(stock.lastConsumedAt!.toString())}',
+                          color: accent,
+                        )
+                      else
+                        _buildChip(
+                          icon: Icons.history_rounded,
+                          text: 'No recent usage',
+                          color: isDark ? kTextSecDark : kTextSecLight,
+                        ),
+
+                      if (stock.weeklyLimitGrams > 0)
+                        _buildChip(
+                          icon: Icons.track_changes_rounded,
+                          text: 'Limit: ${formatWeight(stock.weeklyLimitGrams)}',
+                          color: stock.healthLevel == HealthLevel.exceeded ? kHealthExceeded : kHealthGood,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // ── Chips Row ─────────────────────────────────────────────────────
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (stock.lastConsumedGrams != null && stock.lastConsumedAt != null)
-                _buildChip(
-                  icon: Icons.history,
-                  text: 'Last: ${formatWeight(stock.lastConsumedGrams!)} • ${formatTimestamp(stock.lastConsumedAt!.toString())}',
-                  color: accent,
-                )
-              else
-                _buildChip(
-                  icon: Icons.history,
-                  text: 'No recent usage',
-                  color: isDark ? kTextSecDark : kTextSecLight,
-                ),
-
-              if (stock.weeklyLimitGrams > 0)
-                _buildChip(
-                  icon: Icons.track_changes,
-                  text: 'Weekly Limit: ${formatWeight(stock.weeklyLimitGrams)}',
-                  color: kHealthGood,
-                ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildChip({required IconData icon, required String text, required Color color}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
+          Icon(icon, size: 16, color: color),
           const SizedBox(width: 6),
           Text(
             text,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
           ),
         ],
       ),
     );
-  }
-
-  Color _inventoryColor(InventoryLevel l) {
-    switch (l) {
-      case InventoryLevel.critical: return kStockCritical;
-      case InventoryLevel.low:      return kStockLow;
-      case InventoryLevel.medium:   return kNeonCyan;
-      case InventoryLevel.full:     return kHealthGood;
-    }
-  }
-
-  String _inventoryLabel(InventoryLevel l) {
-    switch (l) {
-      case InventoryLevel.critical: return 'CRITICAL';
-      case InventoryLevel.low:      return 'LOW';
-      case InventoryLevel.medium:   return 'MEDIUM';
-      case InventoryLevel.full:     return 'OK';
-    }
-  }
-
-  Color _healthColor(HealthLevel l) {
-    switch (l) {
-      case HealthLevel.exceeded:  return kHealthExceeded;
-      case HealthLevel.warning:   return kHealthWarn;
-      case HealthLevel.good:      return kHealthGood;
-      case HealthLevel.noLimit:   return kTextSecDark;
-    }
-  }
-
-  String _healthLabel(HealthLevel l) {
-    switch (l) {
-      case HealthLevel.exceeded:  return 'EXCEEDED';
-      case HealthLevel.warning:   return 'WARNING';
-      case HealthLevel.good:      return 'GOOD';
-      case HealthLevel.noLimit:   return 'NO LIMIT';
-    }
   }
 }
 

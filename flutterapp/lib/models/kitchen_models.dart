@@ -623,3 +623,37 @@ class KNotification {
     }
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// USER SETTINGS
+// ─────────────────────────────────────────────────────────────────────────────
+
+class KUserSettings {
+  final String themeMode;
+  final bool pushEnabled;
+
+  const KUserSettings({
+    this.themeMode = 'system',
+    this.pushEnabled = true,
+  });
+
+  factory KUserSettings.fromJson(Map<String, dynamic> j) => KUserSettings(
+        themeMode: j['themeMode'] as String? ?? 'system',
+        pushEnabled: j['pushEnabled'] as bool? ?? true,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'themeMode': themeMode,
+        'pushEnabled': pushEnabled,
+      };
+
+  KUserSettings copyWith({
+    String? themeMode,
+    bool? pushEnabled,
+  }) {
+    return KUserSettings(
+      themeMode: themeMode ?? this.themeMode,
+      pushEnabled: pushEnabled ?? this.pushEnabled,
+    );
+  }
+}

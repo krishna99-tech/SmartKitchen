@@ -30,7 +30,7 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
       formWidget = ResetPasswordForm();
       break;
     case AuthenticatorStep.confirmResetPassword:
-      formWidget = ConfirmResetPasswordForm();
+      formWidget = const ConfirmResetPasswordForm();
       break;
     default:
       return null; // Fallback to default full-screen UI for other steps

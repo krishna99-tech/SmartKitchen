@@ -547,28 +547,28 @@ class DashboardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
+    return const Padding(
+      padding: EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ShimmerBlock(height: 100, radius: 20),
-          const SizedBox(height: 16),
-          Row(children: const [
+          ShimmerBlock(height: 100, radius: 20),
+          SizedBox(height: 16),
+          Row(children: [
             Expanded(child: ShimmerBlock(height: 120, radius: 20)),
             SizedBox(width: 12),
             Expanded(child: ShimmerBlock(height: 120, radius: 20)),
           ]),
-          const SizedBox(height: 12),
-          Row(children: const [
+          SizedBox(height: 12),
+          Row(children: [
             Expanded(child: ShimmerBlock(height: 120, radius: 20)),
             SizedBox(width: 12),
             Expanded(child: ShimmerBlock(height: 120, radius: 20)),
           ]),
-          const SizedBox(height: 16),
-          const ShimmerBlock(height: 80, radius: 16),
-          const SizedBox(height: 12),
-          const ShimmerBlock(height: 80, radius: 16),
+          SizedBox(height: 16),
+          ShimmerBlock(height: 80, radius: 16),
+          SizedBox(height: 12),
+          ShimmerBlock(height: 80, radius: 16),
         ],
       ),
     );

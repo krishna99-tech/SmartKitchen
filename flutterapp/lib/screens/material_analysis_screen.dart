@@ -187,11 +187,11 @@ class MaterialAnalysisScreen extends StatelessWidget {
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          _StatBox(label: 'Today', value: formatWeight(stock.usedTodayGrams)),
+                          _StatBox(icon: Icons.today_rounded, label: 'Today', value: formatWeight(stock.usedTodayGrams)),
                           const SizedBox(width: 8),
-                          _StatBox(label: 'Yesterday', value: formatWeight(stock.usedYesterdayGrams)),
+                          _StatBox(icon: Icons.history_rounded, label: 'Yesterday', value: formatWeight(stock.usedYesterdayGrams)),
                           const SizedBox(width: 8),
-                          _StatBox(label: 'This Week', value: formatWeight(stock.usedThisWeekGrams)),
+                          _StatBox(icon: Icons.calendar_month_rounded, label: 'This Week', value: formatWeight(stock.usedThisWeekGrams)),
                         ],
                       ),
                     ],
@@ -242,22 +242,25 @@ class MaterialAnalysisScreen extends StatelessWidget {
 }
 
 class _StatBox extends StatelessWidget {
+  final IconData icon;
   final String label;
   final String value;
-  const _StatBox({required this.label, required this.value});
+  const _StatBox({required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           children: [
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 6),
+            Text(label, style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
             Text(value, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           ],

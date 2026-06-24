@@ -81,8 +81,9 @@ class KAuthService extends ChangeNotifier {
       } else {
         final name = data['name']?.toString() ??
             '${data['given_name'] ?? ''} ${data['family_name'] ?? ''}'.trim();
-        if (name.isNotEmpty) info['name'] = name;
-        else if (data['cognito:username'] != null) {
+        if (name.isNotEmpty) {
+          info['name'] = name;
+        } else if (data['cognito:username'] != null) {
           info['name'] = data['cognito:username'].toString();
         }
       }
