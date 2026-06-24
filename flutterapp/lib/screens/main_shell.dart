@@ -39,7 +39,9 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final store    = context.watch<KitchenStore>();
     final notifCount = store.unreadCount;
-    final isDark   = store.darkMode;
+    final isDark   = store.themeMode == ThemeMode.dark || 
+        (store.themeMode == ThemeMode.system && 
+         MediaQuery.of(context).platformBrightness == Brightness.dark);
 
     return Scaffold(
       backgroundColor: isDark ? kSurface00 : kLightBg,

@@ -11,17 +11,10 @@ const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
 const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
 const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 
-const admin = require("firebase-admin");
-const serviceAccount = require("./smartkitchen-62fa6-firebase-adminsdk-fbsvc-6edce234f2.json");
+// Firebase Admin SDK moved to user.js
 
-if (!admin.apps.length) {
-    admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount)
-    });
-}
-
-const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
 const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
+const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens"; // still needed for sending pushes in index.js
 
 /**
  * UNIFIED LAMBDA HANDLER
@@ -33,10 +26,6 @@ exports.handler = async (event, context) => {
     // ROUTER: If the event has an HTTP Method, it came from API Gateway (REST)
     if (event.httpMethod) {
         return await handleApiRequest(event);
-    }
-    // ROUTER: If the event has a requestContext with connectionId, it's a WebSocket
-    else if (event.requestContext && event.requestContext.connectionId) {
-        return await handleWebSocketRequest(event);
     }
     // ROUTER: If it doesn't have an HTTP method but has a device ID, it came from IoT Core
     else if (event.device || event.deviceId) {
@@ -69,8 +58,8 @@ async function handleIotEvent(event) {
             console.log("Device not configured with labels yet.");
             return { statusCode: 200, body: "Device unconfigured" };
         }
-        
-        const sensorConfig = labels[0] || {}; 
+
+        const sensorConfig = labels[0] || {};
         const material = event.name || event.material || sensorConfig.name || sensorConfig.materialName;
         const weeklyLimit = sensorConfig.weeklyLimit || sensorConfig.weeklyHealthLimit || 0;
         const configuredCapacity = sensorConfig.capacity || sensorConfig.containerCapacity || 0;
@@ -89,18 +78,25 @@ async function handleIotEvent(event) {
             consumedThisWeek: 0,
             capacity: 0,
             lastConsumedAt: 0,
-            lastConsumedAmount: 0
+            lastConsumedAmount: 0,
+            dailyHistory: {}
         };
 
         const oldWeight = currentInv.currentWeight || 0;
         const delta = incomingWeight - oldWeight;
         const absoluteDelta = Math.abs(delta);
-        
+
         let type = null;
         let amount = 0;
         let isConsumption = false;
 
         const isTare = event.event === 'tare';
+
+        // Detect if container was removed (weight drops near zero from a large value)
+        if (!isTare && incomingWeight <= 5 && delta <= -20) {
+            console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
+            return { statusCode: 200, body: "Container removed" };
+        }
 
         // Threshold for event detection
         if (isTare) {
@@ -117,22 +113,27 @@ async function handleIotEvent(event) {
         }
 
         const now = new Date();
-        const lastDate = new Date(currentInv.lastConsumedAt || 0);
+        const tzOffset = 5.5 * 60 * 60 * 1000;
+        const nowIST = new Date(now.getTime() + tzOffset);
+
+        const lastEventTime = currentInv.lastEventAt || currentInv.lastConsumedAt || 0;
+        const lastIST = new Date(lastEventTime > 0 ? lastEventTime + tzOffset : 0);
 
         let resetToday = false;
         let resetWeek = false;
 
-        if (currentInv.lastConsumedAt) {
-            if (now.getDate() !== lastDate.getDate() || now.getMonth() !== lastDate.getMonth() || now.getFullYear() !== lastDate.getFullYear()) {
+        if (lastEventTime > 0) {
+            if (nowIST.getUTCDate() !== lastIST.getUTCDate() || nowIST.getUTCMonth() !== lastIST.getUTCMonth() || nowIST.getUTCFullYear() !== lastIST.getUTCFullYear()) {
                 resetToday = true;
             }
-            
-            const day = now.getDay();
-            const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-            const startOfWeek = new Date(now.setDate(diff));
-            startOfWeek.setHours(0,0,0,0);
-            
-            if (lastDate.getTime() < startOfWeek.getTime()) {
+
+            const currentDay = nowIST.getUTCDay();
+            const currentDiff = nowIST.getUTCDate() - currentDay + (currentDay === 0 ? -6 : 1);
+            const startOfWeek = new Date(nowIST);
+            startOfWeek.setUTCDate(currentDiff);
+            startOfWeek.setUTCHours(0, 0, 0, 0);
+
+            if (lastIST.getTime() < startOfWeek.getTime()) {
                 resetWeek = true;
             }
         }
@@ -146,6 +147,13 @@ async function handleIotEvent(event) {
         const newConsumedToday = (resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? amount : 0);
         const newConsumedThisWeek = (resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? amount : 0);
         const newCurrentWeight = incomingWeight;
+
+        // Update permanent daily history map
+        const dailyHistory = currentInv.dailyHistory || {};
+        if (isConsumption && amount > 0) {
+            const todayStr = nowIST.toISOString().split('T')[0];
+            dailyHistory[todayStr] = (dailyHistory[todayStr] || 0) + amount;
+        }
 
         const capacity = Math.max(configuredCapacity, currentInv.capacity || 0, newCurrentWeight);
 
@@ -171,7 +179,7 @@ async function handleIotEvent(event) {
         const updateParams = {
             TableName: INVENTORY_TABLE,
             Key: { deviceId, material },
-            UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp" + extraUpdateExp,
+            UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp, lastEventAt = :lea, dailyHistory = :dh" + extraUpdateExp,
             ExpressionAttributeNames: {
                 "#cap": "capacity"
             },
@@ -185,6 +193,8 @@ async function handleIotEvent(event) {
                 ":sp": stockPercentValue,
                 ":wle": weeklyLimitExceeded,
                 ":wp": Math.max(0, weeklyPercent),
+                ":lea": Date.now(),
+                ":dh": dailyHistory,
                 ...extraExpValues
             },
             ReturnValues: "ALL_NEW"
@@ -248,10 +258,10 @@ async function handleIotEvent(event) {
             lastConsumedDay: dayName,
             lastConsumedTime: timeStr
         };
-        
-        await iotClient.send(new PublishCommand({ 
-            topic: `kitchen/${deviceId}/commands`, 
-            payload: Buffer.from(JSON.stringify(oledPayload)) 
+
+        await iotClient.send(new PublishCommand({
+            topic: `kitchen/${deviceId}/commands`,
+            payload: Buffer.from(JSON.stringify(oledPayload))
         }));
 
         return { statusCode: 200, body: "IoT Event processed successfully" };
@@ -279,7 +289,7 @@ async function checkAndSendPushNotifications(deviceId, material, isLowStock, isH
                 },
                 token: res.Item.token
             };
-            await admin.messaging().send(message);
+            // await admin.messaging().send(message); // admin moved to user.js
         }
     } catch (e) {
         console.error("Push Notification error:", e);
@@ -314,30 +324,6 @@ async function broadcastWebSocketMessage(deviceId, payload) {
             }
         }
     }
-}
-
-// ========================================================================
-// 2. WEBSOCKET ROUTING LOGIC
-// ========================================================================
-async function handleWebSocketRequest(event) {
-    const connectionId = event.requestContext.connectionId;
-    const routeKey = event.requestContext.routeKey;
-
-    if (routeKey === "$connect") {
-        return { statusCode: 200, body: "Connected" };
-    } else if (routeKey === "$disconnect") {
-        await docClient.send(new DeleteCommand({ TableName: CONNECTIONS_TABLE, Key: { connectionId } }));
-        return { statusCode: 200, body: "Disconnected" };
-    } else if (routeKey === "subscribe") {
-        const body = JSON.parse(event.body || '{}');
-        const deviceId = body.deviceId;
-        if (deviceId) {
-            await docClient.send(new PutCommand({ TableName: CONNECTIONS_TABLE, Item: { connectionId, deviceId } }));
-            return { statusCode: 200, body: "Subscribed" };
-        }
-        return { statusCode: 400, body: "Missing deviceId" };
-    }
-    return { statusCode: 400, body: "Unknown route" };
 }
 
 // ========================================================================
@@ -406,13 +392,6 @@ async function handleApiRequest(event) {
         if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId);
         if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId);
 
-        if (path.includes('/kitchenos/v1/fcm-token') && method === 'POST') {
-            const body = JSON.parse(event.body || '{}');
-            if (!body.token) return respond(400, { error: "Missing token" });
-            await docClient.send(new PutCommand({ TableName: FCM_TOKEN_TABLE, Item: { userId: userId, token: body.token } }));
-            return respond(200, { success: true });
-        }
-
         return respond(404, { error: "Endpoint not found" });
     } catch (err) {
         console.error("API Error:", err);
@@ -422,24 +401,25 @@ async function handleApiRequest(event) {
 
 async function getInventoryStatus(deviceId) {
     const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
-    
+
     const now = new Date();
     const tzOffset = 5.5 * 60 * 60 * 1000;
     const nowIST = new Date(now.getTime() + tzOffset);
-    
+
     return respond(200, (res.Items || []).map(item => {
         let consumedToday = item.consumedToday || 0;
         let consumedYesterday = item.consumedYesterday || 0;
         let consumedThisWeek = item.consumedThisWeek || 0;
-        
-        if (item.lastConsumedAt) {
-            const lastDate = new Date(item.lastConsumedAt);
+
+        const lastEventTime = item.lastEventAt || item.lastConsumedAt;
+        if (lastEventTime) {
+            const lastDate = new Date(lastEventTime);
             const lastIST = new Date(lastDate.getTime() + tzOffset);
-            
-            if (nowIST.getUTCFullYear() > lastIST.getUTCFullYear() || 
-                nowIST.getUTCMonth() > lastIST.getUTCMonth() || 
+
+            if (nowIST.getUTCFullYear() > lastIST.getUTCFullYear() ||
+                nowIST.getUTCMonth() > lastIST.getUTCMonth() ||
                 nowIST.getUTCDate() > lastIST.getUTCDate()) {
-                
+
                 const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
                 if (yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
                     yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&
@@ -450,18 +430,18 @@ async function getInventoryStatus(deviceId) {
                 }
                 consumedToday = 0;
             }
-            
+
             const currentDay = nowIST.getUTCDay();
             const currentDiff = nowIST.getUTCDate() - currentDay + (currentDay === 0 ? -6 : 1);
             const currentWeekStart = new Date(nowIST);
             currentWeekStart.setUTCDate(currentDiff);
-            currentWeekStart.setUTCHours(0,0,0,0);
-            
+            currentWeekStart.setUTCHours(0, 0, 0, 0);
+
             if (lastIST < currentWeekStart) {
                 consumedThisWeek = 0;
             }
         }
-        
+
         return {
             name: item.material, currentGrams: item.currentWeight || 0, capacityGrams: item.capacity || 1000,
             usedTodayGrams: consumedToday, usedYesterdayGrams: consumedYesterday, usedThisWeekGrams: consumedThisWeek,

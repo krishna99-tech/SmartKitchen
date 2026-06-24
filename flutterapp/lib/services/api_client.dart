@@ -270,6 +270,27 @@ class KApiClient {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  // USER SETTINGS
+  // ══════════════════════════════════════════════════════════════════════════
+
+  Future<KUserSettings> fetchUserSettings() async {
+    final r = await _get('kitchenos/v1/user/settings');
+    if (r.statusCode == 404) return const KUserSettings();
+    _guard(r, 'fetchUserSettings');
+    return KUserSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<bool> saveUserSettings(KUserSettings settings) async {
+    final r = await _put('kitchenos/v1/user/settings', settings.toJson());
+    return r.statusCode >= 200 && r.statusCode < 300;
+  }
+
+  Future<bool> testPushNotification() async {
+    final r = await _post('kitchenos/v1/user/test-push', {});
+    return r.statusCode >= 200 && r.statusCode < 300;
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // WEBSOCKET – live weight push
   // ══════════════════════════════════════════════════════════════════════════
 

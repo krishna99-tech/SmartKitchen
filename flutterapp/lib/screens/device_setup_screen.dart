@@ -84,7 +84,7 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            GradientBanner(
+            const GradientBanner(
               title: 'Set Up Your Scale',
               subtitle: 'Name each sensor and set optional weekly health limits.',
               colors: [kNeonViolet, kNeonCyan],

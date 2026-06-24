@@ -154,9 +154,9 @@ class _RootScreenState extends State<RootScreen>
       );
     }
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 400),
-      child: const MainShell(key: ValueKey('shell')),
+    return const AnimatedSwitcher(
+      duration: Duration(milliseconds: 400),
+      child: MainShell(key: ValueKey('shell')),
     );
   }
 }

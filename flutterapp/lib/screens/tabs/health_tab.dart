@@ -28,9 +28,9 @@ class _HealthTabState extends State<HealthTab> {
     final store = context.watch<KitchenStore>();
 
     if (store.devicesAsync case AsyncData(value: final list)) {
-      if (list.isEmpty) return const NoPairingScreen();
+      if (list.isEmpty) return const NotPairedWidget();
     } else if (store.devicesAsync case AsyncError()) {
-      return const NoPairingScreen();
+      return const NotPairedWidget();
     }
 
     return Scaffold(
@@ -141,7 +141,7 @@ class _HealthTabState extends State<HealthTab> {
     }
     if (store.inventoryAsync case AsyncData(value: final stocks)) {
       if (stocks.isEmpty) {
-        widgets.add(EmptyState(
+        widgets.add(const EmptyState(
           icon: Icons.favorite_border_rounded,
           title: 'No health data yet',
           subtitle: 'Configure weekly limits on your materials to track health.',

@@ -13,6 +13,7 @@ Globals:
         ACTIVITY_TABLE: !Ref ActivityTable
         DEVICE_TABLE: !Ref DeviceTable
         FCM_TOKEN_TABLE: !Ref FcmTokenTable
+        USER_SETTINGS_TABLE: !Ref UserSettingsTable
         CONNECTIONS_TABLE: !Ref ConnectionsTable
         WSS_ENDPOINT: !Sub "https://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
 
@@ -117,6 +118,18 @@ Resources:
         - AttributeName: userId
           KeyType: HASH
 
+  UserSettingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_UserSettings
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+
   ConnectionsTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -147,6 +160,8 @@ Resources:
         - DynamoDBCrudPolicy:
             TableName: !Ref FcmTokenTable
         - DynamoDBCrudPolicy:
+            TableName: !Ref UserSettingsTable
+        - DynamoDBCrudPolicy:
             TableName: !Ref ConnectionsTable
         - Statement:
             - Effect: Allow
@@ -165,6 +180,37 @@ Resources:
           Properties:
             Path: /kitchenos/v1/{proxy+}
             Method: ANY
+
+  KitchenOSUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: lambdas/user.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserSettingsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FcmTokenTable
+      Events:
+        ProxyApiUser:
+          Type: Api
+          Properties:
+            Path: /kitchenos/v1/user/{proxy+}
+            Method: ANY
+        ProxyApiFcm:
+          Type: Api
+          Properties:
+            Path: /kitchenos/v1/fcm-token
+            Method: POST
+
+  KitchenOSWebSocketFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: lambdas/ws.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
 
   # =========================================================
   # 3. IoT Core Integration (Rule Triggering Unified Lambda)
@@ -204,7 +250,7 @@ Resources:
     Properties:
       ApiId: !Ref KitchenWebSocketApi
       IntegrationType: AWS_PROXY
-      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${KitchenOSUnifiedFunction.Arn}/invocations"
+      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${KitchenOSWebSocketFunction.Arn}/invocations"
 
   ConnectRoute:
     Type: AWS::ApiGatewayV2::Route
@@ -250,7 +296,7 @@ Resources:
     Type: AWS::Lambda::Permission
     Properties:
       Action: lambda:InvokeFunction
-      FunctionName: !Ref KitchenOSUnifiedFunction
+      FunctionName: !Ref KitchenOSWebSocketFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${KitchenWebSocketApi}/*"
 

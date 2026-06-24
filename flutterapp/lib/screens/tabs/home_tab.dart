@@ -220,20 +220,20 @@ class _HomeTabState extends State<HomeTab> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              kNeonCyan.withOpacity(0.15),
-              kNeonCyan.withOpacity(0.02),
+              kNeonCyan.withValues(alpha: 0.15),
+              kNeonCyan.withValues(alpha: 0.02),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: kNeonCyan.withOpacity(0.3),
+            color: kNeonCyan.withValues(alpha: 0.3),
             width: 1.5,
           ),
           boxShadow: [
             BoxShadow(
-              color: kNeonCyan.withOpacity(0.1),
+              color: kNeonCyan.withValues(alpha: 0.1),
               blurRadius: 15,
               offset: const Offset(0, 8),
             ),
@@ -272,7 +272,7 @@ class _HomeTabState extends State<HomeTab> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: kNeonCyan.withOpacity(0.2),
+                color: kNeonCyan.withValues(alpha: 0.2),
                 shape: BoxShape.circle,
               ),
               child: const Icon(

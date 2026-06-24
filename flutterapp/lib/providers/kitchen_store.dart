@@ -44,14 +44,18 @@ class KitchenStore extends ChangeNotifier {
 
   // ── App-level ─────────────────────────────────────────────────────────────
   bool _bootDone     = false;
-  bool _darkMode     = true;
+  ThemeMode _themeMode = ThemeMode.system;
   String _userName   = '';
   String _userEmail  = '';
 
   bool   get bootDone   => _bootDone;
-  bool   get darkMode   => _darkMode;
+  ThemeMode get themeMode => _themeMode;
   String get userName   => _userName;
   String get userEmail  => _userEmail;
+
+  // ── User Settings ──────────────────────────────────────────────────────────
+  KUserSettings _userSettings = const KUserSettings();
+  KUserSettings get userSettings => _userSettings;
 
   // ── Device ────────────────────────────────────────────────────────────────
   Async<List<KDevice>> _devices = const AsyncIdle();
@@ -108,7 +112,9 @@ class KitchenStore extends ChangeNotifier {
           today += i.usedTodayGrams;
           week += i.usedThisWeekGrams;
           if (i.inventoryLevel == InventoryLevel.critical ||
-              i.inventoryLevel == InventoryLevel.low) lowCount++;
+              i.inventoryLevel == InventoryLevel.low) {
+            lowCount++;
+          }
           if (i.weeklyLimitBreached) limitBreachCount++;
         }
       }
@@ -256,22 +262,53 @@ class KitchenStore extends ChangeNotifier {
       _userEmail = info['email'] ?? _userEmail;
       
       if (_activeDeviceId == null && _devices is AsyncIdle) {
+        _loadUserSettings();
         _loadDevices();
       }
+      _setupFcm();
       notifyListeners();
+    }
+  }
+
+  Future<void> _loadUserSettings() async {
+    try {
+      final settings = await api.fetchUserSettings();
+      _userSettings = settings;
+      _themeMode = _parseThemeMode(settings.themeMode);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to load user settings: $e');
+    }
+  }
+
+  ThemeMode _parseThemeMode(String modeStr) {
+    switch (modeStr) {
+      case 'dark': return ThemeMode.dark;
+      case 'light': return ThemeMode.light;
+      default: return ThemeMode.system;
     }
   }
 
   // ── Boot sequence ─────────────────────────────────────────────────────────
   Future<void> boot() async {
     final prefs = await SharedPreferences.getInstance();
-    _darkMode = prefs.getBool('dark_mode') ?? true;
+    final tmStr = prefs.getString('theme_mode');
+    if (tmStr != null) {
+      _themeMode = ThemeMode.values.firstWhere((e) => e.toString() == tmStr, orElse: () => ThemeMode.system);
+    } else {
+      // Legacy fallback
+      final dm = prefs.getBool('dark_mode');
+      if (dm != null) {
+        _themeMode = dm ? ThemeMode.dark : ThemeMode.light;
+      }
+    }
 
     await auth.restore();
     if (auth.isSignedIn) {
       final info = auth.userInfo();
       _userName  = info['name']  ?? '';
       _userEmail = info['email'] ?? '';
+      await _loadUserSettings();
       await _loadDevices();
     }
     _bootDone = true;
@@ -299,11 +336,64 @@ class KitchenStore extends ChangeNotifier {
   }
 
   // ── Theme ─────────────────────────────────────────────────────────────────
-  Future<void> toggleTheme() async {
-    _darkMode = !_darkMode;
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('dark_mode', _darkMode);
+    await prefs.setString('theme_mode', mode.toString());
+    
+    if (auth.isSignedIn) {
+      final modeStr = mode == ThemeMode.dark ? 'dark' : (mode == ThemeMode.light ? 'light' : 'system');
+      await updateSettings(themeMode: modeStr);
+    }
+  }
+
+  Future<void> updateSettings({String? themeMode, bool? pushEnabled}) async {
+    final newSettings = _userSettings.copyWith(
+      themeMode: themeMode,
+      pushEnabled: pushEnabled,
+    );
+    _userSettings = newSettings;
+    notifyListeners();
+    
+    if (themeMode != null) {
+      _themeMode = _parseThemeMode(themeMode);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('theme_mode', _themeMode.toString());
+      notifyListeners();
+    }
+    
+    try {
+      await api.saveUserSettings(newSettings);
+    } catch (e) {
+      debugPrint('Failed to save settings to cloud: $e');
+    }
+  }
+
+  Future<void> testPushNotification() async {
+    try {
+      await _setupFcm();
+      final ok = await api.testPushNotification();
+      if (!ok) {
+        _notify('Failed to send test notification.', 'alert');
+      }
+    } catch (e) {
+      _notify('Error sending test notification: $e', 'alert');
+    }
+  }
+
+  Future<void> cycleTheme() async {
+    switch (_themeMode) {
+      case ThemeMode.system:
+        await setThemeMode(ThemeMode.dark);
+        break;
+      case ThemeMode.dark:
+        await setThemeMode(ThemeMode.light);
+        break;
+      case ThemeMode.light:
+        await setThemeMode(ThemeMode.system);
+        break;
+    }
   }
 
   // ── Device management ─────────────────────────────────────────────────────

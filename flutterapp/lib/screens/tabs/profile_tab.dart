@@ -37,9 +37,13 @@ class _ProfileTabState extends State<ProfileTab> {
                 style: TextStyle(fontWeight: FontWeight.w800)),
             actions: [
               IconButton(
-                icon: Icon(store.darkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
-                onPressed: store.toggleTheme,
-                tooltip: 'Toggle theme',
+                icon: Icon(
+                  store.themeMode == ThemeMode.system
+                      ? Icons.settings_brightness_rounded
+                      : (store.themeMode == ThemeMode.dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded)
+                ),
+                onPressed: store.cycleTheme,
+                tooltip: 'Cycle theme',
               ),
               IconButton(
                 icon: const Icon(Icons.logout_rounded, color: kNeonRed),
@@ -149,7 +153,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _SectionLabel('Connected Device'),
+                        const _SectionLabel('Connected Device'),
                         const SizedBox(height: 8),
                         GlassCard(
                           child: Row(
@@ -207,7 +211,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 const SizedBox(height: 20),
 
                 // ── Settings ───────────────────────────────────────────────
-                _SectionLabel('Settings'),
+                const _SectionLabel('Settings'),
                 const SizedBox(height: 8),
                 GlassmorphicContainer(
                   width: double.infinity,
@@ -237,38 +241,70 @@ class _ProfileTabState extends State<ProfileTab> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       _SettingsTile(
-                        icon: store.darkMode
-                            ? Icons.dark_mode_rounded
-                            : Icons.light_mode_rounded,
+                        icon: store.themeMode == ThemeMode.system
+                            ? Icons.settings_brightness_rounded
+                            : (store.themeMode == ThemeMode.dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded),
                         label: 'Theme',
                         trailing: Text(
-                          store.darkMode ? 'Dark' : 'Light',
+                          store.themeMode == ThemeMode.system 
+                              ? 'System' 
+                              : (store.themeMode == ThemeMode.dark ? 'Dark' : 'Light'),
                           style: const TextStyle(color: kNeonViolet, fontWeight: FontWeight.w600),
                         ),
-                        onTap: store.toggleTheme,
+                        onTap: store.cycleTheme,
                       ),
                       Divider(height: 0, color: Colors.white.withAlpha(30)),
                       _SettingsTile(
                         icon: Icons.notifications_outlined,
                         label: 'Push Notifications',
-                        trailing: const Icon(Icons.check_circle_rounded,
-                            color: kHealthGood, size: 20),
-                        onTap: () {},
+                        trailing: SizedBox(
+                          width: 54,
+                          height: 30,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(15),
+                              gradient: store.userSettings.pushEnabled
+                                  ? const LinearGradient(colors: [kNeonViolet, kNeonCyan])
+                                  : LinearGradient(colors: [Colors.grey.withAlpha(50), Colors.grey.withAlpha(50)]),
+                              boxShadow: store.userSettings.pushEnabled
+                                  ? [
+                                      BoxShadow(
+                                        color: kNeonViolet.withAlpha(100),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
+                                      )
+                                    ]
+                                  : null,
+                            ),
+                            child: AnimatedAlign(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOutBack,
+                              alignment: store.userSettings.pushEnabled ? Alignment.centerRight : Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.all(4.0),
+                                child: Container(
+                                  width: 22,
+                                  height: 22,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        onTap: () {
+                          store.updateSettings(pushEnabled: !store.userSettings.pushEnabled);
+                        },
                       ),
+
                       Divider(height: 0, color: Colors.white.withAlpha(30)),
                       _SettingsTile(
                         icon: Icons.lock_outline_rounded,
                         label: 'Account Security',
-                        onTap: () {},
-                      ),
-                      Divider(height: 0, color: Colors.white.withAlpha(30)),
-                      _SettingsTile(
-                        icon: Icons.straighten_rounded,
-                        label: 'Unit Preferences',
-                        trailing: const Text(
-                          'Metric',
-                          style: TextStyle(color: kNeonViolet, fontWeight: FontWeight.w600),
-                        ),
                         onTap: () {},
                       ),
                       Divider(height: 0, color: Colors.white.withAlpha(30)),
@@ -281,6 +317,12 @@ class _ProfileTabState extends State<ProfileTab> {
                       _SettingsTile(
                         icon: Icons.help_outline_rounded,
                         label: 'Help & Support',
+                        onTap: () {},
+                      ),
+                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      _SettingsTile(
+                        icon: Icons.wifi,
+                        label: 'Update WiFi Creditionals',
                         onTap: () {},
                       ),
                     ],

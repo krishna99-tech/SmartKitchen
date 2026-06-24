@@ -84,14 +84,13 @@ class KitchenOSApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
-    final darkMode = store.darkMode;
 
     return Authenticator(
       authenticatorBuilder: customAuthBuilder,
       child: MaterialApp(
         title: 'KitchenOS',
         debugShowCheckedModeBanner: false,
-        themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
+        themeMode: store.themeMode,
         theme:     buildLightTheme(),
         darkTheme: buildDarkTheme(),
         builder: store.bootDone ? Authenticator.builder() : null,

@@ -38,9 +38,9 @@ class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderSt
     final store = context.watch<KitchenStore>();
 
     if (store.devicesAsync case AsyncData(value: final list)) {
-      if (list.isEmpty) return const NoPairingScreen();
+      if (list.isEmpty) return const NotPairedWidget();
     } else if (store.devicesAsync case AsyncError()) {
-      return const NoPairingScreen();
+      return const NotPairedWidget();
     }
 
     return Scaffold(
@@ -96,7 +96,7 @@ class _StockLevelsView extends StatelessWidget {
           padding: EdgeInsets.all(16),
           child: DashboardSkeleton(),
         ),
-      AsyncData(value: final list) when list.isEmpty => EmptyState(
+      AsyncData(value: final list) when list.isEmpty => const EmptyState(
           icon: Icons.inventory_2_outlined,
           title: 'No inventory data',
           subtitle: 'Connect your kitchen scale and configure sensors.',
@@ -452,7 +452,7 @@ class _CircularGaugePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (size.width / 2) - 4; // stroke width padding
-    final strokeWidth = 8.0;
+    const strokeWidth = 8.0;
 
     final bgPaint = Paint()
       ..color = backgroundColor
