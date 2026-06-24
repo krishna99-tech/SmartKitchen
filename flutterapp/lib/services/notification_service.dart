@@ -92,3 +92,4 @@ class NotificationService {
     await _plugin.cancelAll();
   }
 }
+

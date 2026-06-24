@@ -173,6 +173,11 @@ Resources:
               Action:
                 - execute-api:ManageConnections
               Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*/*"
+        - LambdaInvokePolicy:
+            FunctionName: !Ref KitchenOSRemindersFunction
+      Environment:
+        Variables:
+          REMINDERS_FUNCTION_NAME: !Ref KitchenOSRemindersFunction
       Events:
         # API Gateway Trigger
         ProxyApiRoot:
@@ -211,6 +216,48 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref ConnectionsTable
+
+  KitchenOSRemindersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: lambdas/reminders.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref FcmTokenTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref DeviceTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref InventoryTable
+      Events:
+        MorningReminder:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 1 * * ? *)
+            Name: MorningReminderSchedule
+            Description: Trigger morning reminders
+            Input: '{"meal": "morning"}'
+        AfternoonReminder:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 6 * * ? *)
+            Name: AfternoonReminderSchedule
+            Description: Trigger afternoon reminders
+            Input: '{"meal": "afternoon"}'
+        DinnerReminder:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 14 * * ? *)
+            Name: DinnerReminderSchedule
+            Description: Trigger dinner reminders
+            Input: '{"meal": "dinner"}'
+        WeeklyReview:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 18 ? * SUN *)
+            Name: WeeklyReviewSchedule
+            Description: Trigger weekly health gamification review
+            Input: '{"type": "weekly_review"}'
 
   # =========================================================
   # 3. IoT Core Integration (Rule Triggering Unified Lambda)

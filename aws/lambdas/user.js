@@ -4,14 +4,7 @@ const { DynamoDBDocumentClient, GetCommand, PutCommand } = require("@aws-sdk/lib
 const client = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(client);
 
-const admin = require("firebase-admin");
-const serviceAccount = require("./smartkitchen-62fa6-firebase-adminsdk-fbsvc-6edce234f2.json");
-
-if (!admin.apps.length) {
-    admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount)
-    });
-}
+// Firebase admin has been removed since the test push endpoint was removed
 const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
 
@@ -42,23 +35,6 @@ exports.handler = async (event, context) => {
             if (!body.token) return respond(400, { error: "Missing token" });
             await docClient.send(new PutCommand({ TableName: FCM_TOKEN_TABLE, Item: { userId: userId, token: body.token } }));
             return respond(200, { success: true });
-        }
-
-        if (path.includes('/kitchenos/v1/user/test-push') && method === 'POST') {
-            const res = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId } }));
-            if (res.Item && res.Item.token) {
-                const message = {
-                    notification: {
-                        title: "KitchenOS Test",
-                        body: "This is a test notification from KitchenOS!"
-                    },
-                    token: res.Item.token
-                };
-                await admin.messaging().send(message);
-                return respond(200, { success: true, message: "Push sent" });
-            } else {
-                return respond(404, { error: "FCM token not found" });
-            }
         }
 
         return respond(404, { error: "Endpoint not found" });

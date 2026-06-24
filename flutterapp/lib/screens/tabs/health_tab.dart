@@ -297,7 +297,7 @@ class _HealthCard extends StatelessWidget {
                   children: [
                     LiquidBowl(
                       fraction: stock.healthFraction,
-                      color: statusColor,
+                      color: stock.weeklyLimitBreached ? kHealthExceeded : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8 ? Colors.orange : kHealthGood),
                       size: 80,
                     ),
                     const SizedBox(width: 16),
@@ -306,31 +306,37 @@ class _HealthCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            '${range == 'day' ? 'Daily' : range == 'week' ? 'Weekly' : 'Monthly'} used',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? kTextSecDark : kTextSecLight,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: statusColor,
-                              fontSize: 16,
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${range == 'day' ? 'Daily' : range == 'week' ? 'Weekly' : 'Monthly'} used',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? kTextSecDark : kTextSecLight,
+                                ),
+                              ),
+                              Text(
+                                '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: stock.weeklyLimitBreached ? kHealthExceeded : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8 ? Colors.orange : kHealthGood),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 8),
                           Text(
                             stock.weeklyLimitBreached
-                                ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams)}'
-                                : '${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} remaining',
+                                ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams)}!'
+                                : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8)
+                                    ? 'Careful! You are almost at your limit.'
+                                    : 'Great job! You are on track. ${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} remaining.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: statusColor,
+                              color: stock.weeklyLimitBreached ? kHealthExceeded : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8 ? Colors.orange : kHealthGood),
                               fontWeight: FontWeight.w800,
                             ),
                           ),

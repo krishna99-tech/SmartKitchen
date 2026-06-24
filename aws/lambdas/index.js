@@ -2,10 +2,12 @@ const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
 const { DynamoDBDocumentClient, QueryCommand, PutCommand, ScanCommand, UpdateCommand, GetCommand, DeleteCommand } = require("@aws-sdk/lib-dynamodb");
 const { IoTDataPlaneClient, PublishCommand } = require("@aws-sdk/client-iot-data-plane");
 const { ApiGatewayManagementApiClient, PostToConnectionCommand } = require("@aws-sdk/client-apigatewaymanagementapi");
+const { LambdaClient, InvokeCommand } = require("@aws-sdk/client-lambda");
 
 const client = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(client);
 const iotClient = new IoTDataPlaneClient({});
+const lambdaClient = new LambdaClient({});
 
 const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
 const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
@@ -221,7 +223,7 @@ async function handleIotEvent(event) {
             const previousConsumedWeek = isConsumption ? updatedInventory.consumedThisWeek - amount : updatedInventory.consumedThisWeek;
             const justBreachedHealth = weeklyLimit > 0 && previousConsumedWeek <= weeklyLimit && updatedInventory.consumedThisWeek > weeklyLimit;
 
-            await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth);
+            await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
 
             const wsPayload = {
                 deviceId,
@@ -271,28 +273,26 @@ async function handleIotEvent(event) {
     }
 }
 
-async function checkAndSendPushNotifications(deviceId, material, isLowStock, isHealthBreach) {
-    if (!isLowStock && !isHealthBreach) return;
+async function checkAndSendPushNotifications(deviceId, material, isLowStock, isHealthBreach, eventType, amount) {
+    if (!isLowStock && !isHealthBreach && !eventType) return;
 
     try {
-        const devRes = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
-        if (!devRes.Item || !devRes.Item.ownerId) return; // No owner
-
-        const ownerId = devRes.Item.ownerId;
-
-        const res = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
-        if (res.Item && res.Item.token) {
-            const message = {
-                notification: {
-                    title: "KitchenOS Alert",
-                    body: isLowStock ? `Low stock alert: ${material} is running low!` : `Health alert: ${material} consumption limit breached!`
-                },
-                token: res.Item.token
-            };
-            // await admin.messaging().send(message); // admin moved to user.js
-        }
+        const payload = {
+            type: 'alert',
+            deviceId,
+            material,
+            isLowStock,
+            isHealthBreach,
+            eventType,
+            amount
+        };
+        await lambdaClient.send(new InvokeCommand({
+            FunctionName: process.env.REMINDERS_FUNCTION_NAME,
+            InvocationType: "Event",
+            Payload: JSON.stringify(payload)
+        }));
     } catch (e) {
-        console.error("Push Notification error:", e);
+        console.error("Push Invocation error:", e);
     }
 }
 
