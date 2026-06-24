@@ -36,7 +36,7 @@ const int ADDR_TARE_OFFSET = 10;
 const int ADDR_LAST_STABLE_WEIGHT = 20;
 
 // Thresholds
-const float MIN_EVENT_DELTA = 10.0;
+const float MIN_EVENT_DELTA = 3.0;
 const float MAX_REASONABLE_DELTA = 2000.0;
 const float STABILITY_THRESHOLD = 3.0;
 const int STABILITY_SAMPLES = 15;
@@ -277,9 +277,14 @@ void drawMainDashboard(const char* name, float weight, float lastConsumed, const
   display.print(name);
   display.setTextSize(2);
   display.setCursor(0, 18);
-  display.print(weight, 0);
+  if (weight < -5.0) {
+    display.print("REMOVED");
+  } else {
+    display.print(weight < 0 ? 0 : weight, 0);
+    display.setTextSize(1);
+    display.print(" g");
+  }
   display.setTextSize(1);
-  display.print(" g");
   display.setCursor(0, 42);
   display.print("Consumed: "); display.print(lastConsumed, 0); display.print("g");
   display.setCursor(0, 54);
@@ -476,6 +481,10 @@ void TaskSensor(void* pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(250); // 4Hz
 
+  unsigned long stableTimestamp = 0;
+  bool eventSentForCurrentStability = false;
+  const unsigned long DEBOUNCE_TIME = 5000; // Wait 5s to settle
+
   while (true) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
 
@@ -501,31 +510,39 @@ void TaskSensor(void* pvParameters) {
       }
     }
     currentWeight = (count > 0) ? (sum / count) : raw;
-    if (currentWeight < 0) currentWeight = 0;
+    // Let currentWeight be negative to detect container removal
 
     bool stableNow = (count > 0) && ((maxVal - minVal) < STABILITY_THRESHOLD);
 
     // Event detection
     if (stableNow && !scaleIsStable) {
-      if (currentWeight < 15.0) {
+      stableTimestamp = millis();
+      eventSentForCurrentStability = false;
+    }
+
+    if (stableNow && !eventSentForCurrentStability && (millis() - stableTimestamp > DEBOUNCE_TIME)) {
+      eventSentForCurrentStability = true;
+      
+      if (currentWeight < -5.0) {
         // Container was removed from scale. Do nothing yet!
       } else {
-        float delta = lastStableWeight - currentWeight;
+        float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+        float delta = lastStableWeight - actualWeight;
         if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
           UpdateMessage msg;
-          msg.weight = currentWeight;
+          msg.weight = actualWeight;
           time_t now;
           time(&now);
           msg.timestamp = now;
           msg.isTare = false;
           
-          lastStableWeight = currentWeight;
+          lastStableWeight = actualWeight;
           saveStateToEEPROM();
           
           // Send to Network Task
           xQueueSend(eventQueue, &msg, portMAX_DELAY);
         } else if (abs(delta) > 1.0) {
-          lastStableWeight = currentWeight;
+          lastStableWeight = actualWeight;
           saveStateToEEPROM();
         }
       }
@@ -675,19 +692,24 @@ void setup() {
 
   delay(500);
   currentWeight = scale.get_units(5);
-  if (currentWeight < 0) currentWeight = 0;
 
   if (isPaired && isTared && lastStableWeight > 0) {
-    float delta = lastStableWeight - currentWeight;
-    if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
-      lastStableWeight = currentWeight;
-      saveStateToEEPROM();
+    if (currentWeight >= -5.0) { // Only update if container is on scale
+      float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+      float delta = lastStableWeight - actualWeight;
+      if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
+        lastStableWeight = actualWeight;
+        saveStateToEEPROM();
+      }
     }
   }
 
   if (lastStableWeight == 0.0) {
-    lastStableWeight = currentWeight;
-    saveStateToEEPROM();
+    if (currentWeight >= -5.0) {
+      float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+      lastStableWeight = actualWeight;
+      saveStateToEEPROM();
+    }
   }
 
   Wire.begin(OLED_SDA, OLED_SCL);
