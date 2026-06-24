@@ -106,7 +106,7 @@ async function handleIotEvent(event) {
         if (isTare) {
             type = 'tare';
             amount = 0;
-        } else if (absoluteDelta > 10.0) {
+        } else if (absoluteDelta >= 3.0) {
             amount = absoluteDelta;
             if (delta < 0) {
                 type = 'consumption';
@@ -231,11 +231,12 @@ async function handleIotEvent(event) {
         let dayName = "--";
         let timeStr = "--:--";
         if (lastConsumedAt > 0) {
-            const dt = new Date(lastConsumedAt);
+            const tzOffset = 5.5 * 60 * 60 * 1000;
+            const dt = new Date(lastConsumedAt + tzOffset);
             const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-            dayName = days[dt.getDay()];
-            const hh = String(dt.getHours()).padStart(2, '0');
-            const mm = String(dt.getMinutes()).padStart(2, '0');
+            dayName = days[dt.getUTCDay()];
+            const hh = String(dt.getUTCHours()).padStart(2, '0');
+            const mm = String(dt.getUTCMinutes()).padStart(2, '0');
             timeStr = `${hh}:${mm}`;
         }
 
