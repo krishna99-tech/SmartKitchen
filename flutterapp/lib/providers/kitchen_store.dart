@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -232,7 +231,7 @@ class KitchenStore extends ChangeNotifier {
         final body = reading.type == 'tare' ? 'The container was zeroed (Tared).' : '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
         
         // Add to internal notifications feed and show system push
-        _notify(body, 'info', title: title);
+        _notify(body, 'info', title: title, showPush: true);
         
         // Mutate activity locally
         if (_activity case AsyncData(value: final list)) {

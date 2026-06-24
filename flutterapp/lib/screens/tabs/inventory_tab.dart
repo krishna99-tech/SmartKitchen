@@ -6,7 +6,6 @@ import '../../core/theme/colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
-import '../../widgets/kitchen_widgets.dart';
 
 import '../shopping_screen.dart';
 
@@ -184,24 +183,16 @@ class _StockDetailCard extends StatelessWidget {
           Row(
             children: [
               // Gauge on the left
-              SizedBox(
-                width: 70,
-                height: 70,
-                child: CustomPaint(
-                  painter: _CircularGaugePainter(
-                    fraction: stock.fillFraction,
-                    color: invColor,
-                    backgroundColor: invColor.withValues(alpha: 0.1),
-                  ),
-                  child: Center(
-                    child: Text(
-                      fmtPct(stock.fillFraction * 100),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: invColor,
-                      ),
-                    ),
+              LiquidBowl(
+                fraction: stock.fillFraction,
+                color: invColor,
+                size: 70,
+                child: Text(
+                  fmtPct(stock.fillFraction * 100),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black,
                   ),
                 ),
               ),

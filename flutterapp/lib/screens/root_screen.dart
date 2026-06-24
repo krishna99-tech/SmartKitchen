@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
-import '../widgets/kit.dart';
-import 'package:amplify_authenticator/amplify_authenticator.dart';
 import 'main_shell.dart';
 
 class RootScreen extends StatefulWidget {

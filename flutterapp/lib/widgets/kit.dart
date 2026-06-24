@@ -315,12 +315,14 @@ class LiquidBowl extends StatefulWidget {
   final double fraction;
   final Color color;
   final double size;
+  final Widget? child;
 
   const LiquidBowl({
     super.key,
     required this.fraction,
     required this.color,
     this.size = 60,
+    this.child,
   });
 
   @override
@@ -390,15 +392,16 @@ class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateM
               gradient: RadialGradient(
                 colors: [
                   Colors.white.withValues(alpha: 0.4),
-                  Colors.transparent,
-                  Colors.black.withValues(alpha: 0.3),
+                  Colors.white.withValues(alpha: 0.0),
                 ],
-                stops: const [0.0, 0.5, 1.0],
-                center: const Alignment(-0.3, -0.3),
+                center: const Alignment(-0.3, -0.5),
                 radius: 0.8,
               ),
             ),
           ),
+          
+          if (widget.child != null)
+            Center(child: widget.child!),
           
           // Glossy highlight top-left
           Positioned(

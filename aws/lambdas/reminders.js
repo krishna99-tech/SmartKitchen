@@ -1,0 +1,189 @@
+const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
+const { DynamoDBDocumentClient, ScanCommand, GetCommand } = require("@aws-sdk/lib-dynamodb");
+const admin = require("firebase-admin");
+
+// Initialize DynamoDB Client
+const client = new DynamoDBClient({});
+const docClient = DynamoDBDocumentClient.from(client);
+
+// Initialize Firebase Admin (Only once per cold start)
+const serviceAccount = require("./smartkitchen-62fa6-firebase-adminsdk-fbsvc-6edce234f2.json");
+if (!admin.apps.length) {
+    admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount)
+    });
+}
+
+const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
+const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
+const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
+
+exports.handler = async (event, context) => {
+    console.log("Triggered Notifications/Reminders Lambda. Event:", JSON.stringify(event));
+
+    try {
+        if (event.type === 'alert') {
+            return await handleAlert(event);
+        } else if (event.type === 'weekly_review') {
+            return await handleWeeklyReview(event);
+        } else {
+            return await handleDailyReminder(event);
+        }
+    } catch (err) {
+        console.error("Error processing notification:", err);
+        return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
+    }
+};
+
+async function handleAlert(event) {
+    const { deviceId, material, isLowStock, isHealthBreach, eventType, amount } = event;
+
+    const devRes = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+    if (!devRes.Item || !devRes.Item.ownerId) {
+        console.log("Device has no owner. Cannot send alert.");
+        return { statusCode: 200, body: "No owner" };
+    }
+
+    const ownerId = devRes.Item.ownerId;
+    const res = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
+    
+    if (res.Item && res.Item.token) {
+        let title = "KitchenOS Update";
+        let body = "";
+
+        if (isLowStock) {
+            title = "KitchenOS Alert";
+            body = `Low stock alert: ${material} is running low!`;
+        } else if (isHealthBreach) {
+            title = "KitchenOS Alert";
+            body = `Health alert: ${material} consumption limit breached!`;
+        } else if (eventType === 'consumption') {
+            body = `${amount} grams of ${material} consumed.`;
+        } else if (eventType === 'refill') {
+            body = `${amount} grams of ${material} added.`;
+        } else if (eventType === 'tare') {
+            title = "Scale Zeroed";
+            body = `The container for ${material} was zeroed (Tared).`;
+        } else {
+            return { statusCode: 200, body: "Ignored" };
+        }
+
+        const message = {
+            notification: {
+                title,
+                body
+            },
+            token: res.Item.token
+        };
+        await admin.messaging().send(message);
+        console.log(`Sent push notification: ${title} - ${body}`);
+        return { statusCode: 200, body: "Alert sent" };
+    }
+    return { statusCode: 404, body: "Token not found" };
+}
+
+async function handleDailyReminder(event) {
+    const meal = event.meal || 'general';
+
+    let title = "KitchenOS Reminder";
+    let body = "Time to check your kitchen inventory!";
+
+    if (meal === "morning") {
+        title = "Morning Cooking Time 🌅";
+        body = "Good morning! It's time to prepare breakfast.";
+    } else if (meal === "afternoon") {
+        title = "Afternoon Cooking Time ☀️";
+        body = "Good afternoon! Time to prepare lunch.";
+    } else if (meal === "dinner") {
+        title = "Dinner Cooking Time 🌙";
+        body = "Good evening! Time to prepare dinner.";
+    }
+
+    const scanRes = await docClient.send(new ScanCommand({ TableName: FCM_TOKEN_TABLE }));
+    const users = scanRes.Items || [];
+
+    if (users.length === 0) {
+        console.log("No FCM tokens found in table.");
+        return { statusCode: 200, body: "No tokens found." };
+    }
+
+    const tokens = users.map(u => u.token).filter(t => t);
+
+    if (tokens.length > 0) {
+        const message = {
+            notification: { title, body },
+            tokens: tokens
+        };
+        const response = await admin.messaging().sendEachForMulticast(message);
+        console.log(`Successfully sent ${response.successCount} messages; ${response.failureCount} failed.`);
+    }
+
+    return { statusCode: 200, body: "Reminders processed successfully." };
+}
+
+async function handleWeeklyReview(event) {
+    // 1. Scan the inventory table for all materials
+    const invRes = await docClient.send(new ScanCommand({ TableName: INVENTORY_TABLE }));
+    const inventory = invRes.Items || [];
+
+    // 2. Group inventory items by deviceId
+    const itemsByDevice = {};
+    for (const item of inventory) {
+        if (!item.deviceId || item.weeklyLimit <= 0) continue; // Only care about items with a limit
+        
+        if (!itemsByDevice[item.deviceId]) {
+            itemsByDevice[item.deviceId] = [];
+        }
+        itemsByDevice[item.deviceId].push(item);
+    }
+
+    // 3. For each device, generate a summary and send push
+    for (const deviceId in itemsByDevice) {
+        const items = itemsByDevice[deviceId];
+        let passedCount = 0;
+        let failedCount = 0;
+        let summaryText = "";
+
+        for (const item of items) {
+            const consumed = item.consumedThisWeek || 0;
+            const limit = item.weeklyLimit;
+            if (consumed <= limit) {
+                passedCount++;
+                summaryText += `✅ ${item.materialName}: ${consumed}g / ${limit}g\n`;
+            } else {
+                failedCount++;
+                summaryText += `❌ ${item.materialName}: Exceeded by ${consumed - limit}g\n`;
+            }
+        }
+
+        if (items.length === 0) continue;
+
+        let title = "KitchenOS Weekly Review 🏆";
+        if (failedCount === 0) {
+            title = "Weekly Review: Perfect Score! 🎉";
+        } else if (passedCount === 0) {
+            title = "Weekly Review: Needs Improvement 📉";
+        }
+
+        // Get owner ID
+        const devRes = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+        if (!devRes.Item || !devRes.Item.ownerId) continue;
+        const ownerId = devRes.Item.ownerId;
+
+        // Get FCM Token
+        const tokenRes = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
+        if (tokenRes.Item && tokenRes.Item.token) {
+            const message = {
+                notification: {
+                    title: title,
+                    body: summaryText.trim()
+                },
+                token: tokenRes.Item.token
+            };
+            await admin.messaging().send(message);
+            console.log(`Sent weekly review for device ${deviceId} to user ${ownerId}`);
+        }
+    }
+
+    return { statusCode: 200, body: "Weekly reviews sent successfully." };
+}
