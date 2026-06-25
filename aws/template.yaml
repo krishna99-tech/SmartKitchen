@@ -138,9 +138,18 @@ Resources:
       AttributeDefinitions:
         - AttributeName: connectionId
           AttributeType: S
+        - AttributeName: deviceId
+          AttributeType: S
       KeySchema:
         - AttributeName: connectionId
           KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: DeviceIdIndex
+          KeySchema:
+            - AttributeName: deviceId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
 
   # =========================================================
   # 2. Unified Lambda Function (API + IoT)

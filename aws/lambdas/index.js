@@ -95,7 +95,8 @@ async function handleIotEvent(event) {
         const isTare = event.event === 'tare';
 
         // Detect if container was removed (weight drops near zero from a large value)
-        if (!isTare && incomingWeight <= 5 && delta <= -20) {
+        // Increased threshold to 30g to account for HX711 zero-drift over time
+        if (!isTare && incomingWeight <= 30 && delta <= -50) {
             console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
             return { statusCode: 200, body: "Container removed" };
         }
@@ -104,6 +105,12 @@ async function handleIotEvent(event) {
         if (isTare) {
             type = 'tare';
             amount = 0;
+        } else if (delta > 0 && delta < 20) {
+            // Ignore small weight increases (like touching the device or leaving a spoon on it)
+            // We return early so we don't update currentWeight. This ensures when the spoon is removed,
+            // it doesn't log a false consumption either.
+            console.log("Small weight increase detected. Ignoring to prevent false refills.", { delta });
+            return { statusCode: 200, body: "Small increase ignored" };
         } else if (absoluteDelta >= 3.0) {
             amount = absoluteDelta;
             if (delta < 0) {
@@ -142,8 +149,15 @@ async function handleIotEvent(event) {
 
         let newConsumedYesterday = currentInv.consumedYesterday || 0;
         if (resetToday) {
-            // Simplified handling for yesterday
-            newConsumedYesterday = currentInv.consumedToday || 0;
+            const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
+            if (lastEventTime > 0 && 
+                yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
+                yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&
+                yesterdayIST.getUTCDate() === lastIST.getUTCDate()) {
+                newConsumedYesterday = currentInv.consumedToday || 0;
+            } else {
+                newConsumedYesterday = 0;
+            }
         }
 
         const newConsumedToday = (resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? amount : 0);
@@ -300,10 +314,11 @@ async function broadcastWebSocketMessage(deviceId, payload) {
     const wssEndpoint = process.env.WSS_ENDPOINT || "https://aogj67w0wc.execute-api.ap-south-1.amazonaws.com/production";
     const apiGwClient = new ApiGatewayManagementApiClient({ endpoint: wssEndpoint });
 
-    // Find connections listening to this deviceId
-    const res = await docClient.send(new ScanCommand({
+    // Find connections listening to this deviceId using a GSI Query instead of a full table Scan
+    const res = await docClient.send(new QueryCommand({
         TableName: CONNECTIONS_TABLE,
-        FilterExpression: "deviceId = :d",
+        IndexName: "DeviceIdIndex", // IMPORTANT: You must create this GSI in AWS DynamoDB
+        KeyConditionExpression: "deviceId = :d",
         ExpressionAttributeValues: { ":d": deviceId }
     }));
 

@@ -444,6 +444,9 @@ void TaskSensor(void* pvParameters) {
   unsigned long stableTimestamp = 0;
   bool eventSentForCurrentStability = false;
   const unsigned long DEBOUNCE_TIME = 5000; // Wait 5s to settle
+  
+  float unstableMin = 9999.0;
+  float unstableMax = -9999.0;
 
   while (true) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
@@ -463,16 +466,19 @@ void TaskSensor(void* pvParameters) {
     float sum = 0; int count = 0;
     float minVal = 9999.0, maxVal = -9999.0;
     for (int i = 0; i < STABILITY_SAMPLES; i++) {
-      if (weightHistory[i] > 0) { 
-        sum += weightHistory[i]; count++; 
-        if (weightHistory[i] < minVal) minVal = weightHistory[i];
-        if (weightHistory[i] > maxVal) maxVal = weightHistory[i];
-      }
+      sum += weightHistory[i]; count++; 
+      if (weightHistory[i] < minVal) minVal = weightHistory[i];
+      if (weightHistory[i] > maxVal) maxVal = weightHistory[i];
     }
     currentWeight = (count > 0) ? (sum / count) : raw;
     // Let currentWeight be negative to detect container removal
 
     bool stableNow = (count > 0) && ((maxVal - minVal) < STABILITY_THRESHOLD);
+
+    if (!stableNow) {
+      if (raw < unstableMin) unstableMin = raw;
+      if (raw > unstableMax) unstableMax = raw;
+    }
 
     // Event detection
     if (stableNow && !scaleIsStable) {
@@ -483,12 +489,27 @@ void TaskSensor(void* pvParameters) {
     if (stableNow && !eventSentForCurrentStability && (millis() - stableTimestamp > DEBOUNCE_TIME)) {
       eventSentForCurrentStability = true;
       
-      if (currentWeight < -5.0) {
+      if (currentWeight < -15.0) {
         // Container was removed from scale. Do nothing yet!
+        unstableMin = 9999.0;
+        unstableMax = -9999.0;
       } else {
         float actualWeight = currentWeight < 0 ? 0 : currentWeight;
         float delta = lastStableWeight - actualWeight;
-        if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
+        
+        // Detect if the device was physically moved or bumped 
+        // by looking for extreme transient spikes/drops in the load cell
+        bool wasBumpedOrMoved = false;
+        if (unstableMin < min(lastStableWeight, actualWeight) - 100.0 || 
+            unstableMax > max(lastStableWeight, actualWeight) + 500.0) {
+            wasBumpedOrMoved = true;
+        }
+
+        if (wasBumpedOrMoved) {
+            Serial.println("Device move/bump detected. Recalibrating baseline silently.");
+            lastStableWeight = actualWeight;
+            saveStateToEEPROM();
+        } else if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
           UpdateMessage msg;
           msg.weight = actualWeight;
           time_t now;
@@ -505,6 +526,9 @@ void TaskSensor(void* pvParameters) {
           lastStableWeight = actualWeight;
           saveStateToEEPROM();
         }
+        
+        unstableMin = 9999.0;
+        unstableMax = -9999.0;
       }
     }
     scaleIsStable = stableNow;
