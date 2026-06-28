@@ -404,16 +404,20 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
 // TaskNetwork: Handles WiFi, MQTT, and Queue publishing (Pinned to Core 0)
 void TaskNetwork(void* pvParameters) {
+  unsigned long lastWifiAttempt = 0;
+  bool timeSynced = false;
+
   while (true) {
     if (WiFi.status() != WL_CONNECTED) {
-      Serial.println("WiFi reconnecting...");
-      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-      int attempts = 0;
-      while (WiFi.status() != WL_CONNECTED && attempts < 10) {
-        vTaskDelay(pdMS_TO_TICKS(500));
-        attempts++;
+      if (millis() - lastWifiAttempt > 10000 || lastWifiAttempt == 0) {
+        Serial.println("WiFi connecting...");
+        WiFi.disconnect();
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        lastWifiAttempt = millis();
+        timeSynced = false;
       }
-      if (WiFi.status() == WL_CONNECTED) {
+    } else {
+      if (!timeSynced) {
         Serial.print("Syncing time via NTP");
         // Use IST offset (19800 seconds = 5.5 hours)
         configTime(19800, 0, "pool.ntp.org", "time.nist.gov");
@@ -430,10 +434,10 @@ void TaskNetwork(void* pvParameters) {
         wifiClient.setPrivateKey(DEVICE_KEY);
         mqttClient.setServer(AWS_IOT_ENDPOINT, 8883);
         mqttClient.setCallback(mqttCallback);
+        
+        timeSynced = true;
       }
-    }
 
-    if (WiFi.status() == WL_CONNECTED) {
       if (!mqttClient.connected()) {
         if (mqttClient.connect(DEVICE_ID)) {
           char topicBuf[100];
@@ -460,7 +464,14 @@ void TaskNetwork(void* pvParameters) {
           doc["device"] = DEVICE_ID;
           doc["name"] = nameBuf;
           doc["weight"] = msg.weight;
-          doc["timestamp"] = (long)msg.timestamp;
+          
+          long ts = (long)msg.timestamp;
+          if (ts < 1600000000) { // If time was not synced when event was queued
+            time_t now = time(nullptr);
+            ts = (long)now;
+          }
+          doc["timestamp"] = ts;
+          
           if (msg.isTare) {
             doc["event"] = "tare";
           }
@@ -484,7 +495,7 @@ void TaskSensor(void* pvParameters) {
 
   unsigned long stableTimestamp = 0;
   bool eventSentForCurrentStability = false;
-  const unsigned long DEBOUNCE_TIME = 5000; // Wait 5s to settle
+  const unsigned long DEBOUNCE_TIME = 1000; // Wait 1s to settle
   
   float unstableMin = 9999.0;
   float unstableMax = -9999.0;
@@ -511,7 +522,11 @@ void TaskSensor(void* pvParameters) {
       if (weightHistory[i] < minVal) minVal = weightHistory[i];
       if (weightHistory[i] > maxVal) maxVal = weightHistory[i];
     }
-    currentWeight = (count > 0) ? (sum / count) : raw;
+    float rawAvg = (count > 0) ? (sum / count) : raw;
+    const float HYSTERESIS = 1.5;
+    if (abs(rawAvg - currentWeight) > HYSTERESIS) {
+      currentWeight = rawAvg;
+    }
     // Let currentWeight be negative to detect container removal
 
     bool stableNow = (count > 0) && ((maxVal - minVal) < STABILITY_THRESHOLD);
@@ -538,19 +553,7 @@ void TaskSensor(void* pvParameters) {
         float actualWeight = currentWeight < 0 ? 0 : currentWeight;
         float delta = lastStableWeight - actualWeight;
         
-        // Detect if the device was physically moved or bumped 
-        // by looking for extreme transient spikes/drops in the load cell
-        bool wasBumpedOrMoved = false;
-        if (unstableMin < min(lastStableWeight, actualWeight) - 100.0 || 
-            unstableMax > max(lastStableWeight, actualWeight) + 500.0) {
-            wasBumpedOrMoved = true;
-        }
-
-        if (wasBumpedOrMoved) {
-            Serial.println("Device move/bump detected. Recalibrating baseline silently.");
-            lastStableWeight = actualWeight;
-            saveStateToEEPROM();
-        } else if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
+        if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
           UpdateMessage msg;
           msg.weight = actualWeight;
           time_t now;
