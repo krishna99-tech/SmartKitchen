@@ -71,162 +71,205 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Material unknown" };
         }
 
-        // 2. Fetch current inventory state
-        const invResp = await docClient.send(new GetCommand({ TableName: INVENTORY_TABLE, Key: { deviceId, material } }));
-        let currentInv = invResp.Item || {
-            currentWeight: 0,
-            consumedToday: 0,
-            consumedYesterday: 0,
-            consumedThisWeek: 0,
-            capacity: 0,
-            lastConsumedAt: 0,
-            lastConsumedAmount: 0,
-            dailyHistory: {}
-        };
-
-        const oldWeight = currentInv.currentWeight || 0;
-        const delta = incomingWeight - oldWeight;
-        const absoluteDelta = Math.abs(delta);
-
+        // Retry loop for optimistic locking
+        let retries = 0;
+        const MAX_RETRIES = 5;
+        let updatedInventory = null;
         let type = null;
         let amount = 0;
         let isConsumption = false;
+        let oldWeight = 0;
+        let stockPercentValue = 0;
 
-        const isTare = event.event === 'tare';
-
-        // Detect if container was removed (weight drops near zero from a large value)
-        // Increased threshold to 30g to account for HX711 zero-drift over time
-        if (!isTare && incomingWeight <= 30 && delta <= -50) {
-            console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
-            return { statusCode: 200, body: "Container removed" };
-        }
-
-        // Threshold for event detection
-        if (event.timestamp && event.timestamp < 1600000000) {
-            console.log("Boot event detected (timestamp before 2020). Ignoring to prevent false consumption.", { eventTimestamp: event.timestamp });
-            return { statusCode: 200, body: "Boot event ignored" };
-        } else if (isTare) {
-            type = 'tare';
-            amount = 0;
-        } else if (delta > 0 && delta < 20) {
-            // Ignore small weight increases (like touching the device or leaving a spoon on it)
-            // We return early so we don't update currentWeight. This ensures when the spoon is removed,
-            // it doesn't log a false consumption either.
-            console.log("Small weight increase detected. Ignoring to prevent false refills.", { delta });
-            return { statusCode: 200, body: "Small increase ignored" };
-        } else if (absoluteDelta >= 3.0) {
-            amount = absoluteDelta;
-            if (delta < 0) {
-                type = 'consumption';
-                isConsumption = true;
-            } else {
-                type = 'refill';
-            }
-        }
-
-        const now = new Date();
-        const tzOffset = 5.5 * 60 * 60 * 1000;
-        const nowIST = new Date(now.getTime() + tzOffset);
-
-        const lastEventTime = currentInv.lastEventAt || currentInv.lastConsumedAt || 0;
-        const lastIST = new Date(lastEventTime > 0 ? lastEventTime + tzOffset : 0);
-
-        let resetToday = false;
-        let resetWeek = false;
-
-        if (lastEventTime > 0) {
-            if (nowIST.getUTCDate() !== lastIST.getUTCDate() || nowIST.getUTCMonth() !== lastIST.getUTCMonth() || nowIST.getUTCFullYear() !== lastIST.getUTCFullYear()) {
-                resetToday = true;
-            }
-
-            const currentDay = nowIST.getUTCDay();
-            const currentDiff = nowIST.getUTCDate() - currentDay + (currentDay === 0 ? -6 : 1);
-            const startOfWeek = new Date(nowIST);
-            startOfWeek.setUTCDate(currentDiff);
-            startOfWeek.setUTCHours(0, 0, 0, 0);
-
-            if (lastIST.getTime() < startOfWeek.getTime()) {
-                resetWeek = true;
-            }
-        }
-
-        let newConsumedYesterday = currentInv.consumedYesterday || 0;
-        if (resetToday) {
-            const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
-            if (lastEventTime > 0 && 
-                yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
-                yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&
-                yesterdayIST.getUTCDate() === lastIST.getUTCDate()) {
-                newConsumedYesterday = currentInv.consumedToday || 0;
-            } else {
-                newConsumedYesterday = 0;
-            }
-        }
-
-        const newConsumedToday = (resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? amount : 0);
-        const newConsumedThisWeek = (resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? amount : 0);
-        const newCurrentWeight = incomingWeight;
-
-        // Update permanent daily history map
-        const dailyHistory = currentInv.dailyHistory || {};
-        if (isConsumption && amount > 0) {
-            const todayStr = nowIST.toISOString().split('T')[0];
-            dailyHistory[todayStr] = (dailyHistory[todayStr] || 0) + amount;
-        }
-
-        const capacity = Math.max(configuredCapacity, currentInv.capacity || 0, newCurrentWeight);
-
-        let weeklyLimitExceeded = false;
-        let weeklyPercent = 0;
-        if (weeklyLimit > 0) {
-            weeklyPercent = (newConsumedThisWeek / weeklyLimit) * 100;
-            if (newConsumedThisWeek > weeklyLimit) weeklyLimitExceeded = true;
-        }
-
-        const stockPercentValue = capacity > 0 ? Math.max(0, Math.min(100, Math.round((newCurrentWeight / capacity) * 100))) : 0;
-
-        let extraUpdateExp = "";
-        let extraExpValues = {};
-        if (isConsumption) {
-            extraUpdateExp = ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
-            extraExpValues = {
-                ":lca": amount,
-                ":lcat": Date.now()
+        while (retries < MAX_RETRIES) {
+            // 2. Fetch current inventory state
+            const invResp = await docClient.send(new GetCommand({ TableName: INVENTORY_TABLE, Key: { deviceId, material } }));
+            let currentInv = invResp.Item || {
+                currentWeight: 0,
+                consumedToday: 0,
+                consumedYesterday: 0,
+                consumedThisWeek: 0,
+                capacity: 0,
+                lastConsumedAt: 0,
+                lastConsumedAmount: 0,
+                dailyHistory: {},
+                version: 0
             };
+
+            oldWeight = currentInv.currentWeight || 0;
+            const currentVersion = currentInv.version || 0;
+            const delta = incomingWeight - oldWeight;
+            const absoluteDelta = Math.abs(delta);
+
+            type = null;
+            amount = 0;
+            isConsumption = false;
+
+            const isTare = event.event === 'tare';
+
+            // Detect if container was removed
+            if (!isTare && incomingWeight <= 30 && delta <= -50) {
+                console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
+                return { statusCode: 200, body: "Container removed" };
+            }
+
+            // Threshold for event detection
+            const evTs = event.timestamp || 0;
+            if (evTs > 0 && evTs < 1600000000) {
+                console.log("Boot event detected (timestamp before 2020). Ignoring to prevent false consumption.");
+                return { statusCode: 200, body: "Boot event ignored" };
+            } else if (isTare) {
+                type = 'tare';
+                amount = 0;
+            } else if (absoluteDelta >= 3.0) {
+                amount = Math.round(absoluteDelta * 10) / 10;
+                if (delta < 0) {
+                    type = 'consumption';
+                    isConsumption = true;
+                } else {
+                    type = 'refill';
+                }
+            }
+
+            const now = new Date();
+            const tzOffset = 5.5 * 60 * 60 * 1000;
+            const nowIST = new Date(now.getTime() + tzOffset);
+
+            const lastEventTime = currentInv.lastEventAt || currentInv.lastConsumedAt || 0;
+            const lastIST = new Date(lastEventTime > 0 ? lastEventTime + tzOffset : 0);
+
+            let resetToday = false;
+            let resetWeek = false;
+
+            if (lastEventTime > 0) {
+                if (nowIST.getUTCDate() !== lastIST.getUTCDate() || nowIST.getUTCMonth() !== lastIST.getUTCMonth() || nowIST.getUTCFullYear() !== lastIST.getUTCFullYear()) {
+                    resetToday = true;
+                }
+
+                const currentDay = nowIST.getUTCDay();
+                const currentDiff = nowIST.getUTCDate() - currentDay + (currentDay === 0 ? -6 : 1);
+                const startOfWeek = new Date(nowIST);
+                startOfWeek.setUTCDate(currentDiff);
+                startOfWeek.setUTCHours(0, 0, 0, 0);
+
+                if (lastIST.getTime() < startOfWeek.getTime()) {
+                    resetWeek = true;
+                }
+            }
+
+            let newConsumedYesterday = currentInv.consumedYesterday || 0;
+            if (resetToday) {
+                const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
+                if (lastEventTime > 0 && 
+                    yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
+                    yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&
+                    yesterdayIST.getUTCDate() === lastIST.getUTCDate()) {
+                    newConsumedYesterday = currentInv.consumedToday || 0;
+                } else {
+                    newConsumedYesterday = 0;
+                }
+            }
+            newConsumedYesterday = Math.round(newConsumedYesterday * 10) / 10;
+
+            const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? amount : 0)) * 10) / 10;
+            const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? amount : 0)) * 10) / 10;
+            const newCurrentWeight = Math.round(incomingWeight * 10) / 10;
+
+            // Update permanent daily history map
+            const dailyHistory = currentInv.dailyHistory || {};
+            if (isConsumption && amount > 0) {
+                const todayStr = nowIST.toISOString().split('T')[0];
+                dailyHistory[todayStr] = Math.round(((dailyHistory[todayStr] || 0) + amount) * 10) / 10;
+            }
+
+            const capacity = Math.max(configuredCapacity, currentInv.capacity || 0, newCurrentWeight);
+
+            let weeklyLimitExceeded = false;
+            let weeklyPercent = 0;
+            if (weeklyLimit > 0) {
+                weeklyPercent = (newConsumedThisWeek / weeklyLimit) * 100;
+                if (newConsumedThisWeek > weeklyLimit) weeklyLimitExceeded = true;
+            }
+
+            stockPercentValue = capacity > 0 ? Math.max(0, Math.min(100, Math.round((newCurrentWeight / capacity) * 100))) : 0;
+
+            let extraUpdateExp = "";
+            let extraExpValues = {};
+            if (isConsumption) {
+                extraUpdateExp = ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
+                extraExpValues = {
+                    ":lca": amount,
+                    ":lcat": Date.now()
+                };
+            }
+
+            const updateParams = {
+                TableName: INVENTORY_TABLE,
+                Key: { deviceId, material },
+                UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp, lastEventAt = :lea, dailyHistory = :dh, version = :newVer" + extraUpdateExp,
+                ExpressionAttributeNames: {
+                    "#cap": "capacity"
+                },
+                ExpressionAttributeValues: {
+                    ":cw": newCurrentWeight,
+                    ":ct": newConsumedToday,
+                    ":cy": newConsumedYesterday,
+                    ":ctw": newConsumedThisWeek,
+                    ":c": capacity,
+                    ":wl": weeklyLimit,
+                    ":sp": stockPercentValue,
+                    ":wle": weeklyLimitExceeded,
+                    ":wp": Math.max(0, weeklyPercent),
+                    ":lea": Date.now(),
+                    ":dh": dailyHistory,
+                    ":newVer": currentVersion + 1,
+                    ...extraExpValues
+                },
+                ReturnValues: "ALL_NEW"
+            };
+
+            // Conditionally update ONLY if the version hasn't changed (or it's a new item)
+            if (currentInv.version !== undefined) {
+                updateParams.ConditionExpression = "version = :expectedVer";
+                updateParams.ExpressionAttributeValues[":expectedVer"] = currentVersion;
+            } else {
+                updateParams.ConditionExpression = "attribute_not_exists(version)";
+            }
+
+            try {
+                const updateResult = await docClient.send(new UpdateCommand(updateParams));
+                updatedInventory = updateResult.Attributes;
+                break; // Success! Break out of the retry loop.
+            } catch (err) {
+                if (err.name === 'ConditionalCheckFailedException') {
+                    console.warn(`Concurrency conflict detected on attempt ${retries + 1}. Retrying...`);
+                    retries++;
+                    // Add jitter
+                    await new Promise(resolve => setTimeout(resolve, Math.random() * 100));
+                } else {
+                    throw err; // Re-throw actual errors
+                }
+            }
         }
 
-        const updateParams = {
-            TableName: INVENTORY_TABLE,
-            Key: { deviceId, material },
-            UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp, lastEventAt = :lea, dailyHistory = :dh" + extraUpdateExp,
-            ExpressionAttributeNames: {
-                "#cap": "capacity"
-            },
-            ExpressionAttributeValues: {
-                ":cw": newCurrentWeight,
-                ":ct": newConsumedToday,
-                ":cy": newConsumedYesterday,
-                ":ctw": newConsumedThisWeek,
-                ":c": capacity,
-                ":wl": weeklyLimit,
-                ":sp": stockPercentValue,
-                ":wle": weeklyLimitExceeded,
-                ":wp": Math.max(0, weeklyPercent),
-                ":lea": Date.now(),
-                ":dh": dailyHistory,
-                ...extraExpValues
-            },
-            ReturnValues: "ALL_NEW"
-        };
-        const updateResult = await docClient.send(new UpdateCommand(updateParams));
-        const updatedInventory = updateResult.Attributes;
+        if (!updatedInventory) {
+            throw new Error(`Failed to update inventory after ${MAX_RETRIES} attempts due to high concurrency.`);
+        }
 
         if (type) {
+            // Use event.timestamp if valid, else Date.now() for activity log
+            const evTs = event.timestamp || 0;
+            let finalTs = Date.now();
+            if (evTs > 1600000000 && evTs < 2000000000) {
+                finalTs = evTs * 1000; // convert seconds to ms
+            } else if (evTs >= 2000000000) {
+                finalTs = evTs; // already in ms
+            }
             await docClient.send(new PutCommand({
                 TableName: ACTIVITY_TABLE,
                 Item: {
                     deviceId,
-                    timestamp: Date.now(),
+                    timestamp: finalTs,
                     type,
                     material,
                     amount,
@@ -235,10 +278,12 @@ async function handleIotEvent(event) {
                 }
             }));
 
-            const previousStockPercent = capacity > 0 ? Math.max(0, Math.round((oldWeight / capacity) * 100)) : 0;
+            const currentCapacity = updatedInventory.capacity || 1000;
+            const previousStockPercent = currentCapacity > 0 ? Math.max(0, Math.round((oldWeight / currentCapacity) * 100)) : 0;
             const justBecameLowStock = previousStockPercent >= 10 && stockPercentValue < 10;
             const previousConsumedWeek = isConsumption ? updatedInventory.consumedThisWeek - amount : updatedInventory.consumedThisWeek;
-            const justBreachedHealth = weeklyLimit > 0 && previousConsumedWeek <= weeklyLimit && updatedInventory.consumedThisWeek > weeklyLimit;
+            const currentWeeklyLimit = updatedInventory.weeklyLimit || 0;
+            const justBreachedHealth = currentWeeklyLimit > 0 && previousConsumedWeek <= currentWeeklyLimit && updatedInventory.consumedThisWeek > currentWeeklyLimit;
 
             await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
 
@@ -248,7 +293,7 @@ async function handleIotEvent(event) {
                 material,
                 amountGrams: amount,
                 currentWeightGrams: updatedInventory.currentWeight,
-                timestamp: Date.now()
+                timestamp: finalTs
             };
             await broadcastWebSocketMessage(deviceId, wsPayload);
         }
@@ -317,15 +362,19 @@ async function broadcastWebSocketMessage(deviceId, payload) {
     const wssEndpoint = process.env.WSS_ENDPOINT || "https://aogj67w0wc.execute-api.ap-south-1.amazonaws.com/production";
     const apiGwClient = new ApiGatewayManagementApiClient({ endpoint: wssEndpoint });
 
-    // Find connections listening to this deviceId using a GSI Query instead of a full table Scan
-    const res = await docClient.send(new QueryCommand({
-        TableName: CONNECTIONS_TABLE,
-        IndexName: "DeviceIdIndex", // IMPORTANT: You must create this GSI in AWS DynamoDB
-        KeyConditionExpression: "deviceId = :d",
-        ExpressionAttributeValues: { ":d": deviceId }
-    }));
-
-    const connections = res.Items || [];
+    let connections = [];
+    try {
+        const res = await docClient.send(new QueryCommand({
+            TableName: CONNECTIONS_TABLE,
+            IndexName: "DeviceIdIndex",
+            KeyConditionExpression: "deviceId = :d",
+            ExpressionAttributeValues: { ":d": deviceId }
+        }));
+        connections = res.Items || [];
+    } catch (e) {
+        console.error("Failed to query connections:", e);
+        return; // Don't crash the handler if WS fails
+    }
 
     for (const conn of connections) {
         try {
@@ -471,28 +520,25 @@ async function getInventoryStatus(deviceId) {
 }
 
 async function getHealthMetrics(deviceId, range, dateStr) {
-    // 1. Calculate Timestamps
     const targetDate = dateStr ? new Date(dateStr) : new Date();
-    targetDate.setHours(0, 0, 0, 0); // start of day
+    const tzOffset = 5.5 * 60 * 60 * 1000;
+    const targetIST = new Date(targetDate.getTime() + tzOffset);
+    targetIST.setUTCHours(0, 0, 0, 0);
 
     let startTs, endTs;
     if (range === 'day') {
-        startTs = targetDate.getTime();
-        const endDate = new Date(targetDate);
-        endDate.setHours(23, 59, 59, 999);
-        endTs = endDate.getTime();
+        startTs = targetIST.getTime() - tzOffset;
+        endTs = startTs + (24 * 60 * 60 * 1000) - 1;
     } else {
         // week range (Monday to Sunday)
-        const day = targetDate.getDay();
-        const diff = targetDate.getDate() - day + (day === 0 ? -6 : 1); // adjust when day is sunday
-        const startOfWeek = new Date(targetDate.setDate(diff));
-        startOfWeek.setHours(0, 0, 0, 0);
-        startTs = startOfWeek.getTime();
-
-        const endOfWeek = new Date(startOfWeek);
-        endOfWeek.setDate(startOfWeek.getDate() + 6);
-        endOfWeek.setHours(23, 59, 59, 999);
-        endTs = endOfWeek.getTime();
+        const day = targetIST.getUTCDay();
+        const diff = targetIST.getUTCDate() - day + (day === 0 ? -6 : 1); 
+        const startOfWeekIST = new Date(targetIST);
+        startOfWeekIST.setUTCDate(diff);
+        startOfWeekIST.setUTCHours(0, 0, 0, 0);
+        
+        startTs = startOfWeekIST.getTime() - tzOffset;
+        endTs = startTs + (7 * 24 * 60 * 60 * 1000) - 1;
     }
 
     // 2. Query Activity
@@ -505,9 +551,12 @@ async function getHealthMetrics(deviceId, range, dateStr) {
     const activities = actRes.Items || [];
 
     const consumedMap = {};
+    const refilledMap = {};
     activities.forEach(act => {
         if (act.type === 'consumption') {
             consumedMap[act.material] = (consumedMap[act.material] || 0) + (act.amount || 0);
+        } else if (act.type === 'refill') {
+            refilledMap[act.material] = (refilledMap[act.material] || 0) + (act.amount || 0);
         }
     });
 
@@ -517,10 +566,12 @@ async function getHealthMetrics(deviceId, range, dateStr) {
 
     const aggregates = inventory.map(i => {
         const consumed = consumedMap[i.material] || 0;
+        const refilled = refilledMap[i.material] || 0;
         const limit = i.weeklyLimit || 0;
         return {
             material: i.material,
             consumedThisWeekGrams: consumed,
+            totalRefilledGrams: refilled,
             weeklyLimitGrams: limit,
             isBreached: limit > 0 && consumed > limit
         };

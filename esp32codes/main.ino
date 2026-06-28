@@ -525,9 +525,6 @@ void TaskSensor(void* pvParameters) {
           
           // Send to Network Task
           xQueueSend(eventQueue, &msg, portMAX_DELAY);
-        } else if (abs(delta) > 1.0) {
-          lastStableWeight = actualWeight;
-          saveStateToEEPROM();
         }
         
         unstableMin = 9999.0;
