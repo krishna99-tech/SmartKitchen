@@ -102,7 +102,10 @@ async function handleIotEvent(event) {
         }
 
         // Threshold for event detection
-        if (isTare) {
+        if (event.timestamp && event.timestamp < 1600000000) {
+            console.log("Boot event detected (timestamp before 2020). Ignoring to prevent false consumption.", { eventTimestamp: event.timestamp });
+            return { statusCode: 200, body: "Boot event ignored" };
+        } else if (isTare) {
             type = 'tare';
             amount = 0;
         } else if (delta > 0 && delta < 20) {
