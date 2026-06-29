@@ -60,7 +60,7 @@ class _RootScreenState extends State<RootScreen>
 
     if (!store.bootDone) {
       return Scaffold(
-        backgroundColor: kSurface00,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: Stack(
           children: [
             Center(
@@ -85,23 +85,23 @@ class _RootScreenState extends State<RootScreen>
                               ),
                             ],
                           ),
-                          child: const Icon(Icons.kitchen_rounded,
-                              color: Colors.white, size: 48),
+                          child: Icon(Icons.kitchen_rounded,
+                              color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.white, size: 48), // Kept white because it sits on a vibrant purple gradient
                         ),
                         const SizedBox(height: 20),
-                        const Text(
+                        Text(
                           'KitchenOS',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: Theme.of(context).textTheme.bodyLarge?.color,
                             letterSpacing: -0.5,
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Smart Kitchen Intelligence',
-                          style: TextStyle(color: kTextSecDark, fontSize: 13),
+                          style: TextStyle(color: Theme.of(context).textTheme.bodyMedium?.color, fontSize: 13),
                         ),
                         const SizedBox(height: 40),
                         const SizedBox(
@@ -117,27 +117,27 @@ class _RootScreenState extends State<RootScreen>
                 ),
               ),
             ),
-            const Align(
+            Align(
               alignment: Alignment.bottomCenter,
               child: Padding(
-                padding: EdgeInsets.only(bottom: 32.0),
+                padding: const EdgeInsets.only(bottom: 32.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       'Pioneering Smart Living for India',
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: Theme.of(context).textTheme.bodyMedium?.color,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.5,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
-                      'A smart kitchen application by © 2025 Padmi Smart Ventures Pvt. Ltd.',
+                      'A smart kitchen application by Ac 2025 Padmi Smart Ventures Pvt. Ltd.',
                       style: TextStyle(
-                        color: Colors.white54,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),

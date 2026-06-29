@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
+import 'package:amplify_api/amplify_api.dart';
 import 'package:amplify_authenticator/amplify_authenticator.dart';
 
 import 'core/theme/app_theme.dart';
@@ -56,7 +57,8 @@ Future<void> main() async {
   // AWS Amplify
   try {
     final authPlugin = AmplifyAuthCognito();
-    await Amplify.addPlugin(authPlugin);
+    final apiPlugin = AmplifyAPI();
+    await Amplify.addPlugins([authPlugin, apiPlugin]);
     await Amplify.configure(amplifyconfig);
   } catch (e) {
     debugPrint('[main] Amplify configure skipped: $e');

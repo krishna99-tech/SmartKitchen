@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+import 'package:amplify_flutter/amplify_flutter.dart';
 import '../models/kitchen_models.dart';
 import 'auth_service.dart';
 
@@ -98,44 +99,105 @@ class KApiClient {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // DEVICE ENDPOINTS
+  // DEVICE ENDPOINTS (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<List<KDevice>> fetchDevices() async {
-    final r = await _get('kitchenos/v1/devices');
-    if (r.statusCode == 404) return [];
-    _guard(r, 'fetchDevices');
-    return (jsonDecode(r.body) as List)
-        .map((e) => KDevice.fromJson(e as Map<String, dynamic>))
-        .toList();
+    const doc = '''query {
+      getDevices {
+        id
+        name
+        isConfigured
+        sensors {
+          index
+          materialName
+          containerCapacity
+          weeklyHealthLimit
+        }
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(request: GraphQLRequest<String>(document: doc)).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getDevices'] as List?;
+      if (data == null) return [];
+      return data.map((e) => KDevice.fromJson(e)).toList();
+    } catch (e) {
+      debugPrint('fetchDevices error: $e');
+      return [];
+    }
   }
 
   Future<bool> pairDevice(String deviceId, int sensorCount) async {
-    final r = await _post(
-        'kitchenos/v1/devices/pair', {'deviceId': deviceId, 'dataCount': sensorCount});
-    return r.statusCode >= 200 && r.statusCode < 300;
+    const doc = '''mutation PairDevice(\$deviceId: ID!, \$dataCount: Int) {
+      pairDevice(deviceId: \$deviceId, dataCount: \$dataCount)
+    }''';
+
+    try {
+      final res = await Amplify.API.mutate(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId, 'dataCount': sensorCount},
+        )
+      ).response;
+      return res.data != null;
+    } catch (e) {
+      debugPrint('pairDevice error: $e');
+      return false;
+    }
   }
 
   Future<bool> unpairDevice(String deviceId) async {
+    // Unpair wasn't in GraphQL schema, fallback to REST if still needed or just return true for now
     final r = await _post('kitchenos/v1/devices/unpair', {'deviceId': deviceId});
     return r.statusCode >= 200 && r.statusCode < 300;
   }
 
-  Future<bool> saveDeviceConfig(
-      String deviceId, List<KSensorConfig> sensors, bool isUpdate) async {
-    final body = {
-      'deviceId': deviceId,
-      'labels': sensors.map((s) => s.toJson()).toList(),
-    };
-    final r = await _put('kitchenos/v1/devices/config', body);
-    return r.statusCode >= 200 && r.statusCode < 300;
+  Future<bool> saveDeviceConfig(String deviceId, List<KSensorConfig> sensors, bool isUpdate) async {
+    const doc = '''mutation SaveDeviceConfig(\$deviceId: ID!, \$labels: [LabelInput]) {
+      saveDeviceConfig(deviceId: \$deviceId, labels: \$labels)
+    }''';
+
+    try {
+      final res = await Amplify.API.mutate(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {
+            'deviceId': deviceId,
+            'labels': sensors.map((s) => s.toJson()).toList(),
+          },
+        )
+      ).response;
+      if (res.errors.isNotEmpty) {
+        throw Exception(res.errors.first.message);
+      }
+      return res.data != null;
+    } catch (e) {
+      debugPrint('saveDeviceConfig error: $e');
+      rethrow;
+    }
   }
 
   Future<bool> sendDeviceCommand(String deviceId, String action) async {
-    final body = {'deviceId': deviceId, 'action': action};
-    final r = await _post('kitchenos/v1/devices/command', body);
-    return r.statusCode >= 200 && r.statusCode < 300;
+    const doc = '''mutation TriggerDeviceCommand(\$deviceId: ID!, \$action: String!) {
+      triggerDeviceCommand(deviceId: \$deviceId, action: \$action)
+    }''';
+
+    try {
+      final res = await Amplify.API.mutate(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId, 'action': action},
+        )
+      ).response;
+      return res.data != null;
+    } catch (e) {
+      debugPrint('sendDeviceCommand error: $e');
+      return false;
+    }
   }
+
 
   // ══════════════════════════════════════════════════════════════════════════
   // LIVE DATA
@@ -150,54 +212,135 @@ class KApiClient {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // INVENTORY / MATERIALS
+  // INVENTORY / MATERIALS (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<List<KMaterialStock>> fetchInventory(String deviceId) async {
-    final r = await _get('kitchenos/v1/inventory/status', deviceId: deviceId);
-    if (r.statusCode == 404) return [];
-    _guard(r, 'fetchInventory');
-    return (jsonDecode(r.body) as List)
-        .map((e) => KMaterialStock.fromJson(e as Map<String, dynamic>))
-        .toList();
+    const doc = '''query GetInventoryStatus(\$deviceId: ID!) {
+      getInventoryStatus(deviceId: \$deviceId) {
+        name
+        currentGrams
+        capacityGrams
+        usedTodayGrams
+        usedYesterdayGrams
+        usedThisWeekGrams
+        healthLimitGrams
+        weeklyLimitBreached
+        lastConsumedGrams
+        lastConsumedAt
+        urgency
+        material
+        currentWeight
+        capacity
+        consumedToday
+        consumedYesterday
+        consumedThisWeek
+        weeklyLimit
+        weeklyLimitExceeded
+        stockPercent
+        weeklyPercent
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId},
+        )
+      ).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getInventoryStatus'] as List?;
+      if (data == null) return [];
+      return data.map((e) => KMaterialStock.fromJson(e)).toList();
+    } catch (e) {
+      debugPrint('fetchInventory error: $e');
+      return [];
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // CONSUMPTION ANALYTICS
+  // CONSUMPTION ANALYTICS (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<({List<KConsumptionSummary> summaries, List<KTimePoint> history})>
       fetchConsumption(String deviceId, String range, {String? date}) async {
-    final q = date != null
-        ? 'kitchenos/v1/health/metrics?range=$range&date=$date'
-        : 'kitchenos/v1/health/metrics?range=$range';
-    final r = await _get(q, deviceId: deviceId);
-    if (r.statusCode != 200) {
+    const doc = '''query GetHealthMetrics(\$deviceId: ID!, \$range: String, \$dateStr: String) {
+      getHealthMetrics(deviceId: \$deviceId, range: \$range, dateStr: \$dateStr) {
+        aggregates {
+          material
+          consumedThisWeekGrams
+          totalRefilledGrams
+          weeklyLimitGrams
+          isBreached
+        }
+        history {
+          timestamp
+          values
+        }
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId, 'range': range, 'dateStr': date},
+        )
+      ).response;
+      
+      if (res.data == null) return (summaries: <KConsumptionSummary>[], history: <KTimePoint>[]);
+      final data = jsonDecode(res.data!)['getHealthMetrics'];
+      if (data == null) return (summaries: <KConsumptionSummary>[], history: <KTimePoint>[]);
+
+      return (
+        summaries: (data['aggregates'] as List? ?? [])
+            .map((e) => KConsumptionSummary.fromJson(e))
+            .toList(),
+        history: (data['history'] as List? ?? [])
+            .map((e) => KTimePoint.fromJson(e))
+            .toList(),
+      );
+    } catch (e) {
+      debugPrint('fetchConsumption error: $e');
       return (summaries: <KConsumptionSummary>[], history: <KTimePoint>[]);
     }
-    final body = jsonDecode(r.body);
-    if (body is List) {
-      return (
-        summaries: body
-            .map((e) =>
-                KConsumptionSummary.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        history: <KTimePoint>[],
-      );
-    }
-    final m = body as Map<String, dynamic>;
-    return (
-      summaries: (m['aggregates'] as List? ?? [])
-          .map((e) => KConsumptionSummary.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      history: (m['history'] as List? ?? [])
-          .map((e) => KTimePoint.fromJson(e as Map<String, dynamic>))
-          .toList(),
-    );
   }
 
-  Future<List<KTimePoint>> fetchWeightHistory(
-      String deviceId, String range) async {
+  Future<List<KEvent>> fetchMaterialAnalytics(String material) async {
+    const doc = '''query GetMaterialAnalytics(\$material: String!) {
+      getMaterialAnalytics(material: \$material) {
+        id
+        happenedAt
+        isConsumption
+        isRefill
+        amountGrams
+        material
+        title
+        description
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'material': material},
+        )
+      ).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getMaterialAnalytics'] as List?;
+      if (data == null) return [];
+      return data.map((e) => KEvent.fromJson(e)).toList();
+    } catch (e) {
+      debugPrint('fetchMaterialAnalytics error: $e');
+      return [];
+    }
+  }
+
+  Future<List<KTimePoint>> fetchWeightHistory(String deviceId, String range) async {
+    // Left as REST because getHealthMetrics returns history now, 
+    // or fallback to REST if /history wasn't fully migrated
     final r = await _get('kitchenos/v1/health/history?range=$range', deviceId: deviceId);
     if (r.statusCode != 200) return [];
     final j = jsonDecode(r.body) as Map<String, dynamic>;
@@ -207,57 +350,176 @@ class KApiClient {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // PREDICTIONS
+  // PREDICTIONS (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<List<KPrediction>> fetchPredictions(String deviceId) async {
-    final r = await _get('kitchenos/v1/predictions', deviceId: deviceId);
-    if (r.statusCode == 404) return [];
-    _guard(r, 'fetchPredictions');
-    return (jsonDecode(r.body) as List)
-        .map((e) => KPrediction.fromJson(e as Map<String, dynamic>))
-        .toList();
+    const doc = '''query GetPredictions(\$deviceId: ID!) {
+      getPredictions(deviceId: \$deviceId) {
+        material
+        dailyAvgGrams
+        daysRemaining
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId},
+        )
+      ).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getPredictions'] as List?;
+      if (data == null) return [];
+      return data.map((e) => KPrediction.fromJson(e)).toList();
+    } catch (e) {
+      debugPrint('fetchPredictions error: $e');
+      return [];
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // SHOPPING LIST
+  // SHOPPING LIST (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<List<KShoppingItem>> fetchShoppingList(String deviceId) async {
-    final r = await _get('kitchenos/v1/inventory/shopping-list', deviceId: deviceId);
-    if (r.statusCode == 404) return [];
-    _guard(r, 'fetchShoppingList');
-    return (jsonDecode(r.body) as List)
-        .map((e) => KShoppingItem.fromJson(e as Map<String, dynamic>))
-        .toList();
+    const doc = '''query GetShoppingList(\$deviceId: ID!) {
+      getShoppingList(deviceId: \$deviceId) {
+        name
+        currentGrams
+        capacityGrams
+        urgency
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId},
+        )
+      ).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getShoppingList'] as List?;
+      if (data == null) return [];
+      return data.map((e) => KShoppingItem.fromJson(e)).toList();
+    } catch (e) {
+      debugPrint('fetchShoppingList error: $e');
+      return [];
+    }
+  }
+
+  Future<List<String>> fetchManualShoppingList(String deviceId) async {
+    const doc = '''query GetManualShoppingList(\$deviceId: ID!) {
+      getManualShoppingList(deviceId: \$deviceId) {
+        itemName
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId},
+        )
+      ).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getManualShoppingList'] as List?;
+      if (data == null) return [];
+      return data.map((e) => e['itemName'] as String).toList();
+    } catch (e) {
+      debugPrint('fetchManualShoppingList error: $e');
+      return [];
+    }
+  }
+
+  Future<bool> addManualShoppingItem(String deviceId, String name) async {
+    const doc = '''mutation AddManualShoppingItem(\$deviceId: ID!, \$name: String!) {
+      addManualShoppingItem(deviceId: \$deviceId, name: \$name) {
+        itemName
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.mutate(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId, 'name': name},
+        )
+      ).response;
+      return res.data != null;
+    } catch (e) {
+      debugPrint('addManualShoppingItem error: $e');
+      return false;
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // ACTIVITY FEED
+  // ACTIVITY FEED (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<List<KEvent>> fetchActivity(String deviceId,
       {String range = 'week', String? date}) async {
-    final q = date != null
-        ? 'kitchenos/v1/activity/timeline?range=$range&date=$date'
-        : 'kitchenos/v1/activity/timeline?range=$range';
-    final r = await _get(q, deviceId: deviceId);
-    if (r.statusCode == 404) return [];
-    _guard(r, 'fetchActivity');
-    return (jsonDecode(r.body) as List)
-        .map((e) => KEvent.fromJson(e as Map<String, dynamic>))
-        .toList();
+    const doc = '''query GetActivityTimeline(\$deviceId: ID!) {
+      getActivityTimeline(deviceId: \$deviceId) {
+        id
+        happenedAt
+        isConsumption
+        isRefill
+        amountGrams
+        material
+        title
+        description
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId},
+        )
+      ).response;
+      if (res.data == null) return [];
+      final data = jsonDecode(res.data!)['getActivityTimeline'] as List?;
+      if (data == null) return [];
+      return data.map((e) => KEvent.fromJson(e)).toList();
+    } catch (e) {
+      debugPrint('fetchActivity error: $e');
+      return [];
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // INSIGHTS / KITCHEN SCORE
+  // INSIGHTS / KITCHEN SCORE (AppSync)
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<KKitchenScore?> fetchKitchenScore(String deviceId) async {
-    final r = await _get('kitchenos/v1/insights', deviceId: deviceId);
-    if (r.statusCode == 404) return null;
-    _guard(r, 'fetchKitchenScore');
-    return KKitchenScore.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+    const doc = '''query GetInsights(\$deviceId: ID!) {
+      getInsights(deviceId: \$deviceId) {
+        score
+        healthFraction
+        wasteFraction
+        freshnessFraction
+      }
+    }''';
+
+    try {
+      final res = await Amplify.API.query(
+        request: GraphQLRequest<String>(
+          document: doc,
+          variables: {'deviceId': deviceId},
+        )
+      ).response;
+      if (res.data == null) return null;
+      final data = jsonDecode(res.data!)['getInsights'];
+      if (data == null) return null;
+      return KKitchenScore.fromJson(data);
+    } catch (e) {
+      debugPrint('fetchKitchenScore error: $e');
+      return null;
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -288,6 +550,52 @@ class KApiClient {
   Future<bool> testPushNotification() async {
     final r = await _post('kitchenos/v1/user/test-push', {});
     return r.statusCode >= 200 && r.statusCode < 300;
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // APPSYNC SUBSCRIPTIONS
+  // ══════════════════════════════════════════════════════════════════════════
+  
+  Stream<String>? subscribeToDeviceAlerts(String deviceId) {
+    const doc = '''subscription OnDeviceAlert(\$deviceId: ID!) {
+      onDeviceAlert(deviceId: \$deviceId) {
+        message
+      }
+    }''';
+
+    try {
+      final req = GraphQLRequest<String>(
+        document: doc,
+        variables: {'deviceId': deviceId},
+      );
+      return Amplify.API.subscribe(req, onEstablished: () {}).map((event) {
+        if (event.data == null) return '';
+        final data = jsonDecode(event.data!)['onDeviceAlert'];
+        return data?['message']?.toString() ?? '';
+      });
+    } catch (e) {
+      debugPrint('subscribeToDeviceAlerts error: $e');
+      return null;
+    }
+  }
+
+  Stream<bool>? subscribeToShoppingListUpdates(String deviceId) {
+    const doc = '''subscription OnShoppingListUpdated(\$deviceId: ID!) {
+      onShoppingListUpdated(deviceId: \$deviceId) {
+        updatedAt
+      }
+    }''';
+
+    try {
+      final req = GraphQLRequest<String>(
+        document: doc,
+        variables: {'deviceId': deviceId},
+      );
+      return Amplify.API.subscribe(req, onEstablished: () {}).map((event) => true);
+    } catch (e) {
+      debugPrint('subscribeToShoppingListUpdates error: $e');
+      return null;
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════

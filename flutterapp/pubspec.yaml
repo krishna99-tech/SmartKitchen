@@ -13,6 +13,7 @@ dependencies:
   # Auth – AWS Cognito natively via Amplify
   amplify_flutter: ^2.4.1
   amplify_auth_cognito: ^2.4.1
+  amplify_api: ^2.4.1
 
   # Networking
   http: ^1.2.2
@@ -46,6 +47,7 @@ dependencies:
   amplify_authenticator: ^2.5.2
   glassmorphism: ^3.0.0
   flex_color_scheme: ^8.4.0
+  flutter_animate: ^4.5.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

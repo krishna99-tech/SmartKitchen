@@ -179,6 +179,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GlassCard(
       borderColor: widget.accent.withValues(alpha: 0.3),
       child: Column(
@@ -235,7 +236,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Icon(Icons.info_outline, size: 14, color: kTextSecDark),
+              Icon(Icons.info_outline, size: 14, color: isDark ? kTextSecDark : kTextSecLight),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

@@ -29,6 +29,10 @@ exports.handler = async (event, context) => {
     if (event.httpMethod) {
         return await handleApiRequest(event);
     }
+    // ROUTER: If the event has an info object, it came from AppSync
+    else if (event.info && event.info.fieldName) {
+        return await handleAppSyncRequest(event);
+    }
     // ROUTER: If it doesn't have an HTTP method but has a device ID, it came from IoT Core
     else if (event.device || event.deviceId) {
         return await handleIotEvent(event);
@@ -39,6 +43,75 @@ exports.handler = async (event, context) => {
         return { statusCode: 400, body: "Unknown event source" };
     }
 };
+
+// ========================================================================
+// 2. APPSYNC GRAPHQL PROCESSING LOGIC
+// ========================================================================
+async function handleAppSyncRequest(event) {
+    const fieldName = event.info.fieldName;
+    const args = event.arguments;
+    
+    // In Cognito user pools, the user ID is in identity.sub
+    const userId = event.identity ? event.identity.sub : null;
+
+    try {
+        if (fieldName === 'getInventoryStatus') {
+            // AppSync expects the raw object/array, not a stringified JSON body
+            const res = await getInventoryStatus(args.deviceId);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'getActivityTimeline') {
+            const res = await getActivityTimeline(args.deviceId);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'getDevices') {
+            const res = await getDevices(userId);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'getHealthMetrics') {
+            const res = await getHealthMetrics(args.deviceId, args.range || 'week', args.dateStr || null);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'getShoppingList') {
+            const res = await getShoppingList(args.deviceId);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'getPredictions') {
+            const res = await getPredictions(args.deviceId);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'getInsights') {
+            const res = await getInsights(args.deviceId);
+            return JSON.parse(res.body);
+        } else if (fieldName === 'pairDevice') {
+            const res = await pairDevice(args.deviceId, args.dataCount, userId);
+            return true;
+        } else if (fieldName === 'saveDeviceConfig') {
+            const res = await saveDeviceConfig(args.deviceId, args.labels);
+            return true;
+        } else if (fieldName === 'triggerDeviceCommand') {
+            await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
+            return true;
+        } else if (fieldName === 'publishInventoryUpdate') {
+            // Just return the arguments to be broadcasted by the subscription
+            return {
+                deviceId: args.deviceId,
+                name: args.name,
+                currentGrams: args.currentGrams
+            };
+        } else if (fieldName === 'publishDeviceAlert') {
+            return {
+                deviceId: args.deviceId,
+                message: args.message,
+                timestamp: new Date().toISOString()
+            };
+        } else if (fieldName === 'publishShoppingListUpdate') {
+            return {
+                deviceId: args.deviceId,
+                updatedAt: new Date().toISOString()
+            };
+        } else {
+            throw new Error(`Unknown AppSync field name: ${fieldName}`);
+        }
+    } catch (err) {
+        console.error("AppSync Error:", err);
+        throw err;
+    }
+}
 
 // ========================================================================
 // 1. IOT CORE EVENT PROCESSING LOGIC
@@ -560,11 +633,23 @@ async function getInventoryStatus(deviceId) {
         }
 
         return {
+            deviceId: deviceId, // Required by AppSync schema (ID!)
             name: item.material, currentGrams: item.currentWeight || 0, capacityGrams: item.capacity || 1000,
             usedTodayGrams: consumedToday, usedYesterdayGrams: consumedYesterday, usedThisWeekGrams: consumedThisWeek,
             healthLimitGrams: item.weeklyLimit || 0, weeklyLimitBreached: item.weeklyLimitExceeded || false,
             lastConsumedGrams: item.lastConsumedAmount || null,
-            lastConsumedAt: item.lastConsumedAt || null
+            lastConsumedAt: item.lastConsumedAt || null,
+            // Legacy keys for REST compatibility and flutter app json parsing
+            material: item.material,
+            currentWeight: item.currentWeight || 0,
+            capacity: item.capacity || 1000,
+            consumedToday: consumedToday,
+            consumedYesterday: consumedYesterday,
+            consumedThisWeek: consumedThisWeek,
+            weeklyLimit: item.weeklyLimit || 0,
+            weeklyLimitExceeded: item.weeklyLimitExceeded || false,
+            stockPercent: (item.capacity || 1000) > 0 ? ((item.currentWeight || 0) / (item.capacity || 1000)) * 100 : 0,
+            weeklyPercent: (item.weeklyLimit || 0) > 0 ? (consumedThisWeek / item.weeklyLimit) * 100 : 0,
         };
     }));
 }
@@ -670,16 +755,21 @@ async function pairDevice(deviceId, dataCount, userId) {
 }
 
 async function saveDeviceConfig(deviceId, labels) {
-    await docClient.send(new UpdateCommand({
-        TableName: DEVICE_TABLE,
-        Key: { deviceId },
-        UpdateExpression: "SET isPaired = :p, configured = :c, labels = :l",
-        ExpressionAttributeValues: {
-            ":p": 1,
-            ":c": true,
-            ":l": labels
-        }
-    }));
+    try {
+        await docClient.send(new UpdateCommand({
+            TableName: DEVICE_TABLE,
+            Key: { deviceId },
+            UpdateExpression: "SET isPaired = :p, configured = :c, labels = :l",
+            ExpressionAttributeValues: {
+                ":p": 1,
+                ":c": true,
+                ":l": labels || []
+            }
+        }));
+    } catch (e) {
+        console.error("saveDeviceConfig DynamoDB Update failed:", e);
+        throw new Error("saveDeviceConfig DynamoDB Update failed: " + e.message);
+    }
 
     // Initialize Inventory for each configured label
     for (const label of labels) {
@@ -726,9 +816,29 @@ async function handleDeviceCommand(event) {
     return respond(200, { success: true });
 }
 
+const { IoTClient, DescribeEndpointCommand } = require("@aws-sdk/client-iot");
+
+let cachedIotEndpoint = null;
+async function getIotEndpoint() {
+    if (cachedIotEndpoint) return cachedIotEndpoint;
+    try {
+        const client = new IoTClient({});
+        const res = await client.send(new DescribeEndpointCommand({ endpointType: "iot:Data-ATS" }));
+        cachedIotEndpoint = `https://${res.endpointAddress}`;
+        return cachedIotEndpoint;
+    } catch (e) {
+        console.error("Failed to get IoT endpoint:", e);
+        return null; // fallback
+    }
+}
+
 async function sendMqtt(topic, payload) {
-    try { await iotClient.send(new PublishCommand({ topic, payload: Buffer.from(JSON.stringify(payload)) })); }
-    catch (e) { console.error("MQTT Publish failed:", e); }
+    try { 
+        const endpoint = await getIotEndpoint();
+        const clientConfig = endpoint ? { endpoint } : {};
+        const tempClient = new IoTDataPlaneClient(clientConfig);
+        await tempClient.send(new PublishCommand({ topic, payload: Buffer.from(JSON.stringify(payload)) })); 
+    } catch (e) { console.error("MQTT Publish failed:", e); }
 }
 
 async function getDevices(userId) {

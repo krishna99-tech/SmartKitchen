@@ -46,8 +46,8 @@ class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderSt
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
         onRefresh: store.refreshAll,
-        color: kNeonViolet,
-        backgroundColor: kSurface01,
+        color: Theme.of(context).primaryColor,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         child: NestedScrollView(
           headerSliverBuilder: (ctx, _) => [
             SliverAppBar(
@@ -58,9 +58,9 @@ class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderSt
                   style: TextStyle(fontWeight: FontWeight.w800)),
               bottom: TabBar(
                 controller: _tabCtrl,
-                indicatorColor: kNeonViolet,
-                labelColor: kNeonViolet,
-                unselectedLabelColor: kTextSecDark,
+                indicatorColor: Theme.of(context).primaryColor,
+                labelColor: Theme.of(context).primaryColor,
+                unselectedLabelColor: Theme.of(context).textTheme.bodyMedium?.color,
                 indicatorSize: TabBarIndicatorSize.label,
                 tabs: const [
                   Tab(text: 'Stock Levels'),
@@ -148,14 +148,14 @@ class _InventorySummary extends StatelessWidget {
       trailing: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.15),
+          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
           '${stocks.length}\nTotal',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-              color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+          style: TextStyle(
+              color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 13),
         ),
       ),
     );
@@ -250,7 +250,6 @@ class _StockDetailCard extends StatelessWidget {
           ),
 
           // Prediction detail
-          // Prediction detail
           if (pred != null && pred!.dailyAvgGrams > 0) ...[
             const SizedBox(height: 16),
             Container(
@@ -278,7 +277,27 @@ class _StockDetailCard extends StatelessWidget {
                 ],
               ),
             ),
-          ]
+          ],
+
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Added ${stock.name} to shopping list is Coming Soon....')),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: invColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
+              label: const Text('Add to Cart', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
         ],
       ),
     );
@@ -316,10 +335,10 @@ class _MiniStat extends StatelessWidget {
             Row(
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 12, color: kTextSecDark),
+                  Icon(icon, size: 12, color: Theme.of(ctx).textTheme.bodyMedium?.color),
                   const SizedBox(width: 4),
+                  Text(label, style: TextStyle(fontSize: 10, color: Theme.of(ctx).textTheme.bodyMedium?.color)),
                 ],
-                Text(label, style: const TextStyle(fontSize: 10, color: kTextSecDark)),
               ],
             ),
             const SizedBox(height: 2),

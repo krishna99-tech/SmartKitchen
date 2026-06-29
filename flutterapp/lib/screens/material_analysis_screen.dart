@@ -166,15 +166,68 @@ class MaterialAnalysisScreen extends StatelessWidget {
                   ),
                 const SizedBox(height: 16),
 
-                GlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Usage Trend', style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 16),
-                      WeightSparkLine(points: history, sensorIndex: sensorIndex, color: accent),
-                    ],
-                  ),
+                StatefulBuilder(
+                  builder: (context, setState) {
+                    int currentPage = 0;
+                    return StatefulBuilder( // Use inner StatefulBuilder to hold local state
+                      builder: (context, setInnerState) {
+                        return GlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    currentPage == 0 
+                                      ? 'Usage Trend' 
+                                      : currentPage == 1 
+                                        ? 'Weekly Health Limit' 
+                                        : 'Total Consumption', 
+                                    style: Theme.of(context).textTheme.titleMedium
+                                  ),
+                                  Row(
+                                    children: List.generate(3, (index) => Container(
+                                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                                      width: 6, height: 6,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: currentPage == index ? accent : Colors.grey.withValues(alpha: 0.3),
+                                      ),
+                                    )),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                height: 220,
+                                child: PageView(
+                                  onPageChanged: (idx) => setInnerState(() => currentPage = idx),
+                                  children: [
+                                    Center(
+                                      child: WeightSparkLine(points: history, sensorIndex: sensorIndex, color: accent),
+                                    ),
+                                    HealthLimitsChart(stocks: [stock]),
+                                    ConsumptionBarChart(data: [
+                                      KConsumptionSummary(
+                                        material: stock.name,
+                                        totalConsumedGrams: stock.usedThisWeekGrams,
+                                        totalRefilledGrams: 0,
+                                        currentGrams: stock.currentGrams,
+                                        capacityGrams: stock.capacityGrams,
+                                        weeklyLimitGrams: stock.weeklyLimitGrams,
+                                        limitExceeded: stock.weeklyLimitBreached,
+                                      )
+                                    ]),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                    );
+                  }
                 ),
 
                 const SizedBox(height: 16),
@@ -209,7 +262,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                       child: Row(
                         children: [
                           Icon(
-                            e.isRefill ? Icons.add_circle_outline : Icons.remove_circle_outline,
+                            e.isRefill ? Icons.shopping_basket : Icons.restaurant,
                             color: e.isRefill ? kNeonGreen : accent,
                           ),
                           const SizedBox(width: 12),

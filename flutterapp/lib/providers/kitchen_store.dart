@@ -227,8 +227,8 @@ class KitchenStore extends ChangeNotifier {
         final material = reading.material ?? 'Unknown Material';
         final amount = reading.amount?.toInt() ?? 0;
         
-        final title = reading.type == 'tare' ? 'Scale Zeroed' : '$action $material';
-        final body = reading.type == 'tare' ? 'The container was zeroed (Tared).' : '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
+        final title = reading.type == 'tare' ? 'Device Zeroed' : '$action $material';
+        final body = reading.type == 'tare' ? 'The device was zeroed (Tared).' : '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
         
         // Add to internal notifications feed and show system push
         _notify(body, 'info', title: title, showPush: true);
@@ -497,6 +497,27 @@ class KitchenStore extends ChangeNotifier {
       _notify('Save failed: $e', 'alert');
       return false;
     }
+  }
+
+  Future<void> updateWeeklyLimit(String materialName, double newLimit) async {
+    final device = activeDevice;
+    if (device == null) throw Exception('No active device');
+
+    final updatedSensors = device.sensors.map((s) {
+      if (s.materialName == materialName) {
+        return s.copyWith(weeklyHealthLimit: newLimit);
+      }
+      return s;
+    }).toList();
+
+    final ok = await api.saveDeviceConfig(device.id, updatedSensors, true);
+    if (!ok) throw Exception('Failed to update limit in backend');
+    
+    // Refresh local state to reflect the change
+    await Future.wait([
+      _loadDevices(),
+      _loadInventory(),
+    ]);
   }
 
   Future<void> tareDevice() async {
