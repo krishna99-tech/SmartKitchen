@@ -52,6 +52,12 @@ async function handleIotEvent(event) {
             throw new Error("Missing required fields");
         }
 
+        // Explicit flag from firmware: "device just woke up, here's current
+        // state" — NOT a real consumption/refill/tare event. Older firmware
+        // doesn't send this field at all, so isBootSync is simply undefined
+        // for those devices and this has no effect on them.
+        const isBootSync = event.event === 'boot_sync';
+
         // 1. Fetch material name from device config
         const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
         const deviceData = configResp.Item || {};
@@ -59,6 +65,17 @@ async function handleIotEvent(event) {
         if (labels.length === 0) {
             console.log("Device not configured with labels yet.");
             return { statusCode: 200, body: "Device unconfigured" };
+        }
+
+        // Dedupe: firmware now attaches a monotonic per-device seq number
+        // that survives reboots and retried/replayed publishes. Older
+        // firmware doesn't send `seq` at all (undefined), so this check is
+        // skipped entirely for those devices — no behavior change for them.
+        const incomingSeq = event.seq;
+        const lastSeenSeq = deviceData.lastSeq || 0;
+        if (incomingSeq !== undefined && incomingSeq <= lastSeenSeq) {
+            console.log(`Duplicate/replayed event ignored. seq=${incomingSeq}, lastSeen=${lastSeenSeq}, device=${deviceId}`);
+            return { statusCode: 200, body: "Duplicate event ignored" };
         }
 
         const sensorConfig = labels[0] || {};
@@ -113,21 +130,35 @@ async function handleIotEvent(event) {
                 return { statusCode: 200, body: "Container removed" };
             }
 
-            // Threshold for event detection
-            const evTs = event.timestamp || 0;
-            if (evTs > 0 && evTs < 1600000000) {
-                console.log("Boot event detected (timestamp before 2020). Ignoring to prevent false consumption.");
-                return { statusCode: 200, body: "Boot event ignored" };
-            } else if (isTare) {
-                type = 'tare';
+            if (isBootSync) {
+                // Explicit boot-sync event: the device just rebooted and is
+                // reporting its current state, not a real consumption/refill.
+                // We still want currentWeight/stockPercent to reflect reality
+                // (handled below via newCurrentWeight, independent of `type`),
+                // but `type` stays null so this never gets written to the
+                // Activity table or broadcast over WebSocket as a real event.
+                type = null;
                 amount = 0;
-            } else if (absoluteDelta >= 3.0) {
-                amount = Math.round(absoluteDelta * 10) / 10;
-                if (delta < 0) {
-                    type = 'consumption';
-                    isConsumption = true;
-                } else {
-                    type = 'refill';
+            } else {
+                // Defensive fallback for older firmware that doesn't send the
+                // boot_sync flag yet, but still sends a pre-NTP-sync
+                // timestamp on its very first event after boot.
+                const evTs = event.timestamp || 0;
+                if (evTs > 0 && evTs < 1600000000) {
+                    console.log("Legacy boot event detected (timestamp before 2020). Treating as boot sync.");
+                    type = null;
+                    amount = 0;
+                } else if (isTare) {
+                    type = 'tare';
+                    amount = 0;
+                } else if (absoluteDelta >= 3.0) {
+                    amount = Math.round(absoluteDelta * 10) / 10;
+                    if (delta < 0) {
+                        type = 'consumption';
+                        isConsumption = true;
+                    } else {
+                        type = 'refill';
+                    }
                 }
             }
 
@@ -254,6 +285,25 @@ async function handleIotEvent(event) {
 
         if (!updatedInventory) {
             throw new Error(`Failed to update inventory after ${MAX_RETRIES} attempts due to high concurrency.`);
+        }
+
+        // Record the seq we just processed so a retried/replayed publish of
+        // this same event is caught by the dedupe check above. Runs for
+        // every accepted event (including boot_sync), since a future
+        // boot_sync needs to be deduped against this one too. Best-effort —
+        // a failure here shouldn't fail the whole request, since at worst it
+        // just means one future duplicate isn't caught.
+        if (incomingSeq !== undefined) {
+            try {
+                await docClient.send(new UpdateCommand({
+                    TableName: DEVICE_TABLE,
+                    Key: { deviceId },
+                    UpdateExpression: "SET lastSeq = :seq",
+                    ExpressionAttributeValues: { ":seq": incomingSeq }
+                }));
+            } catch (e) {
+                console.error("Failed to persist lastSeq:", e);
+            }
         }
 
         if (type) {
