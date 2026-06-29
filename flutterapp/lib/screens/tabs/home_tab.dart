@@ -58,8 +58,8 @@ class _HomeTabState extends State<HomeTab> {
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
         onRefresh: _refresh,
-        color: kNeonViolet,
-        backgroundColor: kSurface01,
+        color: Theme.of(context).primaryColor,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         child: CustomScrollView(
           slivers: [
             // ── App bar ────────────────────────────────────────────────────
@@ -75,8 +75,8 @@ class _HomeTabState extends State<HomeTab> {
                       gradient: kVioletGradient,
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: const Icon(Icons.kitchen_rounded,
-                        color: Colors.white, size: 18),
+                    child: Icon(Icons.kitchen_rounded,
+                        color: Theme.of(context).textTheme.bodyLarge?.color, size: 18),
                   ),
                   const SizedBox(width: 10),
                   Column(
@@ -96,7 +96,7 @@ class _HomeTabState extends State<HomeTab> {
                               return Text(device.id, style: Theme.of(context).textTheme.labelSmall);
                             }
                             return PopupMenuButton<String>(
-                              color: kSurface01,
+                              color: Theme.of(context).cardColor,
                               offset: const Offset(0, 30),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               onSelected: (val) {
@@ -105,7 +105,7 @@ class _HomeTabState extends State<HomeTab> {
                               itemBuilder: (context) => list.map((d) => PopupMenuItem(
                                 value: d.id,
                                 child: Text(d.id, style: TextStyle(
-                                  color: d.id == device.id ? kNeonCyan : Colors.white,
+                                  color: d.id == device.id ? Theme.of(context).primaryColor : Theme.of(context).textTheme.bodyLarge?.color,
                                   fontWeight: d.id == device.id ? FontWeight.bold : FontWeight.normal,
                                 )),
                               )).toList(),
@@ -114,7 +114,7 @@ class _HomeTabState extends State<HomeTab> {
                                 children: [
                                   Text(device.id, style: Theme.of(context).textTheme.labelSmall),
                                   const SizedBox(width: 4),
-                                  const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 14),
+                                  Icon(Icons.arrow_drop_down, color: Theme.of(context).textTheme.bodyMedium?.color, size: 14),
                                 ],
                               ),
                             );
@@ -128,12 +128,6 @@ class _HomeTabState extends State<HomeTab> {
                 ],
               ),
               actions: [
-                  if (device != null)
-                    IconButton(
-                      icon: const Icon(Icons.scale_rounded),
-                      onPressed: () => store.tareDevice(),
-                      tooltip: 'Tare Scale',
-                    ),
                   if (device != null)
                     IconButton(
                       icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -170,8 +164,8 @@ class _HomeTabState extends State<HomeTab> {
                             ),
                             child: Text(
                               '${store.unreadCount}',
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: Theme.of(context).scaffoldBackgroundColor,
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
                               ),

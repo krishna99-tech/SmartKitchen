@@ -163,7 +163,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
         onPressed: () {
           // Add custom item logic
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Custom items coming soon')),
+            const SnackBar(content: Text('Custom items are coming soon...!!!!')),
           );
         },
         backgroundColor: kNeonCyan,

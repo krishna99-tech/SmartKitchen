@@ -78,7 +78,6 @@ class KSensorConfig {
       );
 
   Map<String, dynamic> toJson() => {
-        'index': index,
         'name': materialName,
         'capacity': containerCapacity,
         'weeklyLimit': weeklyHealthLimit,

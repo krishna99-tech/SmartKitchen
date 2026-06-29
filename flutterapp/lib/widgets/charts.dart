@@ -221,7 +221,6 @@ class HealthLimitsChart extends StatelessWidget {
   }
 }
 
-/// Mini sparkline for a single material's weight over time
 class WeightSparkLine extends StatelessWidget {
   final List<KTimePoint> points;
   final int sensorIndex;
@@ -236,10 +235,23 @@ class WeightSparkLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (sensorIndex < 0) {
+      return const SizedBox(
+        height: 60,
+        child: Center(child: Text('Sensor not assigned', style: TextStyle(color: Colors.grey, fontSize: 12))),
+      );
+    }
+
     final filtered = points
         .where((p) => sensorIndex < p.values.length && p.values[sensorIndex] != null)
         .toList();
-    if (filtered.length < 2) return const SizedBox.shrink();
+        
+    if (filtered.length < 2) {
+      return const SizedBox(
+        height: 60,
+        child: Center(child: Text('Not enough data for trend', style: TextStyle(color: Colors.grey, fontSize: 12))),
+      );
+    }
 
     final spots = filtered.asMap().entries.map((e) {
       return FlSpot(e.key.toDouble(), e.value.values[sensorIndex]!);

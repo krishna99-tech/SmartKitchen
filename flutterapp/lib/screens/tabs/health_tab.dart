@@ -27,18 +27,25 @@ class _HealthTabState extends State<HealthTab> {
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
 
+    // ── Top-level gate: distinguish "no device paired" from "fetch failed" ──
+    // Conflating these used to be misleading — a transient AWS IoT Core / Lambda
+    // hiccup would render the exact same "not paired" screen as a genuinely
+    // unconfigured device, sending the user down the wrong troubleshooting path.
     if (store.devicesAsync case AsyncData(value: final list)) {
       if (list.isEmpty) return const NotPairedWidget();
-    } else if (store.devicesAsync case AsyncError()) {
-      return const NotPairedWidget();
+    } else if (store.devicesAsync case AsyncError(message: final err)) {
+      return _ErrorRetryWidget(
+        error: err,
+        onRetry: () => store.loadConsumption(_range, date: _selectedDate?.toIso8601String()),
+      );
     }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
         onRefresh: () => store.loadConsumption(_range, date: _selectedDate?.toIso8601String()),
-        color: kNeonViolet,
-        backgroundColor: kSurface01,
+        color: Theme.of(context).primaryColor,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         child: CustomScrollView(
           slivers: [
               SliverAppBar(
@@ -53,6 +60,7 @@ class _HealthTabState extends State<HealthTab> {
                   if (_selectedDate != null)
                     IconButton(
                       icon: const Icon(Icons.clear, size: 20),
+                      tooltip: 'Clear date filter',
                       onPressed: () {
                         setState(() => _selectedDate = null);
                         store.loadConsumption(_range);
@@ -63,6 +71,7 @@ class _HealthTabState extends State<HealthTab> {
                       _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
                       color: _selectedDate != null ? kNeonCyan : null,
                     ),
+                    tooltip: 'Pick a date',
                     onPressed: () async {
                       final picked = await showDatePicker(
                         context: context,
@@ -123,22 +132,24 @@ class _HealthTabState extends State<HealthTab> {
       ));
     }
 
-    // ── Kitchen Score ──────────────────────────────────────────────────────
+    // ── Quick Stats Metrics ───────────────────────────────────────────────
     if (store.scoreAsync case AsyncData(value: final score)) {
       widgets.addAll([
-        ScoreBanner(score: score),
-        const SizedBox(height: 16),
         QuickStatsRow(score: score),
         const SizedBox(height: 20),
       ]);
     } else if (store.scoreAsync case AsyncLoading()) {
       widgets.addAll([
-        const ShimmerBlock(height: 100, radius: 20),
-        const SizedBox(height: 16),
         const ShimmerBlock(height: 72, radius: 16),
         const SizedBox(height: 20),
       ]);
+    } else if (store.scoreAsync case AsyncError()) {
+      widgets.addAll([
+        const _InlineErrorChip(message: 'Could not load today\'s score'),
+        const SizedBox(height: 20),
+      ]);
     }
+
     if (store.inventoryAsync case AsyncData(value: final stocks)) {
       if (stocks.isEmpty) {
         widgets.add(const EmptyState(
@@ -148,7 +159,7 @@ class _HealthTabState extends State<HealthTab> {
         ));
       } else {
         List<KMaterialStock> displayStocks = stocks.toList();
-        
+
         // Override with historical/dynamic data if a date is selected and loaded
         if (store.consumptionAsync case AsyncData(value: final summaries)) {
           displayStocks = stocks.map((stock) {
@@ -168,6 +179,14 @@ class _HealthTabState extends State<HealthTab> {
               weeklyUsedPercent: percent,
             );
           }).toList();
+        } else if (store.consumptionAsync case AsyncError()) {
+          // Historical overlay failed to load — fall back to live stock data
+          // (already the default `displayStocks`) but let the user know the
+          // numbers below may be stale rather than silently showing them as fact.
+          widgets.add(const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: _InlineErrorChip(message: 'Showing live data — historical sync failed'),
+          ));
         }
 
         // Detail Cards Section Title
@@ -199,9 +218,135 @@ class _HealthTabState extends State<HealthTab> {
         const SizedBox(height: 12),
         const ShimmerBlock(height: 130, radius: 20),
       ]);
+    } else if (store.inventoryAsync case AsyncError()) {
+      widgets.add(_ErrorRetryWidget(
+        compact: true,
+        error: null,
+        onRetry: () => store.loadConsumption(_range, date: _selectedDate?.toIso8601String()),
+      ));
     }
 
     return widgets;
+  }
+}
+
+/// Small inline banner for partial/non-fatal load failures — doesn't block
+/// the rest of the screen, just flags that something didn't sync.
+class _InlineErrorChip extends StatelessWidget {
+  final String message;
+  const _InlineErrorChip({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: kHealthWarn.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kHealthWarn.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, size: 16, color: kHealthWarn),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kHealthWarn),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen retry state for fatal fetch errors (distinct from "not paired").
+/// Used whenever an Async* union resolves to an error state we can't recover
+/// from inline — e.g. an IoT Core / API Gateway timeout, not a config gap.
+class _ErrorRetryWidget extends StatelessWidget {
+  final Object? error;
+  final VoidCallback onRetry;
+  final bool compact;
+
+  const _ErrorRetryWidget({required this.onRetry, this.error, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.wifi_off_rounded, size: compact ? 36 : 56, color: kHealthExceeded.withValues(alpha: 0.7)),
+        SizedBox(height: compact ? 10 : 16),
+        Text(
+          'Couldn\'t reach the server',
+          style: TextStyle(
+            fontSize: compact ? 15 : 18,
+            fontWeight: FontWeight.w800,
+            color: isDark ? Colors.white : Colors.black,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Check your connection and try again.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: isDark ? kTextSecDark : kTextSecLight),
+        ),
+        SizedBox(height: compact ? 12 : 20),
+        FilledButton.tonalIcon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: const Text('Retry'),
+        ),
+      ],
+    );
+
+    if (compact) {
+      return Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Center(child: content));
+    }
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Center(child: Padding(padding: const EdgeInsets.all(32), child: content)),
+    );
+  }
+}
+
+/// Bundles the derived presentation state for a material's health card so
+/// it's computed exactly once instead of re-evaluating the same ratio in
+/// four separate places (bowl color, text color, message color, badge).
+class _HealthVisuals {
+  final String statusLabel;
+  final Color statusColor;
+  final bool isNearLimit;
+  final double usageRatio;
+
+  const _HealthVisuals({
+    required this.statusLabel,
+    required this.statusColor,
+    required this.isNearLimit,
+    required this.usageRatio,
+  });
+
+  factory _HealthVisuals.from(KMaterialStock stock) {
+    final ratio = stock.weeklyLimitGrams > 0
+        ? stock.usedThisWeekGrams / stock.weeklyLimitGrams
+        : 0.0;
+
+    final (label, color) = switch (stock.healthLevel) {
+      HealthLevel.exceeded => ('EXCEEDED', kHealthExceeded),
+      HealthLevel.warning => ('WARNING', kHealthWarn),
+      HealthLevel.good => ('HEALTHY', kHealthGood),
+      HealthLevel.noLimit => ('NO LIMIT', kTextSecDark),
+    };
+
+    return _HealthVisuals(
+      statusLabel: label,
+      statusColor: color,
+      isNearLimit: stock.healthLevel == HealthLevel.warning,
+      usageRatio: ratio,
+    );
   }
 }
 
@@ -224,7 +369,7 @@ class _HealthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = materialAccent(index);
-    final (statusLabel, statusColor) = _statusStyle(stock.healthLevel);
+    final visuals = _HealthVisuals.from(stock);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
@@ -244,10 +389,10 @@ class _HealthCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: isDark ? kSurface01.withValues(alpha: 0.8) : Colors.white.withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: statusColor.withValues(alpha: 0.2), width: 1.5),
+          border: Border.all(color: visuals.statusColor.withValues(alpha: 0.2), width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: statusColor.withValues(alpha: 0.05),
+              color: visuals.statusColor.withValues(alpha: 0.05),
               blurRadius: 15,
               offset: const Offset(0, 8),
             ),
@@ -279,7 +424,7 @@ class _HealthCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                NeonBadge(label: statusLabel, color: statusColor),
+                NeonBadge(label: visuals.statusLabel, color: visuals.statusColor),
               ],
             ),
             const SizedBox(height: 20),
@@ -289,15 +434,15 @@ class _HealthCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.08),
+                  color: visuals.statusColor.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.15)),
+                  border: Border.all(color: visuals.statusColor.withValues(alpha: 0.15)),
                 ),
                 child: Row(
                   children: [
                     LiquidBowl(
                       fraction: stock.healthFraction,
-                      color: stock.weeklyLimitBreached ? kHealthExceeded : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8 ? Colors.orange : kHealthGood),
+                      color: visuals.statusColor,
                       size: 80,
                     ),
                     const SizedBox(width: 16),
@@ -321,7 +466,7 @@ class _HealthCard extends StatelessWidget {
                                 '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w900,
-                                  color: stock.weeklyLimitBreached ? kHealthExceeded : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8 ? Colors.orange : kHealthGood),
+                                  color: visuals.statusColor,
                                   fontSize: 14,
                                 ),
                               ),
@@ -331,12 +476,12 @@ class _HealthCard extends StatelessWidget {
                           Text(
                             stock.weeklyLimitBreached
                                 ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams)}!'
-                                : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8)
+                                : visuals.isNearLimit
                                     ? 'Careful! You are almost at your limit.'
                                     : 'Great job! You are on track. ${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} remaining.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: stock.weeklyLimitBreached ? kHealthExceeded : (stock.usedThisWeekGrams / stock.weeklyLimitGrams > 0.8 ? Colors.orange : kHealthGood),
+                              color: visuals.statusColor,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -346,6 +491,7 @@ class _HealthCard extends StatelessWidget {
                   ],
                 ),
               ),
+
             ] else ...[
               Container(
                 padding: const EdgeInsets.all(16),
@@ -369,12 +515,7 @@ class _HealthCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              WeightSparkLine(
-                points: history,
-                sensorIndex: sensorIndex,
-                color: accent,
-              ),
+
             ],
 
             const SizedBox(height: 20),
@@ -384,22 +525,14 @@ class _HealthCard extends StatelessWidget {
               children: [
                 _MiniStat(label: 'Today', value: formatWeight(stock.usedTodayGrams), color: accent),
                 _MiniStat(label: 'Yesterday', value: formatWeight(stock.usedYesterdayGrams), color: accent),
-                _MiniStat(label: 'This Week', value: formatWeight(stock.usedThisWeekGrams), color: accent),
+                if (range != 'day')
+                  _MiniStat(label: 'This Week', value: formatWeight(stock.usedThisWeekGrams), color: accent),
               ],
             ),
           ],
         ),
       ),
     );
-  }
-
-  (String, Color) _statusStyle(HealthLevel l) {
-    switch (l) {
-      case HealthLevel.exceeded: return ('EXCEEDED', kHealthExceeded);
-      case HealthLevel.warning:  return ('WARNING',  kHealthWarn);
-      case HealthLevel.good:     return ('HEALTHY',  kHealthGood);
-      case HealthLevel.noLimit:  return ('NO LIMIT', kTextSecDark);
-    }
   }
 }
 

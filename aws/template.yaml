@@ -70,9 +70,18 @@ Resources:
       AttributeDefinitions:
         - AttributeName: deviceId
           AttributeType: S
+        - AttributeName: ownerId
+          AttributeType: S
       KeySchema:
         - AttributeName: deviceId
           KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: OwnerIndex
+          KeySchema:
+            - AttributeName: ownerId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
 
   InventoryTable:
     Type: AWS::DynamoDB::Table
@@ -100,10 +109,37 @@ Resources:
           AttributeType: S
         - AttributeName: timestamp
           AttributeType: N
+        - AttributeName: material
+          AttributeType: S
       KeySchema:
         - AttributeName: deviceId
           KeyType: HASH
         - AttributeName: timestamp
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: MaterialIndex
+          KeySchema:
+            - AttributeName: material
+              KeyType: HASH
+            - AttributeName: timestamp
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  ManualShoppingListTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: KitchenOS_ManualShoppingList
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: deviceId
+          AttributeType: S
+        - AttributeName: itemName
+          AttributeType: S
+      KeySchema:
+        - AttributeName: deviceId
+          KeyType: HASH
+        - AttributeName: itemName
           KeyType: RANGE
 
   FcmTokenTable:
@@ -176,6 +212,7 @@ Resources:
             - Effect: Allow
               Action:
                 - iot:Publish
+                - iot:DescribeEndpoint
               Resource: "*"
         - Statement:
             - Effect: Allow
@@ -375,6 +412,254 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${KitchenWebSocketApi}/*"
 
+  # =========================================================
+  # 5. AppSync GraphQL API
+  # =========================================================
+  KitchenAppSyncAPI:
+    Type: AWS::AppSync::GraphQLApi
+    Properties:
+      Name: KitchenOS_AppSync
+      AuthenticationType: AMAZON_COGNITO_USER_POOLS
+      UserPoolConfig:
+        UserPoolId: !Ref KitchenUserPool
+        AwsRegion: !Ref AWS::Region
+        DefaultAction: ALLOW
+
+  KitchenAppSyncSchema:
+    Type: AWS::AppSync::GraphQLSchema
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      DefinitionS3Location: schema.graphql
+
+  KitchenAppSyncServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: appsync.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AppSyncLambdaInvoke
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt KitchenOSUnifiedFunction.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                Resource: 
+                  - !GetAtt ActivityTable.Arn
+                  - !Sub "${ActivityTable.Arn}/index/MaterialIndex"
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                Resource: !GetAtt ManualShoppingListTable.Arn
+
+  UnifiedLambdaDataSource:
+    Type: AWS::AppSync::DataSource
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      Name: UnifiedLambdaDataSource
+      Type: AWS_LAMBDA
+      ServiceRoleArn: !GetAtt KitchenAppSyncServiceRole.Arn
+      LambdaConfig:
+        LambdaFunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn
+
+  ManualShoppingListDataSource:
+    Type: AWS::AppSync::DataSource
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      Name: ManualShoppingListDataSource
+      Type: AMAZON_DYNAMODB
+      ServiceRoleArn: !GetAtt KitchenAppSyncServiceRole.Arn
+      DynamoDBConfig:
+        TableName: !Ref ManualShoppingListTable
+        AwsRegion: !Ref AWS::Region
+
+  ActivityTableDataSource:
+    Type: AWS::AppSync::DataSource
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      Name: ActivityTableDataSource
+      Type: AMAZON_DYNAMODB
+      ServiceRoleArn: !GetAtt KitchenAppSyncServiceRole.Arn
+      DynamoDBConfig:
+        TableName: !Ref ActivityTable
+        AwsRegion: !Ref AWS::Region
+
+  ResolverGetInventoryStatus:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getInventoryStatus
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverGetActivityTimeline:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getActivityTimeline
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverGetDevices:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getDevices
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverGetShoppingList:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getShoppingList
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverGetPredictions:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getPredictions
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverGetInsights:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getInsights
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverTriggerDeviceCommand:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: triggerDeviceCommand
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverPairDevice:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: pairDevice
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverSaveDeviceConfig:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: saveDeviceConfig
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverGetHealthMetrics:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getHealthMetrics
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverPublishInventoryUpdate:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: publishInventoryUpdate
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverPublishDeviceAlert:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: publishDeviceAlert
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverPublishShoppingListUpdate:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: publishShoppingListUpdate
+      DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
+
+  ResolverAddManualShoppingItem:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Mutation
+      FieldName: addManualShoppingItem
+      DataSourceName: !GetAtt ManualShoppingListDataSource.Name
+      RequestMappingTemplate: |
+        {
+          "version": "2018-05-29",
+          "operation": "PutItem",
+          "key": {
+            "deviceId": $util.dynamodb.toDynamoDBJson($ctx.args.deviceId),
+            "itemName": $util.dynamodb.toDynamoDBJson($ctx.args.name)
+          },
+          "attributeValues": {
+            "addedAt": $util.dynamodb.toDynamoDBJson($util.time.nowISO8601())
+          }
+        }
+      ResponseMappingTemplate: "$util.toJson($ctx.result)"
+
+  ResolverGetManualShoppingList:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getManualShoppingList
+      DataSourceName: !GetAtt ManualShoppingListDataSource.Name
+      RequestMappingTemplate: |
+        {
+          "version": "2018-05-29",
+          "operation": "Query",
+          "query": {
+            "expression": "deviceId = :deviceId",
+            "expressionValues": {
+              ":deviceId": $util.dynamodb.toDynamoDBJson($ctx.args.deviceId)
+            }
+          }
+        }
+      ResponseMappingTemplate: "$util.toJson($ctx.result.items)"
+
+  ResolverGetMaterialAnalytics:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
+      TypeName: Query
+      FieldName: getMaterialAnalytics
+      DataSourceName: !GetAtt ActivityTableDataSource.Name
+      RequestMappingTemplate: |
+        {
+          "version": "2018-05-29",
+          "operation": "Query",
+          "index": "MaterialIndex",
+          "query": {
+            "expression": "material = :material",
+            "expressionValues": {
+              ":material": $util.dynamodb.toDynamoDBJson($ctx.args.material)
+            }
+          }
+        }
+      ResponseMappingTemplate: "$util.toJson($ctx.result.items)"
+
+
 Outputs:
   KitchenApiUrl:
     Description: "API Gateway endpoint URL for KitchenOS"
@@ -391,3 +676,6 @@ Outputs:
   KitchenWssUrl:
     Description: "WebSocket API endpoint URL"
     Value: !Sub "wss://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
+  AppSyncGraphQLUrl:
+    Description: "AppSync GraphQL API endpoint URL"
+    Value: !GetAtt KitchenAppSyncAPI.GraphQLUrl

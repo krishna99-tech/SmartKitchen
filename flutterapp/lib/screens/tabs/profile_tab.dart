@@ -24,6 +24,7 @@ class _ProfileTabState extends State<ProfileTab> {
     final name  = store.userName.isEmpty ? (info['name'] ?? 'User') : store.userName;
     final email = store.userEmail.isEmpty ? (info['email'] ?? '') : store.userEmail;
     final userId = info['userId'] ?? 'Unknown-ID';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -38,8 +39,8 @@ class _ProfileTabState extends State<ProfileTab> {
               IconButton(
                 icon: Icon(
                   store.themeMode == ThemeMode.system
-                      ? Icons.settings_brightness_rounded
-                      : (store.themeMode == ThemeMode.dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded)
+                      ? Icons.settings_brightness
+                      : (store.themeMode == ThemeMode.dark ? Icons.dark_mode : Icons.light_mode)
                 ),
                 onPressed: store.cycleTheme,
                 tooltip: 'Cycle theme',
@@ -179,21 +180,30 @@ class _ProfileTabState extends State<ProfileTab> {
                                 label: activeDevice.isConfigured ? 'READY' : 'SETUP',
                                 color: activeDevice.isConfigured ? kHealthGood : kHealthWarn,
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                onPressed: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Taring scale...')),
+                                  );
+                                  store.tareDevice();
+                                },
+                                icon: const Icon(Icons.scale_rounded, size: 20),
+                                tooltip: 'Tare Scale',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12,
+                                  padding: const EdgeInsets.all(8),
+                                  minimumSize: const Size(36, 36),
+                                ),
+                              ),
                               PopupMenuButton<String>(
                                 icon: Icon(Icons.more_vert_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
                                 onSelected: (value) {
-                                  if (value == 'tare') {
-                                    store.tareDevice();
-                                  } else if (value == 'unpair') {
+                                  if (value == 'unpair') {
                                     _confirmUnpair(context, store, activeDevice.id);
                                   }
                                 },
                                 itemBuilder: (context) => [
-                                  const PopupMenuItem(
-                                    value: 'tare',
-                                    child: Text('Tare Scale Zero'),
-                                  ),
                                   const PopupMenuItem(
                                     value: 'unpair',
                                     child: Text('Unpair Device', style: TextStyle(color: kNeonRed)),
@@ -223,8 +233,8 @@ class _ProfileTabState extends State<ProfileTab> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Colors.white.withAlpha(40),
-                      Colors.white.withAlpha(10),
+                      isDark ? Colors.white.withAlpha(40) : Colors.black.withAlpha(15),
+                      isDark ? Colors.white.withAlpha(10) : Colors.black.withAlpha(5),
                     ],
                     stops: const [0.1, 1],
                   ),
@@ -232,8 +242,8 @@ class _ProfileTabState extends State<ProfileTab> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Colors.white.withAlpha(100),
-                      Colors.white.withAlpha(20),
+                      isDark ? Colors.white.withAlpha(100) : Colors.black.withAlpha(30),
+                      isDark ? Colors.white.withAlpha(20) : Colors.black.withAlpha(5),
                     ],
                   ),
                   child: Column(
@@ -241,8 +251,8 @@ class _ProfileTabState extends State<ProfileTab> {
                     children: [
                       _SettingsTile(
                         icon: store.themeMode == ThemeMode.system
-                            ? Icons.settings_brightness_rounded
-                            : (store.themeMode == ThemeMode.dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded),
+                            ? Icons.settings_brightness
+                            : (store.themeMode == ThemeMode.dark ? Icons.dark_mode : Icons.light_mode),
                         label: 'Theme',
                         trailing: Text(
                           store.themeMode == ThemeMode.system 
@@ -252,7 +262,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                         onTap: store.cycleTheme,
                       ),
-                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      Divider(height: 0, color: Theme.of(context).dividerColor),
                       _SettingsTile(
                         icon: Icons.notifications_outlined,
                         label: 'Push Notifications',
@@ -300,25 +310,25 @@ class _ProfileTabState extends State<ProfileTab> {
                         },
                       ),
 
-                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      Divider(height: 0, color: Theme.of(context).dividerColor),
                       _SettingsTile(
                         icon: Icons.lock_outline_rounded,
                         label: 'Account Security',
                         onTap: () {},
                       ),
-                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      Divider(height: 0, color: Theme.of(context).dividerColor),
                       _SettingsTile(
                         icon: Icons.privacy_tip_outlined,
                         label: 'Privacy & Data',
                         onTap: () {},
                       ),
-                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      Divider(height: 0, color: Theme.of(context).dividerColor),
                       _SettingsTile(
                         icon: Icons.help_outline_rounded,
                         label: 'Help & Support',
                         onTap: () {},
                       ),
-                      Divider(height: 0, color: Colors.white.withAlpha(30)),
+                      Divider(height: 0, color: Theme.of(context).dividerColor),
                       _SettingsTile(
                         icon: Icons.wifi,
                         label: 'Update WiFi Creditionals',
@@ -329,6 +339,17 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
 
                 const SizedBox(height: 20),
+
+                Center(
+                  child: Text(
+                    'Version 1.0.0',
+                    style: TextStyle(
+                      color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.5) ?? Colors.grey,
+                      fontSize: 12,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
 
                 const SizedBox(height: 32),
               ]),

@@ -1,0 +1,153 @@
+schema {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}
+
+type Device {
+  id: ID!
+  name: String
+  isConfigured: Boolean
+  sensors: [Sensor]
+}
+
+type Sensor {
+  index: Int
+  materialName: String
+  containerCapacity: Float
+  weeklyHealthLimit: Float
+}
+
+type InventoryItem {
+  deviceId: ID!
+  name: String!
+  currentGrams: Float
+  capacityGrams: Float
+  usedTodayGrams: Float
+  usedYesterdayGrams: Float
+  usedThisWeekGrams: Float
+  healthLimitGrams: Float
+  weeklyLimitBreached: Boolean
+  lastConsumedGrams: Float
+  lastConsumedAt: Float
+  urgency: String
+  
+  # Legacy fields for flutter app parsing
+  material: String
+  currentWeight: Float
+  capacity: Float
+  consumedToday: Float
+  consumedYesterday: Float
+  consumedThisWeek: Float
+  weeklyLimit: Float
+  weeklyLimitExceeded: Boolean
+  stockPercent: Float
+  weeklyPercent: Float
+}
+
+type Activity {
+  id: ID!
+  happenedAt: String
+  isConsumption: Boolean
+  isRefill: Boolean
+  amountGrams: Float
+  material: String
+  title: String
+  description: String
+}
+
+type Prediction {
+  material: String
+  dailyAvgGrams: Float
+  daysRemaining: Int
+}
+
+type Insights {
+  score: Int
+  healthFraction: Float
+  wasteFraction: Float
+  freshnessFraction: Float
+}
+
+type HealthMetrics {
+  aggregates: [HealthAggregate]
+  history: [HealthHistory]
+}
+
+type HealthAggregate {
+  material: String
+  consumedThisWeekGrams: Float
+  totalRefilledGrams: Float
+  weeklyLimitGrams: Float
+  isBreached: Boolean
+}
+
+type HealthHistory {
+  timestamp: Float
+  values: [Float]
+}
+
+input LabelInput {
+  name: String
+  materialName: String
+  capacity: Float
+  containerCapacity: Float
+  weeklyLimit: Float
+  weeklyHealthLimit: Float
+}
+
+type ManualShoppingItem {
+  deviceId: ID!
+  itemName: String!
+  addedAt: String
+}
+
+type DeviceAlert {
+  deviceId: ID!
+  message: String!
+  timestamp: String
+}
+
+type ShoppingListUpdate {
+  deviceId: ID!
+  updatedAt: String
+}
+
+type Query {
+  getInventoryStatus(deviceId: ID!): [InventoryItem]
+  getActivityTimeline(deviceId: ID!): [Activity]
+  getShoppingList(deviceId: ID!): [InventoryItem]
+  getDevices: [Device]
+  getPredictions(deviceId: ID!): [Prediction]
+  getInsights(deviceId: ID!): Insights
+  getHealthMetrics(deviceId: ID!, range: String, dateStr: String): HealthMetrics
+  getManualShoppingList(deviceId: ID!): [ManualShoppingItem]
+  getMaterialAnalytics(material: String!): [Activity]
+}
+
+type Mutation {
+  triggerDeviceCommand(deviceId: ID!, action: String!): Boolean
+  pairDevice(deviceId: ID!, dataCount: Int): Boolean
+  saveDeviceConfig(deviceId: ID!, labels: [LabelInput]): Boolean
+  
+  publishInventoryUpdate(
+    deviceId: ID!
+    name: String!
+    currentGrams: Float
+  ): InventoryItem
+
+  addManualShoppingItem(deviceId: ID!, name: String!): ManualShoppingItem
+  publishDeviceAlert(deviceId: ID!, message: String!): DeviceAlert
+  publishShoppingListUpdate(deviceId: ID!): ShoppingListUpdate
+}
+
+type Subscription {
+  onInventoryUpdated(deviceId: ID!): InventoryItem
+    @aws_subscribe(mutations: ["publishInventoryUpdate"])
+  
+  onDeviceAlert(deviceId: ID!): DeviceAlert
+    @aws_subscribe(mutations: ["publishDeviceAlert"])
+    
+  onShoppingListUpdated(deviceId: ID!): ShoppingListUpdate
+    @aws_subscribe(mutations: ["publishShoppingListUpdate"])
+}

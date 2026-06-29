@@ -33,9 +33,9 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? kSurface00 : kLightBg,
+      backgroundColor: isDark ? kSurface00 : kLightBg,
       appBar: AppBar(
         title: const Text('Tare & Sync',
             style: TextStyle(fontWeight: FontWeight.w800)),
@@ -59,14 +59,14 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               ),
               const SizedBox(height: 32),
               const Text(
-                'Empty Your Scale',
+                'Empty Your Device',
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Please make sure your scale is completely empty, or only has the empty container you want to use.',
+              Text(
+                'Please make sure your device is completely empty, or only has the empty container you want to use.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, color: kTextSecDark),
+                style: TextStyle(fontSize: 16, color: isDark ? kTextSecDark : kTextSecLight),
               ),
               const SizedBox(height: 48),
               
@@ -93,7 +93,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               
               TextButton(
                 onPressed: _syncing ? null : () => Navigator.pop(context),
-                child: const Text('Skip for now', style: TextStyle(color: kTextSecDark)),
+                child: Text('Skip for now', style: TextStyle(color: isDark ? kTextSecDark : kTextSecLight)),
               ),
             ],
           ),

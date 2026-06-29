@@ -417,7 +417,7 @@ class EventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = event.isRefill ? kNeonGreen : event.isAlert ? kNeonRed : materialAccent(colorIndex);
-    final icon   = event.isRefill ? Icons.add_circle_outline : event.isAlert ? Icons.warning_amber_rounded : Icons.remove_circle_outline;
+    final icon   = event.isRefill ? Icons.shopping_basket : event.isAlert ? Icons.warning_amber_rounded : Icons.restaurant;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

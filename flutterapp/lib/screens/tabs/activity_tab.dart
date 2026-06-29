@@ -29,43 +29,140 @@ class _ActivityTabState extends State<ActivityTab> {
     } else if (store.devicesAsync case AsyncError()) {
       return const NotPairedWidget();
     }
+    
+    double? consumed;
+    double? refilled;
+    
+    if (store.activityAsync case AsyncData(value: final events)) {
+      List<KEvent> filtered = _filterMaterial == null
+          ? events
+          : events.where((e) => e.material == _filterMaterial).toList();
+          
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      
+      filtered = filtered.where((e) {
+        if (_range == 'day') {
+          final d = e.happenedAt;
+          return d.year == todayStart.year && d.month == todayStart.month && d.day == todayStart.day;
+        } else if (_range == 'week') {
+          return e.happenedAt.isAfter(now.subtract(const Duration(days: 7)));
+        } else if (_range == 'month') {
+          return e.happenedAt.isAfter(now.subtract(const Duration(days: 30)));
+        }
+        return true;
+      }).toList();
+      
+      consumed = filtered.where((e) => e.isConsumption).fold<double>(0, (s, e) => s + e.amountGrams);
+      refilled = filtered.where((e) => e.isRefill).fold<double>(0, (s, e) => s + e.amountGrams);
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: RefreshIndicator(
-        onRefresh: () => store.loadActivity(range: _range),
-        color: kNeonViolet,
-        backgroundColor: kSurface01,
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              floating: true,
-              snap: true,
-              backgroundColor: Colors.transparent,
-              title: const Text('Activity Feed',
-                  style: TextStyle(fontWeight: FontWeight.w800)),
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(54),
-                child: _RangePicker(
-                  selected: _range,
-                  onChanged: (r) {
-                    setState(() => _range = r);
-                    store.loadActivity(range: r);
-                  },
+      body: Stack(
+        children: [
+          RefreshIndicator(
+            onRefresh: () => store.loadActivity(range: _range),
+            color: Theme.of(context).primaryColor,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            child: CustomScrollView(
+              slivers: [
+                SliverAppBar(
+                  floating: true,
+                  snap: true,
+                  backgroundColor: Colors.transparent,
+                  title: const Text('Activity Feed',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  bottom: PreferredSize(
+                    preferredSize: const Size.fromHeight(54),
+                    child: _RangePicker(
+                      selected: _range,
+                      onChanged: (r) {
+                        setState(() => _range = r);
+                        store.loadActivity(range: r);
+                      },
+                    ),
+                  ),
                 ),
-              ),
-            ),
 
-            SliverPadding(
-              padding: const EdgeInsets.all(16),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(
-                  _buildContent(context, store),
+                SliverPadding(
+                  padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 90),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate(
+                      _buildContent(context, store),
+                    ),
+                  ),
                 ),
+              ],
+            ),
+          ),
+          
+          if (consumed != null && refilled != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 16,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: kNeonViolet.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.restaurant, color: kNeonViolet, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Total Consumed', style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodySmall?.color)),
+                                Text(formatWeight(consumed, compact: true), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: kNeonViolet)),
+                              ],
+                            ),
+                          )
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: kNeonGreen.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.shopping_basket, color: kNeonGreen, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Total Refilled', style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodySmall?.color)),
+                                Text(formatWeight(refilled, compact: true), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: kNeonGreen)),
+                              ],
+                            ),
+                          )
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -100,7 +197,7 @@ class _ActivityTabState extends State<ActivityTab> {
                 _FilterChip(
                   label: 'All',
                   selected: _filterMaterial == null,
-                  onTap: () => setState(() => _filterMaterial = null),
+                  onTap: () => setState(() => _filterMaterial = null)
                 ),
                 ...materials.map((m) => Padding(
                   padding: const EdgeInsets.only(left: 6),
@@ -209,38 +306,6 @@ class _ActivityTabState extends State<ActivityTab> {
           widgets.add(const SizedBox(height: 12));
         }
 
-        // Summary stats
-        final consumed = filtered.where((e) => e.isConsumption).fold<double>(
-            0, (s, e) => s + e.amountGrams);
-        final refilled = filtered.where((e) => e.isRefill).fold<double>(
-            0, (s, e) => s + e.amountGrams);
-        widgets.addAll([
-          const SizedBox(height: 4),
-          GlassCard(
-            child: Row(
-              children: [
-                _SumStat(
-                  icon: Icons.remove_circle_outline,
-                  color: kNeonViolet,
-                  label: 'Total Consumed',
-                  value: formatWeight(consumed, compact: true),
-                ),
-                const SizedBox(width: 1),
-                VerticalDivider(
-                  width: 20,
-                  color: Theme.of(context).colorScheme.outline,
-                ),
-                _SumStat(
-                  icon: Icons.add_circle_outline,
-                  color: kNeonGreen,
-                  label: 'Total Refilled',
-                  value: formatWeight(refilled, compact: true),
-                ),
-              ],
-            ),
-          ),
-        ]);
-
       case AsyncError(message: final msg):
         widgets.add(EmptyState(
           icon: Icons.error_outline,
@@ -282,7 +347,7 @@ class _FilterChip extends StatelessWidget {
             color: selected ? kNeonViolet : Colors.transparent,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: selected ? kNeonViolet : const Color(0xFF2A3050),
+              color: selected ? Theme.of(context).primaryColor : Theme.of(context).dividerColor,
             ),
           ),
           child: Text(
@@ -290,7 +355,7 @@ class _FilterChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : kTextSecDark,
+              color: selected ? Colors.white : Theme.of(context).textTheme.bodyMedium?.color,
             ),
           ),
         ),
@@ -322,13 +387,13 @@ class _RangePicker extends StatelessWidget {
                   color: active ? kNeonViolet : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: active ? kNeonViolet : const Color(0xFF2A3050),
+                    color: active ? Theme.of(context).primaryColor : Theme.of(context).dividerColor,
                   ),
                 ),
                 child: Text(o.$1,
                     style: TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w600,
-                      color: active ? Colors.white : kTextSecDark,
+                      color: active ? Colors.white : Theme.of(context).textTheme.bodyMedium?.color,
                     )),
               ),
             ),
