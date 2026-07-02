@@ -36,7 +36,7 @@ ThemeData buildDarkTheme() {
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
     useMaterial3: true,
     swapLegacyOnMaterial3: true,
-    fontFamily: GoogleFonts.inter().fontFamily,
+    fontFamily: GoogleFonts.outfit().fontFamily,
   );
 
   return base.copyWith(
@@ -65,27 +65,27 @@ ThemeData buildDarkTheme() {
       TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
       TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
     }),
-    textTheme: GoogleFonts.spaceGroteskTextTheme(base.textTheme).copyWith(
-      headlineLarge: GoogleFonts.spaceGrotesk(
+    textTheme: GoogleFonts.outfitTextTheme(base.textTheme).copyWith(
+      headlineLarge: GoogleFonts.outfit(
         fontSize: 32, fontWeight: FontWeight.w800, color: kTextPrimDark,
         letterSpacing: -0.5,
       ),
-      headlineMedium: GoogleFonts.spaceGrotesk(
+      headlineMedium: GoogleFonts.outfit(
         fontSize: 24, fontWeight: FontWeight.w700, color: kTextPrimDark,
       ),
-      titleLarge: GoogleFonts.spaceGrotesk(
+      titleLarge: GoogleFonts.outfit(
         fontSize: 18, fontWeight: FontWeight.w700, color: kTextPrimDark,
       ),
-      titleMedium: GoogleFonts.spaceGrotesk(
+      titleMedium: GoogleFonts.outfit(
         fontSize: 15, fontWeight: FontWeight.w600, color: kTextPrimDark,
       ),
-      bodyLarge: GoogleFonts.inter(
+      bodyLarge: GoogleFonts.outfit(
         fontSize: 15, color: kTextPrimDark,
       ),
-      bodyMedium: GoogleFonts.inter(
+      bodyMedium: GoogleFonts.outfit(
         fontSize: 13, color: kTextSecDark,
       ),
-      labelSmall: GoogleFonts.inter(
+      labelSmall: GoogleFonts.outfit(
         fontSize: 11, color: kTextSecDark, letterSpacing: 0.5,
       ),
     ),
@@ -122,7 +122,7 @@ ThemeData buildLightTheme() {
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
     useMaterial3: true,
     swapLegacyOnMaterial3: true,
-    fontFamily: GoogleFonts.inter().fontFamily,
+    fontFamily: GoogleFonts.outfit().fontFamily,
   );
 
   return base.copyWith(
@@ -146,7 +146,7 @@ ThemeData buildLightTheme() {
       selectedItemColor: kNeonViolet,
       unselectedItemColor: kTextSecLight,
     ),
-    textTheme: GoogleFonts.spaceGroteskTextTheme(base.textTheme).apply(
+    textTheme: GoogleFonts.outfitTextTheme(base.textTheme).apply(
       bodyColor: kTextPrimLight,
       displayColor: kTextPrimLight,
     ),

@@ -7,7 +7,6 @@ import '../../core/theme/colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
-import '../../widgets/charts.dart';
 import '../../widgets/kitchen_widgets.dart';
 import '../material_analysis_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';

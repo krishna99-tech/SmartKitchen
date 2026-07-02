@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../models/kitchen_models.dart';
 import '../services/auth_service.dart';
@@ -51,6 +51,8 @@ class KitchenStore extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   String get userName   => _userName;
   String get userEmail  => _userEmail;
+
+  final _storage = const FlutterSecureStorage();
 
   // ── User Settings ──────────────────────────────────────────────────────────
   KUserSettings _userSettings = const KUserSettings();
@@ -290,15 +292,14 @@ class KitchenStore extends ChangeNotifier {
 
   // ── Boot sequence ─────────────────────────────────────────────────────────
   Future<void> boot() async {
-    final prefs = await SharedPreferences.getInstance();
-    final tmStr = prefs.getString('theme_mode');
+    final tmStr = await _storage.read(key: 'theme_mode');
     if (tmStr != null) {
       _themeMode = ThemeMode.values.firstWhere((e) => e.toString() == tmStr, orElse: () => ThemeMode.system);
     } else {
       // Legacy fallback
-      final dm = prefs.getBool('dark_mode');
+      final dm = await _storage.read(key: 'dark_mode');
       if (dm != null) {
-        _themeMode = dm ? ThemeMode.dark : ThemeMode.light;
+        _themeMode = dm == 'true' ? ThemeMode.dark : ThemeMode.light;
       }
     }
 
@@ -338,8 +339,7 @@ class KitchenStore extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) async {
     _themeMode = mode;
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('theme_mode', mode.toString());
+    await _storage.write(key: 'theme_mode', value: mode.toString());
     
     if (auth.isSignedIn) {
       final modeStr = mode == ThemeMode.dark ? 'dark' : (mode == ThemeMode.light ? 'light' : 'system');
@@ -357,8 +357,7 @@ class KitchenStore extends ChangeNotifier {
     
     if (themeMode != null) {
       _themeMode = _parseThemeMode(themeMode);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('theme_mode', _themeMode.toString());
+      await _storage.write(key: 'theme_mode', value: _themeMode.toString());
       notifyListeners();
     }
     
@@ -404,8 +403,7 @@ class KitchenStore extends ChangeNotifier {
       _devices = AsyncData(list);
       if (list.isNotEmpty) {
         // restore last active device
-        final prefs = await SharedPreferences.getInstance();
-        final saved = prefs.getString('active_device');
+        final saved = await _storage.read(key: 'active_device');
         _activeDeviceId = (saved != null && list.any((d) => d.id == saved))
             ? saved
             : list.first.id;
@@ -423,8 +421,7 @@ class KitchenStore extends ChangeNotifier {
     if (deviceId == _activeDeviceId) return;
     api.disconnectLive();
     _activeDeviceId = deviceId;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('active_device', deviceId);
+    await _storage.write(key: 'active_device', value: deviceId);
     _clearDeviceData();
     notifyListeners();
     await _onDeviceSelected();
@@ -443,8 +440,7 @@ class KitchenStore extends ChangeNotifier {
       _loadShopping(),
       _loadScore(),
     ]);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('active_device', id);
+    await _storage.write(key: 'active_device', value: id);
   }
 
   void _clearDeviceData() {

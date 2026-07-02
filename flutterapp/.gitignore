@@ -43,3 +43,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Keystore files
+key.properties
+**/*.jks
+
+# Environment Variables
+.env

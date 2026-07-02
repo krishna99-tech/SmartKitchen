@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
@@ -144,7 +145,10 @@ class _MainShellState extends State<MainShell> {
                 final showBadge = i == 4 && notifCount > 0;
                 return Expanded(
                   child: InkWell(
-                    onTap: () => setState(() => _tab = i),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      setState(() => _tab = i);
+                    },
                     borderRadius: BorderRadius.circular(16),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 250),

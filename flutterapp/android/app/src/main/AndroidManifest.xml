@@ -33,6 +33,19 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="com.slotdev.smartkitchen"/>
             </intent-filter>
+            
+            <!-- Voice Intents Deep Link -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="smartkitchen" android:host="voice" />
+            </intent-filter>
+
+            <!-- Shortcuts for Google Assistant -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <meta-data
