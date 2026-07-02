@@ -4,6 +4,7 @@ import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
 import '../widgets/kit.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'tare_sync_screen.dart';
 
@@ -74,13 +75,13 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
       backgroundColor: Theme.of(context).brightness == Brightness.dark
           ? kSurface00 : kLightBg,
       appBar: AppBar(
-        title: const Text('Configure Device',
-            style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Text('Configure Device',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.sp)),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.all(20.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -89,12 +90,12 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
               subtitle: 'Name each sensor and set optional weekly health limits.',
               colors: [kNeonViolet, kNeonCyan],
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 24.h),
 
             ...List.generate(_sensors.length, (i) {
               final accent = materialAccent(i);
               return Padding(
-                padding: const EdgeInsets.only(bottom: 20),
+                padding: EdgeInsets.only(bottom: 20.h),
                 child: _SensorConfigCard(
                   sensor: _sensors[i],
                   index: i,
@@ -106,21 +107,21 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
               );
             }),
 
-            const SizedBox(height: 8),
+            SizedBox(height: 8.h),
 
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: _saving ? null : _save,
                 icon: _saving
-                    ? const SizedBox(
-                        width: 16, height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    ? SizedBox(
+                        width: 16.w, height: 16.w,
+                        child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
                     : const Icon(Icons.save_rounded),
                 label: Text(_saving ? 'Saving…' : 'Save Configuration'),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 54),
+                  minimumSize: Size(double.infinity, 54.h),
                 ),
               ),
             ),
@@ -187,24 +188,24 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
         children: [
           Row(children: [
             Container(
-              width: 32, height: 32,
+              width: 32.w, height: 32.w,
               decoration: BoxDecoration(
                 color: widget.accent,
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(9.r),
               ),
               child: Center(
                 child: Text(
                   '${widget.index + 1}',
-                  style: const TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.sp),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: 10.w),
             Text('Sensor ${widget.index + 1}',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp)),
           ]),
-          const SizedBox(height: 14),
+          SizedBox(height: 14.h),
 
           // Material name
           TextField(
@@ -213,31 +214,31 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
             decoration: InputDecoration(
               labelText: 'Material Name',
               hintText: 'e.g. Salt, Sugar, Flour',
-              prefixIcon: Icon(Icons.label_outline, color: widget.accent, size: 20),
+              prefixIcon: Icon(Icons.label_outline, color: widget.accent, size: 20.sp),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12.h),
 
-          const SizedBox(height: 12),
+          SizedBox(height: 12.h),
 
           // Weekly health limit
           TextField(
             controller: _limitCtrl,
             onChanged: (_) => _notify(),
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Weekly Health Limit (grams) — optional',
               hintText: 'Leave blank for no limit',
-              prefixIcon: Icon(Icons.favorite_outline, color: kHealthGood, size: 20),
+              prefixIcon: Icon(Icons.favorite_outline, color: kHealthGood, size: 20.sp),
               suffixText: 'g/week',
             ),
           ),
 
-          const SizedBox(height: 10),
+          SizedBox(height: 10.h),
           Row(
             children: [
-              Icon(Icons.info_outline, size: 14, color: isDark ? kTextSecDark : kTextSecLight),
-              const SizedBox(width: 6),
+              Icon(Icons.info_outline, size: 14.sp, color: isDark ? kTextSecDark : kTextSecLight),
+              SizedBox(width: 6.w),
               Expanded(
                 child: Text(
                   'Set a weekly limit to track healthy usage. '

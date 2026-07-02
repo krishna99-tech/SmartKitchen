@@ -48,10 +48,12 @@ dependencies:
   glassmorphism: ^3.0.0
   flex_color_scheme: ^8.4.0
   flutter_animate: ^4.5.2
+  flutter_screenutil: ^5.9.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true

@@ -10,6 +10,8 @@ import '../../widgets/pairing_widget.dart';
 import '../device_setup_screen.dart';
 import '../notifications_screen.dart';
 
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
 
@@ -47,7 +49,7 @@ class _HomeTabState extends State<HomeTab> {
         backgroundColor: Colors.transparent,
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(32),
+            padding: EdgeInsets.all(24.w),
             child: Text('Error loading devices: $m\nCheck backend or network.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
           ),
         ),
@@ -70,21 +72,21 @@ class _HomeTabState extends State<HomeTab> {
               title: Row(
                 children: [
                   Container(
-                    width: 32, height: 32,
+                    width: 24.w, height: 24.w,
                     decoration: BoxDecoration(
                       gradient: kVioletGradient,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(6.r),
                     ),
                     child: Icon(Icons.kitchen_rounded,
-                        color: Theme.of(context).textTheme.bodyLarge?.color, size: 18),
+                        color: Theme.of(context).textTheme.bodyLarge?.color, size: 14.sp),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 8.w),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('KitchenOS',
+                      Text('KitchenOS',
                           style: TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 17)),
+                              fontWeight: FontWeight.w800, fontSize: 14.sp)),
                       if (device != null)
                         Builder(
                           builder: (context) {
@@ -97,8 +99,8 @@ class _HomeTabState extends State<HomeTab> {
                             }
                             return PopupMenuButton<String>(
                               color: Theme.of(context).cardColor,
-                              offset: const Offset(0, 30),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              offset: Offset(0, 24.h),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r)),
                               onSelected: (val) {
                                 if (val != device.id) store.switchDevice(val);
                               },
@@ -113,8 +115,8 @@ class _HomeTabState extends State<HomeTab> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(device.id, style: Theme.of(context).textTheme.labelSmall),
-                                  const SizedBox(width: 4),
-                                  Icon(Icons.arrow_drop_down, color: Theme.of(context).textTheme.bodyMedium?.color, size: 14),
+                                  SizedBox(width: 2.w),
+                                  Icon(Icons.arrow_drop_down, color: Theme.of(context).textTheme.bodyMedium?.color, size: 12.sp),
                                 ],
                               ),
                             );
@@ -124,7 +126,7 @@ class _HomeTabState extends State<HomeTab> {
                   ),
                   const Spacer(),
                   if (store.liveReading != null)
-                    const LiveDot(size: 8),
+                    LiveDot(size: 6.w),
                 ],
               ),
               actions: [
@@ -154,10 +156,10 @@ class _HomeTabState extends State<HomeTab> {
                       ),
                       if (store.unreadCount > 0)
                         Positioned(
-                          right: 8,
-                          top: 8,
+                          right: 6.w,
+                          top: 6.h,
                           child: Container(
-                            padding: const EdgeInsets.all(4),
+                            padding: EdgeInsets.all(3.w),
                             decoration: const BoxDecoration(
                               color: kNeonRed,
                               shape: BoxShape.circle,
@@ -166,7 +168,7 @@ class _HomeTabState extends State<HomeTab> {
                               '${store.unreadCount}',
                               style: TextStyle(
                                 color: Theme.of(context).scaffoldBackgroundColor,
-                                fontSize: 10,
+                                fontSize: 8.sp,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -182,7 +184,7 @@ class _HomeTabState extends State<HomeTab> {
             ),
 
             SliverPadding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(12.w),
               sliver: SliverList(
                 delegate: SliverChildListDelegate(_buildBody(context, store)),
               ),
@@ -207,10 +209,10 @@ class _HomeTabState extends State<HomeTab> {
     final greetingText = firstName.isNotEmpty ? 'Hey $firstName! it\'s' : 'Hey! it\'s';
         
     widgets.add(Padding(
-      padding: const EdgeInsets.only(bottom: 20, top: 4),
+      padding: EdgeInsets.only(bottom: 16.h, top: 2.h),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
@@ -220,7 +222,7 @@ class _HomeTabState extends State<HomeTab> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16.r),
           border: Border.all(
             color: kNeonCyan.withValues(alpha: 0.3),
             width: 1.5,
@@ -228,8 +230,8 @@ class _HomeTabState extends State<HomeTab> {
           boxShadow: [
             BoxShadow(
               color: kNeonCyan.withValues(alpha: 0.1),
-              blurRadius: 15,
-              offset: const Offset(0, 8),
+              blurRadius: 10.r,
+              offset: Offset(0, 6.h),
             ),
           ],
         ),
@@ -242,7 +244,7 @@ class _HomeTabState extends State<HomeTab> {
                 Text(
                   greetingText,
                   style: TextStyle(
-                    fontSize: 22,
+                    fontSize: 18.sp,
                     fontWeight: FontWeight.w600,
                     color: Theme.of(context).brightness == Brightness.dark 
                         ? kTextSecDark 
@@ -250,11 +252,11 @@ class _HomeTabState extends State<HomeTab> {
                     letterSpacing: -0.5,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 1.h),
                 Text(
                   dayName,
-                  style: const TextStyle(
-                    fontSize: 48,
+                  style: TextStyle(
+                    fontSize: 36.sp,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -1.5,
                     color: kNeonCyan,
@@ -264,15 +266,15 @@ class _HomeTabState extends State<HomeTab> {
               ],
             ),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(8.w),
               decoration: BoxDecoration(
                 color: kNeonCyan.withValues(alpha: 0.2),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.calendar_month_rounded, 
                 color: kNeonCyan, 
-                size: 32,
+                size: 24.sp,
               ),
             ),
           ],
@@ -285,22 +287,22 @@ class _HomeTabState extends State<HomeTab> {
     if (store.scoreAsync case AsyncData(value: final score)) {
       widgets.addAll([
         QuickStatsRow(score: score),
-        const SizedBox(height: 20),
+        SizedBox(height: 16.h),
       ]);
     } else if (store.scoreAsync case AsyncLoading()) {
       widgets.addAll([
-        const ShimmerBlock(height: 72, radius: 16),
-        const SizedBox(height: 20),
+        ShimmerBlock(height: 56.h, radius: 12.r),
+        SizedBox(height: 16.h),
       ]);
     }
 
     // ── Live reading timestamp ─────────────────────────────────────────────
     if (store.liveReading != null) {
       widgets.add(Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+        padding: EdgeInsets.only(bottom: 8.h),
         child: Row(children: [
-          const LiveDot(size: 7),
-          const SizedBox(width: 6),
+          LiveDot(size: 5.w),
+          SizedBox(width: 4.w),
           Text(
             'Live  ·  Last update: ${formatTimestamp(store.liveReading!.receivedAt.millisecondsSinceEpoch.toString())}',
             style: Theme.of(context).textTheme.labelSmall,
@@ -311,7 +313,7 @@ class _HomeTabState extends State<HomeTab> {
 
     // ── Section header ─────────────────────────────────────────────────────
     widgets.add(Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: 8.h),
       child: Text('Materials',
           style: Theme.of(context).textTheme.titleLarge),
     ));
@@ -320,9 +322,9 @@ class _HomeTabState extends State<HomeTab> {
     switch (store.inventoryAsync) {
       case AsyncLoading():
         widgets.addAll([
-          const ShimmerBlock(height: 170, radius: 20),
-          const SizedBox(height: 12),
-          const ShimmerBlock(height: 170, radius: 20),
+          ShimmerBlock(height: 130.h, radius: 16.r),
+          SizedBox(height: 8.h),
+          ShimmerBlock(height: 130.h, radius: 16.r),
         ]);
 
       case AsyncData(value: final list) when list.isEmpty:
@@ -359,7 +361,7 @@ class _HomeTabState extends State<HomeTab> {
               colorIndex: i,
               liveWeightGrams: liveW,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 8.h),
           ]);
         }
 

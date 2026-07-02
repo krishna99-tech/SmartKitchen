@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
@@ -89,14 +90,21 @@ class KitchenOSApp extends StatelessWidget {
 
     return Authenticator(
       authenticatorBuilder: customAuthBuilder,
-      child: MaterialApp(
-        title: 'KitchenOS',
-        debugShowCheckedModeBanner: false,
-        themeMode: store.themeMode,
-        theme:     buildLightTheme(),
-        darkTheme: buildDarkTheme(),
-        builder: store.bootDone ? Authenticator.builder() : null,
-        home:      const RootScreen(),
+      child: ScreenUtilInit(
+        designSize: const Size(520, 1125),
+        minTextAdapt: true,
+        splitScreenMode: true,
+        builder: (context, child) {
+          return MaterialApp(
+            title: 'KitchenOS',
+            debugShowCheckedModeBanner: false,
+            themeMode: store.themeMode,
+            theme:     buildLightTheme(),
+            darkTheme: buildDarkTheme(),
+            builder: store.bootDone ? Authenticator.builder() : null,
+            home:      const RootScreen(),
+          );
+        },
       ),
     );
   }

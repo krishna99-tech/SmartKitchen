@@ -3,6 +3,7 @@ import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
 import '../core/utils/formatters.dart';
 import 'kit.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Material Stock Card — the main card on the home dashboard
@@ -32,7 +33,7 @@ class MaterialStockCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(32.r),
         gradient: LinearGradient(
           colors: [
             isDark ? kSurface01 : Colors.white,
@@ -44,27 +45,27 @@ class MaterialStockCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: accent.withValues(alpha: 0.15),
-            blurRadius: 30,
-            spreadRadius: 2,
-            offset: const Offset(0, 15),
+            blurRadius: 30.r,
+            spreadRadius: 2.r,
+            offset: Offset(0, 15.h),
           ),
         ],
         border: Border.all(
           color: isDark ? Colors.white.withValues(alpha: 0.05) : accent.withValues(alpha: 0.3),
-          width: 1.5,
+          width: 1.5.w,
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(32.r),
         child: Stack(
           children: [
             // Background abstract glow
             Positioned(
-              right: -40,
-              top: -40,
+              right: -40.w,
+              top: -40.h,
               child: Container(
-                width: 150,
-                height: 150,
+                width: 150.w,
+                height: 150.w,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: accent.withValues(alpha: 0.15),
@@ -72,7 +73,7 @@ class MaterialStockCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24.w),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -80,19 +81,19 @@ class MaterialStockCard extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        width: 56, height: 56,
+                        width: 56.w, height: 56.w,
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [accent.withValues(alpha: 0.2), accent.withValues(alpha: 0.05)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(18.r),
                           border: Border.all(color: accent.withValues(alpha: 0.3)),
                         ),
-                        child: Icon(Icons.kitchen_rounded, color: accent, size: 28),
+                        child: Icon(Icons.kitchen_rounded, color: accent, size: 28.sp),
                       ),
-                      const SizedBox(width: 16),
+                      SizedBox(width: 16.w),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,7 +104,7 @@ class MaterialStockCard extends StatelessWidget {
                                   child: Text(
                                     stock.name.toUpperCase(),
                                     style: TextStyle(
-                                      fontSize: 20,
+                                      fontSize: 20.sp,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 1.2,
                                       color: isDark ? Colors.white : Colors.black87,
@@ -112,23 +113,23 @@ class MaterialStockCard extends StatelessWidget {
                                   ),
                                 ),
                                 if (liveWeightGrams != null)
-                                  const Padding(
-                                    padding: EdgeInsets.only(left: 8),
-                                    child: LiveDot(size: 8),
+                                  Padding(
+                                    padding: EdgeInsets.only(left: 8.w),
+                                    child: LiveDot(size: 8.w),
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: 4.h),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
                               decoration: BoxDecoration(
                                 color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.05),
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(12.r),
                               ),
                               child: Text(
                                 'Present: ${formatWeight(displayGrams)}',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 13.sp,
                                   color: isDark ? Colors.white70 : Colors.black54,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -140,19 +141,19 @@ class MaterialStockCard extends StatelessWidget {
                     ],
                   ),
 
-                  const SizedBox(height: 32),
+                  SizedBox(height: 32.h),
 
                   // Consumed Big Numbers
                   Text(
                     'CONSUMED TODAY',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.sp,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.5,
                       color: isDark ? kTextSecDark : kTextSecLight,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4.h),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
@@ -160,18 +161,18 @@ class MaterialStockCard extends StatelessWidget {
                       Text(
                         formatWeight(stock.usedTodayGrams, compact: true),
                         style: TextStyle(
-                          fontSize: 56,
+                          fontSize: 56.sp,
                           fontWeight: FontWeight.w900,
                           color: accent,
                           height: 1,
                           letterSpacing: -2.0,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8.w),
                       Text(
                         'vs ${formatWeight(stock.usedYesterdayGrams)} yesterday',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 14.sp,
                           fontWeight: FontWeight.w600,
                           color: isDark ? kTextSecDark : kTextSecLight,
                         ),
@@ -179,12 +180,12 @@ class MaterialStockCard extends StatelessWidget {
                     ],
                   ),
 
-                  const SizedBox(height: 24),
+                  SizedBox(height: 24.h),
 
                   // Chips
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 8.w,
+                    runSpacing: 8.h,
                     children: [
                       if (stock.lastConsumedGrams != null && stock.lastConsumedAt != null)
                         _buildChip(
@@ -218,17 +219,17 @@ class MaterialStockCard extends StatelessWidget {
 
   Widget _buildChip({required IconData icon, required String text, required Color color}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(20.r),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
+          Icon(icon, size: 16.sp, color: color),
+          SizedBox(width: 6.w),
           Text(
             text,
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
@@ -252,29 +253,29 @@ class ScoreBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, grad) = _scoreStyle(score.score);
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
         gradient: grad,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(24.r),
       ),
       child: Row(
         children: [
           ArcProgress(
             fraction: score.score / 100,
             size: 70,
-            strokeWidth: 8,
+            strokeWidth: 8.w,
             trackColor: Colors.white.withValues(alpha: 0.15),
             progressColors: [Colors.white, Colors.white.withValues(alpha: 0.6)],
             center: Text(
               '${score.score}',
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w900,
-                fontSize: 20,
+                fontSize: 20.sp,
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: 16.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,22 +284,22 @@ class ScoreBanner extends StatelessWidget {
                   'Kitchen Score',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 12,
+                    fontSize: 12.sp,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
-                    fontSize: 22,
+                    fontSize: 22.sp,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4.h),
                 Row(children: [
                   _statPill('⚠ ${score.lowStockCount} low'),
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6.w),
                   _statPill('🏥 ${score.limitBreachCount} over limit'),
                 ]),
               ],
@@ -310,13 +311,13 @@ class ScoreBanner extends StatelessWidget {
   }
 
   Widget _statPill(String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(20.r),
         ),
         child: Text(text,
-            style: const TextStyle(color: Colors.white, fontSize: 11)),
+            style: TextStyle(color: Colors.white, fontSize: 11.sp)),
       );
 
   (String, LinearGradient) _scoreStyle(int s) {
@@ -351,11 +352,11 @@ class QuickStatsRow extends StatelessWidget {
       child: Row(
         children: [
           _StatCard(icon: Icons.today_outlined,     value: formatWeight(score.usedTodayGrams, compact: true), label: 'Today', color: kNeonViolet),
-          const SizedBox(width: 12),
+          SizedBox(width: 12.w),
           _StatCard(icon: Icons.date_range_outlined, value: formatWeight(score.usedWeekGrams,  compact: true), label: 'Week', color: kNeonCyan),
-          const SizedBox(width: 12),
+          SizedBox(width: 12.w),
           _StatCard(icon: Icons.restaurant_outlined, value: '${score.cookingSessionsThisMonth}', label: 'Cooking', color: const Color(0xFFEF4444)),
-          const SizedBox(width: 12),
+          SizedBox(width: 12.w),
           _StatCard(icon: Icons.refresh_outlined,    value: '${score.refillsThisMonth}',          label: 'Refills', color: kHealthGood),
         ],
       ),
@@ -375,29 +376,29 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      width: 80,
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      width: 80.w,
+      padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 6.w),
       decoration: BoxDecoration(
         color: isDark ? color.withValues(alpha: 0.05) : color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16.r),
         border: Border.all(color: color.withValues(alpha: 0.2), width: 1.0),
       ),
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: EdgeInsets.all(6.w),
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 16, color: color),
+            child: Icon(icon, size: 16.sp, color: color),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6.h),
           Text(value,
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: isDark ? Colors.white : Colors.black)),
-          const SizedBox(height: 2),
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.sp, color: isDark ? Colors.white : Colors.black)),
+          SizedBox(height: 2.h),
           Text(label, 
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: isDark ? kTextSecDark : kTextSecLight)),
+              style: TextStyle(fontSize: 10.sp, fontWeight: FontWeight.w700, color: isDark ? kTextSecDark : kTextSecLight)),
         ],
       ),
     );
@@ -420,43 +421,43 @@ class EventTile extends StatelessWidget {
     final icon   = event.isRefill ? Icons.shopping_basket : event.isAlert ? Icons.warning_amber_rounded : Icons.restaurant;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.symmetric(vertical: 4.h),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 36, height: 36,
+            width: 36.w, height: 36.w,
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.12),
               shape: BoxShape.circle,
               border: Border.all(color: accent.withValues(alpha: 0.3)),
             ),
-            child: Icon(icon, color: accent, size: 18),
+            child: Icon(icon, color: accent, size: 18.sp),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   event.title.isNotEmpty ? event.title : event.material,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.sp),
                 ),
                 if (event.detail.isNotEmpty)
                   Text(event.detail,
                       style: Theme.of(context).textTheme.bodyMedium,
                       maxLines: 2),
-                const SizedBox(height: 2),
+                SizedBox(height: 2.h),
                 Row(children: [
                   Text(
                     formatWeight(event.amountGrams),
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.sp,
                       color: accent,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8.w),
                   Text(
                     formatTimestamp(event.happenedAt.millisecondsSinceEpoch.toString()),
                     style: Theme.of(context).textTheme.labelSmall,
@@ -487,15 +488,15 @@ class ShoppingTile extends StatelessWidget {
     final color      = isCritical ? kStockCritical : isLow ? kStockLow : kHealthGood;
 
     return GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
       borderColor: color.withValues(alpha: 0.25),
       child: Row(
         children: [
           Container(
-            width: 10, height: 10,
+            width: 10.w, height: 10.w,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,14 +538,14 @@ class NotifTile extends StatelessWidget {
 
     return ListTile(
       dense: true,
-      leading: Icon(icon, color: color, size: 20),
+      leading: Icon(icon, color: color, size: 20.sp),
       title: Text(notif.title.isEmpty ? notif.body : notif.title,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.sp)),
       subtitle: notif.title.isEmpty
           ? null
-          : Text(notif.body, style: const TextStyle(fontSize: 12)),
+          : Text(notif.body, style: TextStyle(fontSize: 12.sp)),
       trailing: IconButton(
-        icon: const Icon(Icons.close, size: 16),
+        icon: Icon(Icons.close, size: 16.sp),
         onPressed: onDismiss,
       ),
     );

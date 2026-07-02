@@ -4,6 +4,7 @@ import '../providers/kitchen_store.dart';
 import '../models/kitchen_models.dart';
 import '../core/theme/colors.dart';
 import '../core/utils/formatters.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class ShoppingScreen extends StatefulWidget {
   final bool isEmbedded;
@@ -44,19 +45,19 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
         children: [
           // Ambient Glow
           Positioned(
-            top: -50,
-            right: -100,
+            top: -50.h,
+            right: -100.w,
             child: Container(
-              width: 300,
-              height: 300,
+              width: 300.w,
+              height: 300.w,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isDark ? kNeonViolet.withValues(alpha: 0.1) : kNeonViolet.withValues(alpha: 0.15),
                 boxShadow: [
                   BoxShadow(
                     color: isDark ? kNeonViolet.withValues(alpha: 0.1) : kNeonViolet.withValues(alpha: 0.15),
-                    blurRadius: 100,
-                    spreadRadius: 50,
+                    blurRadius: 100.r,
+                    spreadRadius: 50.r,
                   ),
                 ],
               ),
@@ -69,20 +70,20 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
               children: [
                 // Header
                 Padding(
-                  padding: const EdgeInsets.only(left: 16, right: 16, top: 20, bottom: 10),
+                  padding: EdgeInsets.only(left: 16.w, right: 16.w, top: 20.h, bottom: 10.h),
                   child: Row(
                     children: [
                       if (!widget.isEmbedded) ...[
                         IconButton(
-                          icon: Icon(Icons.arrow_back_rounded, color: isDark ? Colors.white : kTextPrimLight),
+                          icon: Icon(Icons.arrow_back_rounded, color: isDark ? Colors.white : kTextPrimLight, size: 24.sp),
                           onPressed: () => Navigator.pop(context),
                         ),
-                        const SizedBox(width: 8),
+                        SizedBox(width: 8.w),
                       ],
                       Text(
                         'Shopping List',
                         style: TextStyle(
-                          fontSize: 24,
+                          fontSize: 24.sp,
                           fontWeight: FontWeight.w800,
                           color: isDark ? Colors.white : kTextPrimLight,
                           letterSpacing: -0.5,
@@ -99,7 +100,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                     : items.isEmpty
                       ? _buildEmptyState(isDark)
                       : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
                           itemCount: items.length,
                           itemBuilder: (context, index) {
                             return _buildShoppingItem(items[index], isDark);
@@ -110,7 +111,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                 // Footer CTA
                 if (items.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.all(24.w),
                     decoration: BoxDecoration(
                       color: isDark ? kSurface01.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.9),
                       border: Border(top: BorderSide(color: isDark ? Colors.white10 : Colors.black12)),
@@ -124,27 +125,27 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                             const SnackBar(content: Text('Connecting to Local Grocer...')),
                           );
                         },
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(16.r),
                         child: Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: EdgeInsets.symmetric(vertical: 16.h),
                           decoration: BoxDecoration(
                             gradient: kVioletGradient,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(16.r),
                             boxShadow: [
                               BoxShadow(
                                 color: kNeonViolet.withValues(alpha: 0.4),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
+                                blurRadius: 20.r,
+                                offset: Offset(0, 8.h),
                               ),
                             ],
                           ),
-                          child: const Center(
+                          child: Center(
                             child: Text(
                               'Order with Local Grocer',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 16,
+                                fontSize: 16.sp,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 0.5,
                               ),
@@ -167,7 +168,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
           );
         },
         backgroundColor: kNeonCyan,
-        child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+        child: Icon(Icons.add_rounded, color: Colors.white, size: 28.sp),
       ),
     );
   }
@@ -177,12 +178,12 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.shopping_basket_outlined, size: 64, color: isDark ? Colors.white24 : Colors.black12),
-          const SizedBox(height: 16),
+          Icon(Icons.shopping_basket_outlined, size: 64.sp, color: isDark ? Colors.white24 : Colors.black12),
+          SizedBox(height: 16.h),
           Text(
             'You\'re fully stocked!',
             style: TextStyle(
-              fontSize: 18,
+              fontSize: 18.sp,
               fontWeight: FontWeight.w600,
               color: isDark ? kTextSecDark : kTextSecLight,
             ),
@@ -200,13 +201,13 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       onTap: () => _toggleItem(item.material),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        margin: EdgeInsets.only(bottom: 12.h),
+        padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
           color: isChecked
               ? (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05))
               : (isDark ? kSurface01 : Colors.white),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(20.r),
           border: Border.all(
             color: isChecked
                 ? Colors.transparent
@@ -215,8 +216,8 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
           boxShadow: isChecked ? [] : [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+              blurRadius: 10.r,
+              offset: Offset(0, 4.h),
             )
           ],
         ),
@@ -225,21 +226,21 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
             // Checkbox
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: 26,
-              height: 26,
+              width: 26.w,
+              height: 26.w,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isChecked ? kNeonCyan : Colors.transparent,
                 border: Border.all(
                   color: isChecked ? kNeonCyan : (isDark ? Colors.white30 : Colors.black38),
-                  width: 2,
+                  width: 2.w,
                 ),
               ),
               child: isChecked
-                  ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                  ? Icon(Icons.check_rounded, size: 16.sp, color: Colors.white)
                   : null,
             ),
-            const SizedBox(width: 16),
+            SizedBox(width: 16.w),
             
             // Text Details
             Expanded(
@@ -249,7 +250,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                   AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 200),
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 16.sp,
                       fontWeight: FontWeight.w700,
                       color: isChecked 
                           ? (isDark ? Colors.white30 : Colors.black38) 
@@ -258,11 +259,11 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                     ),
                     child: Text(item.material),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4.h),
                   AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 200),
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.sp,
                       fontWeight: FontWeight.w500,
                       color: isChecked 
                           ? (isDark ? Colors.white24 : Colors.black26) 
@@ -277,17 +278,17 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
             // Urgency Badge
             if (!isChecked)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
                 decoration: BoxDecoration(
                   color: item.urgency == 'Critical' 
                       ? kNeonRed.withValues(alpha: 0.15)
                       : kNeonViolet.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12.r),
                 ),
                 child: Text(
                   item.urgency,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 10.sp,
                     fontWeight: FontWeight.bold,
                     color: item.urgency == 'Critical' ? kNeonRed : kNeonViolet,
                   ),

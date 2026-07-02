@@ -6,6 +6,8 @@ import '../../widgets/kit.dart';
 import 'package:glassmorphism/glassmorphism.dart';
 
 
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+
 /// PROFILE TAB — settings, notifications, account, theme toggle
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -54,7 +56,7 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
 
           SliverPadding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(16.w),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 // ── Profile card ───────────────────────────────────────────
@@ -62,23 +64,23 @@ class _ProfileTabState extends State<ProfileTab> {
                   child: Row(
                     children: [
                       Container(
-                        width: 60, height: 60,
+                        width: 60.w, height: 60.w,
                         decoration: BoxDecoration(
                           gradient: kVioletGradient,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(18.r),
                         ),
                         child: Center(
                           child: Text(
                             email.isNotEmpty ? email[0].toUpperCase() : (name.isNotEmpty ? name[0].toUpperCase() : 'K'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
-                              fontSize: 26,
+                              fontSize: 26.sp,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
+                      SizedBox(width: 16.w),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,15 +89,15 @@ class _ProfileTabState extends State<ProfileTab> {
                               children: [
                                 Flexible(
                                   child: Text(name,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700, fontSize: 17),
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700, fontSize: 17.sp),
                                       overflow: TextOverflow.ellipsis),
                                 ),
                                 GestureDetector(
                                   onTap: () => _editUserName(context, store, name),
                                   child: Padding(
-                                    padding: const EdgeInsets.only(left: 8.0),
-                                    child: Icon(Icons.edit_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+                                    padding: EdgeInsets.only(left: 8.0.w),
+                                    child: Icon(Icons.edit_rounded, size: 16.sp, color: Theme.of(context).colorScheme.primary),
                                   ),
                                 ),
                               ],
@@ -104,14 +106,14 @@ class _ProfileTabState extends State<ProfileTab> {
                               Text(email,
                                   style: Theme.of(context).textTheme.bodyMedium,
                                   overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 4),
+                            SizedBox(height: 4.h),
                             Row(
                               children: [
                                 Expanded(
                                   child: Text(
                                     _obscureUserId ? 'ID: ••••••••-••••-••••-••••' : 'ID: $userId',
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 12.sp,
                                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                                     ),
                                     overflow: TextOverflow.ellipsis,
@@ -124,10 +126,10 @@ class _ProfileTabState extends State<ProfileTab> {
                                     });
                                   },
                                   child: Padding(
-                                    padding: const EdgeInsets.only(left: 8.0),
+                                    padding: EdgeInsets.only(left: 8.0.w),
                                     child: Icon(
                                       _obscureUserId ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                                      size: 16,
+                                      size: 16.sp,
                                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                                     ),
                                   ),
@@ -141,7 +143,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                SizedBox(height: 20.h),
 
 
 
@@ -154,20 +156,20 @@ class _ProfileTabState extends State<ProfileTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const _SectionLabel('Connected Device'),
-                        const SizedBox(height: 8),
+                        SizedBox(height: 8.h),
                         GlassCard(
                           child: Row(
                             children: [
-                              const Icon(Icons.device_hub_rounded, color: kNeonCyan, size: 28),
-                              const SizedBox(width: 12),
+                              Icon(Icons.device_hub_rounded, color: kNeonCyan, size: 28.sp),
+                              SizedBox(width: 12.w),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       activeDevice.id,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700, fontSize: 14),
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700, fontSize: 14.sp),
                                     ),
                                     Text(
                                       '${activeDevice.sensorCount} sensor(s)',
@@ -180,20 +182,20 @@ class _ProfileTabState extends State<ProfileTab> {
                                 label: activeDevice.isConfigured ? 'READY' : 'SETUP',
                                 color: activeDevice.isConfigured ? kHealthGood : kHealthWarn,
                               ),
-                              const SizedBox(width: 8),
+                              SizedBox(width: 8.w),
                               IconButton(
                                 onPressed: () {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(content: Text('Taring scale...')),
                                   );
-                                  store.tareDevice();
+                                  store.tareDevice(activeDevice.id);
                                 },
-                                icon: const Icon(Icons.scale_rounded, size: 20),
+                                icon: Icon(Icons.scale_rounded, size: 20.sp),
                                 tooltip: 'Tare Scale',
                                 style: IconButton.styleFrom(
                                   backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12,
-                                  padding: const EdgeInsets.all(8),
-                                  minimumSize: const Size(36, 36),
+                                  padding: EdgeInsets.all(8.w),
+                                  minimumSize: Size(36.w, 36.w),
                                 ),
                               ),
                               PopupMenuButton<String>(
@@ -217,15 +219,15 @@ class _ProfileTabState extends State<ProfileTab> {
                     );
                   }
                 ),
-                const SizedBox(height: 20),
+                SizedBox(height: 20.h),
 
                 // ── Settings ───────────────────────────────────────────────
                 const _SectionLabel('Settings'),
-                const SizedBox(height: 8),
+                SizedBox(height: 8.h),
                 GlassmorphicContainer(
                   width: double.infinity,
-                  height: 330,
-                  borderRadius: 20,
+                  height: 380.h,
+                  borderRadius: 20.r,
                   blur: 20,
                   alignment: Alignment.center,
                   border: 1,
@@ -267,13 +269,13 @@ class _ProfileTabState extends State<ProfileTab> {
                         icon: Icons.notifications_outlined,
                         label: 'Push Notifications',
                         trailing: SizedBox(
-                          width: 54,
-                          height: 30,
+                          width: 54.w,
+                          height: 30.h,
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 300),
                             curve: Curves.easeInOut,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(15),
+                              borderRadius: BorderRadius.circular(15.r),
                               gradient: store.userSettings.pushEnabled
                                   ? const LinearGradient(colors: [kNeonViolet, kNeonCyan])
                                   : LinearGradient(colors: [Colors.grey.withAlpha(50), Colors.grey.withAlpha(50)]),
@@ -292,10 +294,10 @@ class _ProfileTabState extends State<ProfileTab> {
                               curve: Curves.easeInOutBack,
                               alignment: store.userSettings.pushEnabled ? Alignment.centerRight : Alignment.centerLeft,
                               child: Padding(
-                                padding: const EdgeInsets.all(4.0),
+                                padding: EdgeInsets.all(4.0.w),
                                 child: Container(
-                                  width: 22,
-                                  height: 22,
+                                  width: 22.w,
+                                  height: 22.w,
                                   decoration: const BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: Colors.white,
@@ -338,20 +340,20 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                SizedBox(height: 20.h),
 
                 Center(
                   child: Text(
                     'Version 1.0.0',
                     style: TextStyle(
                       color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.5) ?? Colors.grey,
-                      fontSize: 12,
+                      fontSize: 12.sp,
                       letterSpacing: 1.2,
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 32),
+                SizedBox(height: 32.h),
               ]),
             ),
           ),
@@ -458,7 +460,7 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         label,
-        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
       );
 }
 
@@ -479,9 +481,9 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: Colors.transparent,
         child: ListTile(
-          leading: Icon(icon, color: kNeonViolet, size: 22),
+          leading: Icon(icon, color: kNeonViolet, size: 22.sp),
           title: Text(label),
-          trailing: trailing ?? const Icon(Icons.chevron_right, size: 18),
+          trailing: trailing ?? Icon(Icons.chevron_right, size: 18.sp),
           onTap: onTap,
           dense: true,
         ),

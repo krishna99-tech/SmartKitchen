@@ -469,7 +469,11 @@ class KitchenStore extends ChangeNotifier {
         _notify('Pairing failed. Try again.', 'alert');
       }
     } catch (e) {
-      _notify('Pairing error: $e', 'alert');
+      String msg = e.toString();
+      if (msg.startsWith('Exception: ')) {
+        msg = msg.substring(11);
+      }
+      _notify(msg, 'alert');
     }
   }
 
@@ -520,8 +524,8 @@ class KitchenStore extends ChangeNotifier {
     ]);
   }
 
-  Future<void> tareDevice() async {
-    final id = _activeDeviceId;
+  Future<void> tareDevice([String? deviceId]) async {
+    final id = deviceId ?? _activeDeviceId;
     if (id == null) return;
     _notify('Taring scale...', 'info');
     try {

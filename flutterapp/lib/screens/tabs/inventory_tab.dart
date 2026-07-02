@@ -8,6 +8,7 @@ import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 
 import '../shopping_screen.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// INVENTORY TAB — stock levels, refill predictions, shopping list
 class InventoryTab extends StatefulWidget {
@@ -91,9 +92,9 @@ class _StockLevelsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (store.inventoryAsync) {
-      AsyncLoading() => const Padding(
-          padding: EdgeInsets.all(16),
-          child: DashboardSkeleton(),
+      AsyncLoading() => Padding(
+          padding: EdgeInsets.all(16.w),
+          child: const DashboardSkeleton(),
         ),
       AsyncData(value: final list) when list.isEmpty => const EmptyState(
           icon: Icons.inventory_2_outlined,
@@ -101,9 +102,9 @@ class _StockLevelsView extends StatelessWidget {
           subtitle: 'Connect your kitchen scale and configure sensors.',
         ),
       AsyncData(value: final stocks) => ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16.w),
           itemCount: stocks.length + 1, // +1 for summary header
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          separatorBuilder: (_, __) => SizedBox(height: 12.h),
           itemBuilder: (ctx, i) {
             if (i == 0) return _InventorySummary(stocks: stocks);
             final stock = stocks[i - 1];
@@ -146,16 +147,16 @@ class _InventorySummary extends StatelessWidget {
               ? [const Color(0xFFF59E0B), const Color(0xFFD97706)]
               : [const Color(0xFF10B981), const Color(0xFF059669)],
       trailing: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(12.w),
         decoration: BoxDecoration(
           color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(16.r),
         ),
         child: Text(
           '${stocks.length}\nTotal',
           textAlign: TextAlign.center,
           style: TextStyle(
-              color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 13),
+              color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 13.sp),
         ),
       ),
     );
@@ -186,17 +187,17 @@ class _StockDetailCard extends StatelessWidget {
               LiquidBowl(
                 fraction: stock.fillFraction,
                 color: invColor,
-                size: 70,
+                size: 70.w,
                 child: Text(
                   fmtPct(stock.fillFraction * 100),
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 14.sp,
                     fontWeight: FontWeight.w800,
                     color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black,
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: 16.w),
               
               // Details
               Expanded(
@@ -208,9 +209,9 @@ class _StockDetailCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             stock.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w800,
-                              fontSize: 18,
+                              fontSize: 18.sp,
                               letterSpacing: -0.5,
                             ),
                           ),
@@ -218,13 +219,13 @@ class _StockDetailCard extends StatelessWidget {
                         NeonBadge(label: _invLabel(invLevel), color: invColor),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4.h),
                     Text(
                       '${formatWeight(stock.currentGrams)} / ${formatWeight(stock.capacityGrams)} remaining',
                       style: TextStyle(
                         color: Theme.of(context).brightness == Brightness.dark 
                             ? Colors.white70 : kTextSecLight,
-                        fontSize: 13,
+                        fontSize: 13.sp,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -234,9 +235,9 @@ class _StockDetailCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 16),
-          Container(height: 1, color: invColor.withValues(alpha: 0.1)),
-          const SizedBox(height: 16),
+          SizedBox(height: 16.h),
+          Container(height: 1.h, color: invColor.withValues(alpha: 0.1)),
+          SizedBox(height: 16.h),
 
           // Stats row
           Row(
@@ -251,23 +252,23 @@ class _StockDetailCard extends StatelessWidget {
 
           // Prediction detail
           if (pred != null && pred!.dailyAvgGrams > 0) ...[
-            const SizedBox(height: 16),
+            SizedBox(height: 16.h),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
               decoration: BoxDecoration(
                 color: invColor.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(12.r),
                 border: Border.all(color: invColor.withValues(alpha: 0.1)),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.insights_rounded, size: 16, color: invColor),
-                  const SizedBox(width: 8),
+                  Icon(Icons.insights_rounded, size: 16.sp, color: invColor),
+                  SizedBox(width: 8.w),
                   Expanded(
                     child: Text(
                       'Avg ${formatWeight(pred!.dailyAvgGrams)}/day. Next refill ~${shortDate(DateTime.now().add(Duration(days: pred!.daysRemaining)))}',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.sp,
                         fontWeight: FontWeight.w500,
                         color: Theme.of(context).brightness == Brightness.dark 
                             ? Colors.white70 : kTextSecLight,
@@ -279,7 +280,7 @@ class _StockDetailCard extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: 16),
+          SizedBox(height: 16.h),
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
@@ -291,10 +292,10 @@ class _StockDetailCard extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: invColor,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
               ),
-              icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
+              icon: Icon(Icons.add_shopping_cart_rounded, size: 18.sp),
               label: const Text('Add to Cart', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ),
@@ -335,14 +336,14 @@ class _MiniStat extends StatelessWidget {
             Row(
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 12, color: Theme.of(ctx).textTheme.bodyMedium?.color),
-                  const SizedBox(width: 4),
-                  Text(label, style: TextStyle(fontSize: 10, color: Theme.of(ctx).textTheme.bodyMedium?.color)),
+                  Icon(icon, size: 12.sp, color: Theme.of(ctx).textTheme.bodyMedium?.color),
+                  SizedBox(width: 4.w),
+                  Text(label, style: TextStyle(fontSize: 10.sp, color: Theme.of(ctx).textTheme.bodyMedium?.color)),
                 ],
               ],
             ),
-            const SizedBox(height: 2),
-            Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            SizedBox(height: 2.h),
+            Text(value, style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w700)),
           ],
         ),
       );
@@ -363,7 +364,7 @@ class ShoppingSummaryCard extends StatelessWidget {
       if (list.isEmpty) return const SizedBox.shrink();
 
       return Padding(
-        padding: const EdgeInsets.only(bottom: 20),
+        padding: EdgeInsets.only(bottom: 20.h),
         child: InkWell(
           onTap: () {
             Navigator.push(
@@ -371,9 +372,9 @@ class ShoppingSummaryCard extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const ShoppingScreen()),
             );
           },
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(20.r),
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(20.w),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -383,7 +384,7 @@ class ShoppingSummaryCard extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(20.r),
               border: Border.all(
                 color: kNeonViolet.withValues(alpha: 0.4),
                 width: 1.5,
@@ -391,39 +392,39 @@ class ShoppingSummaryCard extends StatelessWidget {
               boxShadow: [
                 BoxShadow(
                   color: kNeonViolet.withValues(alpha: 0.15),
-                  blurRadius: 15,
-                  offset: const Offset(0, 8),
+                  blurRadius: 15.r,
+                  offset: Offset(0, 8.h),
                 ),
               ],
             ),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(12.w),
                   decoration: BoxDecoration(
                     color: kNeonViolet.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.shopping_cart_outlined, color: kNeonViolet, size: 28),
+                  child: Icon(Icons.shopping_cart_outlined, color: kNeonViolet, size: 28.sp),
                 ),
-                const SizedBox(width: 16),
+                SizedBox(width: 16.w),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Shopping List',
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 18.sp,
                           fontWeight: FontWeight.w800,
                           color: kNeonViolet,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: 4.h),
                       Text(
                         '${list.length} items running low',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 13.sp,
                           fontWeight: FontWeight.w600,
                           color: isDark ? Colors.white70 : kTextSecLight,
                         ),
@@ -434,7 +435,7 @@ class ShoppingSummaryCard extends StatelessWidget {
                 Icon(
                   Icons.arrow_forward_ios_rounded,
                   color: isDark ? Colors.white30 : Colors.black26,
-                  size: 16,
+                  size: 16.sp,
                 ),
               ],
             ),
@@ -444,81 +445,6 @@ class ShoppingSummaryCard extends StatelessWidget {
     }
     
     return const SizedBox.shrink();
-  }
-}
-
-class _CircularGaugePainter extends CustomPainter {
-  final double fraction;
-  final Color color;
-  final Color backgroundColor;
-
-  _CircularGaugePainter({
-    required this.fraction,
-    required this.color,
-    required this.backgroundColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width / 2) - 4; // stroke width padding
-    const strokeWidth = 8.0;
-
-    final bgPaint = Paint()
-      ..color = backgroundColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    final fgPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    // Draw background circle (with a small gap at the bottom)
-    const startAngle = 2.35619; // 135 degrees
-    const sweepAngle = 4.71239; // 270 degrees
-    
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      startAngle,
-      sweepAngle,
-      false,
-      bgPaint,
-    );
-
-    // Draw foreground arc
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      startAngle,
-      sweepAngle * fraction.clamp(0.0, 1.0),
-      false,
-      fgPaint,
-    );
-    
-    // Add glow effect to the foreground
-    final glowPaint = Paint()
-      ..color = color.withValues(alpha: 0.3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth * 2
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      startAngle,
-      sweepAngle * fraction.clamp(0.0, 1.0),
-      false,
-      glowPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _CircularGaugePainter oldDelegate) {
-    return oldDelegate.fraction != fraction || 
-           oldDelegate.color != color || 
-           oldDelegate.backgroundColor != backgroundColor;
   }
 }
 

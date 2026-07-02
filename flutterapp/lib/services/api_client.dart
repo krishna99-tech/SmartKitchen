@@ -141,10 +141,13 @@ class KApiClient {
           variables: {'deviceId': deviceId, 'dataCount': sensorCount},
         )
       ).response;
+      if (res.errors.isNotEmpty) {
+        throw Exception(res.errors.first.message);
+      }
       return res.data != null;
     } catch (e) {
       debugPrint('pairDevice error: $e');
-      return false;
+      rethrow;
     }
   }
 
