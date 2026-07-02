@@ -1,4 +1,6 @@
 #include <WiFi.h>
+#include <WiFiManager.h>
+#include <nvs_flash.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <HX711.h>
@@ -12,8 +14,6 @@
 // 1. CONFIGURATION – UPDATE THESE
 // ============================================================
 
-const char* WIFI_SSID = "COE IOT";
-const char* WIFI_PASSWORD = "00000000";
 const char* AWS_IOT_ENDPOINT = "YOUR_AWS_IOT_ENDPOINT.iot.REGION.amazonaws.com";
 const char* DEVICE_ID = "scale_01";  // Must match QR code
 
@@ -125,7 +125,7 @@ int historyIndex = 0;
 bool scaleIsStable = false;
 
 // UI State overrides
-enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT };
+enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_AP_MODE };
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
 
@@ -190,8 +190,9 @@ void saveStateToEEPROM() {
 // ============================================================
 
 void drawPairingMode() {
+  display.setTextSize(1);
   display.setCursor(0, 0);
-  display.println("=== PAIRING MODE ===");
+  display.println("PAIRING MODE");
   display.setCursor(0, 18);
   display.println("Scan QR with App");
   display.setCursor(0, 36);
@@ -209,27 +210,13 @@ void drawPairingConfirm(const char* name, float limit) {
 
 void drawTareComplete() {
   display.setCursor(0, 0);
-  display.println("=== TARE COMPLETE ===");
+  display.println("TARE COMPLETE");
   display.setCursor(0, 20);
   display.println("Container zeroed!");
   display.setCursor(0, 40);
   display.println("Syncing...");
 }
 
-void drawEvent(float delta) {
-  display.setCursor(0, 0);
-  if (delta > 0) {
-    display.setTextSize(2);
-    display.println("USED");
-    display.setCursor(0, 24);
-    display.print("-"); display.print(delta, 0); display.println(" g");
-  } else {
-    display.setTextSize(2);
-    display.println("REFILLED");
-    display.setCursor(0, 24);
-    display.print("+"); display.print(abs(delta), 0); display.println(" g");
-  }
-}
 
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr) {
   display.setTextSize(1);
@@ -239,6 +226,7 @@ void drawMainDashboard(const char* name, float weight, float lastConsumed, const
   } else {
     display.print("LAST CONSUMED:");
   }
+
   
   display.setTextSize(4);
   display.setCursor(0, 18);
@@ -308,6 +296,10 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[i] = 0.0;
     historyIndex = 0;
     isTared = true;
+    if (!isPaired) {
+      isPaired = true;
+      saveConfigToSPIFFS();
+    }
     saveStateToEEPROM();
     
     // Dispatch tare event to Lambda
@@ -353,6 +345,10 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     String timeStr = doc["lastConsumedTime"] | "--:--";
     day.toCharArray(oledLastConsumedDay, 10);
     timeStr.toCharArray(oledLastConsumedTime, 10);
+    if (!isPaired) {
+      isPaired = true;
+      saveConfigToSPIFFS();
+    }
     xSemaphoreGive(stateMutex);
   }
 }
@@ -366,12 +362,32 @@ void TaskNetwork(void* pvParameters) {
   unsigned long lastWifiAttempt = 0;
   bool timeSynced = false;
 
+  WiFiManager wm;
+  wm.setAPCallback([](WiFiManager *myWiFiManager) {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    currentUIState = UI_AP_MODE;
+    uiStateTimeout = millis() + 180000; // 3 mins timeout for UI
+    xSemaphoreGive(stateMutex);
+  });
+  
+  wm.setConfigPortalTimeout(180);
+  wm.setConnectTimeout(10);
+  char apName[32];
+  sprintf(apName, "SmartKitchen_%s", DEVICE_ID);
+  
+  WiFi.mode(WIFI_STA);
+  wm.autoConnect(apName);
+
+  xSemaphoreTake(stateMutex, portMAX_DELAY);
+  if (currentUIState == UI_AP_MODE) currentUIState = UI_NORMAL;
+  xSemaphoreGive(stateMutex);
+
   while (true) {
     if (WiFi.status() != WL_CONNECTED) {
       if (millis() - lastWifiAttempt > 10000 || lastWifiAttempt == 0) {
-        Serial.println("WiFi connecting...");
+        Serial.println("WiFi reconnecting using saved credentials...");
         WiFi.disconnect();
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        WiFi.begin(); 
         lastWifiAttempt = millis();
         timeSynced = false;
       }
@@ -593,6 +609,16 @@ void TaskDisplay(void* pvParameters) {
     else if (ui == UI_EVENT) {
       drawMainDashboard(nameBuf, weight, lastConsumed, dayStr, timeStr);
     }
+    else if (ui == UI_AP_MODE) {
+      display.setCursor(0, 0);
+      display.setTextSize(1);
+      display.println("WIFI SETUP");
+      display.setCursor(0, 20);
+      display.println("Connect to AP:");
+      display.setCursor(0, 35);
+      display.print("SmartKitchen_");
+      display.println(DEVICE_ID);
+    }
     else {
       if (!paired) drawPairingMode();
       else if (!tared) {
@@ -602,6 +628,15 @@ void TaskDisplay(void* pvParameters) {
         display.println("Please Tare in App");
       }
       else drawMainDashboard(nameBuf, weight, lastConsumed, dayStr, timeStr);
+    }
+
+    // Always overlay WiFi Status in the top right corner
+    display.setTextSize(1);
+    display.setCursor(104, 0);
+    if (WiFi.status() == WL_CONNECTED) {
+      display.print("WIFI");
+    } else {
+      display.print("OFF!");
     }
 
     display.display();
@@ -619,6 +654,8 @@ void TaskButton(void* pvParameters) {
 
   while (true) {
     if (digitalRead(RESET_BTN_PIN) == LOW) {
+
+      
       if (!isPressed) {
         isPressed = true;
         pressTime = millis();
@@ -644,6 +681,11 @@ void TaskButton(void* pvParameters) {
           EEPROM.write(i, 0);
         }
         EEPROM.commit();
+
+        WiFi.disconnect(true, true);
+        delay(500);
+        nvs_flash_erase();
+        nvs_flash_init();
         
         vTaskDelay(pdMS_TO_TICKS(1500));
         ESP.restart();
@@ -661,6 +703,12 @@ void TaskButton(void* pvParameters) {
 
 void setup() {
   Serial.begin(115200);
+
+  Wire.begin(OLED_SDA, OLED_SCL);
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.display();
 
   // Initialize FreeRTOS Primitives
   stateMutex = xSemaphoreCreateMutex();
@@ -704,14 +752,8 @@ void setup() {
     saveStateToEEPROM();
   }
 
-  Wire.begin(OLED_SDA, OLED_SCL);
-  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-  display.clearDisplay();
-  display.setTextColor(SSD1306_WHITE);
-  display.display();
-
-  // Create Tasks (Pin all to Core 1 to avoid starving Core 0 WiFi drivers)
-  xTaskCreatePinnedToCore(TaskNetwork, "Network", 8192, NULL, 1, NULL, 1);
+  // Create Tasks (Pin Network to Core 0, others to Core 1)
+  xTaskCreatePinnedToCore(TaskNetwork, "Network", 8192, NULL, 1, NULL, 0);
   xTaskCreatePinnedToCore(TaskSensor,  "Sensor",  4096, NULL, 2, NULL, 1);
   xTaskCreatePinnedToCore(TaskDisplay, "Display", 4096, NULL, 1, NULL, 1);
   xTaskCreatePinnedToCore(TaskButton,  "Button",  2048, NULL, 1, NULL, 1);

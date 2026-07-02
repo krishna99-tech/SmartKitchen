@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'dart:convert';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// QR scanning bottom sheet for device pairing
 class QrPairingSheet extends StatefulWidget {
@@ -34,12 +35,12 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.85,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Colors.black,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32.r)),
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32.r)),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -70,7 +71,7 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
             // Scanner bracket corners
             Center(
               child: SizedBox(
-                width: 240, height: 240,
+                width: 240.w, height: 240.w,
                 child: Stack(children: [
                   for (final (top, left) in [
                     (true, true), (true, false), (false, true), (false, false),
@@ -88,20 +89,20 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
             // Header
             Positioned(
-              top: 24, left: 0, right: 0,
+              top: 24.h, left: 0, right: 0,
               child: Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(30),
+                    borderRadius: BorderRadius.circular(30.r),
                     border: Border.all(color: Colors.white24),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Scan Device QR Code',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 15,
+                      fontSize: 15.sp,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
                     ),
@@ -112,9 +113,9 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
             // Close button
             Positioned(
-              top: 16, right: 16,
+              top: 16.h, right: 16.w,
               child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
+                icon: Icon(Icons.close, color: Colors.white, size: 24.sp),
                 style: IconButton.styleFrom(backgroundColor: Colors.black45),
                 onPressed: () => Navigator.pop(context),
               ),
@@ -122,13 +123,13 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
             // Label below frame
             Positioned(
-              bottom: 60, left: 0, right: 0,
+              bottom: 60.h, left: 0, right: 0,
               child: Center(
                 child: Text(
                   'Point your camera at the QR on the device',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: 13,
+                    fontSize: 13.sp,
                   ),
                 ),
               ),
@@ -147,19 +148,19 @@ class _Corner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 40, height: 40,
+      width: 40.w, height: 40.w,
       decoration: BoxDecoration(
         border: Border(
-          top:    top  ? const BorderSide(color: kNeonCyan, width: 3) : BorderSide.none,
-          bottom: !top ? const BorderSide(color: kNeonCyan, width: 3) : BorderSide.none,
-          left:   left ? const BorderSide(color: kNeonCyan, width: 3) : BorderSide.none,
-          right: !left ? const BorderSide(color: kNeonCyan, width: 3) : BorderSide.none,
+          top:    top  ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
+          bottom: !top ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
+          left:   left ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
+          right: !left ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
         ),
         borderRadius: BorderRadius.only(
-          topLeft:     (top  && left)  ? const Radius.circular(16) : Radius.zero,
-          topRight:    (top  && !left) ? const Radius.circular(16) : Radius.zero,
-          bottomLeft:  (!top && left)  ? const Radius.circular(16) : Radius.zero,
-          bottomRight: (!top && !left) ? const Radius.circular(16) : Radius.zero,
+          topLeft:     (top  && left)  ? Radius.circular(16.r) : Radius.zero,
+          topRight:    (top  && !left) ? Radius.circular(16.r) : Radius.zero,
+          bottomLeft:  (!top && left)  ? Radius.circular(16.r) : Radius.zero,
+          bottomRight: (!top && !left) ? Radius.circular(16.r) : Radius.zero,
         ),
       ),
     );
@@ -205,44 +206,44 @@ class _NoPairingScreenState extends State<NoPairingScreen> with SingleTickerProv
                   minWidth: constraints.maxWidth,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
+                  padding: EdgeInsets.symmetric(horizontal: 32.w, vertical: 32.h),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 130, height: 130,
+                  width: 130.w, height: 130.w,
                   decoration: BoxDecoration(
                     gradient: kVioletGradient,
-                    borderRadius: BorderRadius.circular(32),
+                    borderRadius: BorderRadius.circular(32.r),
                     boxShadow: [
                       BoxShadow(
                         color: kNeonViolet.withValues(alpha: 0.4),
-                        blurRadius: 40,
-                        spreadRadius: 5,
-                        offset: const Offset(0, 15),
+                        blurRadius: 40.r,
+                        spreadRadius: 5.r,
+                        offset: Offset(0, 15.h),
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.kitchen_rounded, color: Colors.white, size: 60),
+                  child: Icon(Icons.kitchen_rounded, color: Colors.white, size: 60.sp),
                 ),
-                const SizedBox(height: 40),
-                const Text(
+                SizedBox(height: 40.h),
+                Text(
                   'Welcome to KitchenOS',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                  style: TextStyle(fontSize: 28.sp, fontWeight: FontWeight.w900, letterSpacing: -0.5),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: 16.h),
                 Text(
                   'Ready to smarten up your kitchen?\nScan the QR code on your scale to pair it.',
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 16.sp,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.5,
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 50),
+                SizedBox(height: 50.h),
                 AnimatedBuilder(
                   animation: _floatAnim,
                   builder: (context, child) {
@@ -254,40 +255,41 @@ class _NoPairingScreenState extends State<NoPairingScreen> with SingleTickerProv
                   child: GestureDetector(
                     onTap: () => _openScanner(context),
                     child: Container(
-                      width: 90,
-                      height: 90,
+                      width: 90.w,
+                      height: 90.w,
                       decoration: BoxDecoration(
                         color: Theme.of(context).cardColor,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: kNeonCyan.withValues(alpha: 0.4), width: 2),
+                        borderRadius: BorderRadius.circular(24.r),
+                        border: Border.all(color: kNeonCyan.withValues(alpha: 0.4), width: 2.w),
                         boxShadow: [
                           BoxShadow(
                             color: kNeonCyan.withValues(alpha: 0.2),
-                            blurRadius: 25,
-                            spreadRadius: 5,
-                            offset: const Offset(0, 10),
+                            blurRadius: 25.r,
+                            spreadRadius: 5.r,
+                            offset: Offset(0, 10.h),
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.qr_code_scanner_rounded, color: kNeonCyan, size: 40),
+                      child: Icon(Icons.qr_code_scanner_rounded, color: kNeonCyan, size: 40.sp),
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Text(
+                SizedBox(height: 16.h),
+                Text(
                   'TAP TO SCAN',
                   style: TextStyle(
                     color: kNeonCyan,
                     fontWeight: FontWeight.w800,
-                    fontSize: 12,
+                    fontSize: 12.sp,
                     letterSpacing: 1.5,
                   ),
                 ),
-                const SizedBox(height: 60),
+                SizedBox(height: 60.h),
                 Text(
                   'Ensure your scale is powered on and in pairing mode',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    fontSize: 12.sp,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -325,21 +327,21 @@ class NotPairedWidget extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.link_off_rounded, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
-          const SizedBox(height: 16),
+          Icon(Icons.link_off_rounded, size: 48.sp, color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
+          SizedBox(height: 16.h),
           Text(
             'No Scale Paired',
             style: TextStyle(
-              fontSize: 18, 
+              fontSize: 18.sp, 
               fontWeight: FontWeight.w700, 
               color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8.h),
           Text(
             'Go to the Home tab to pair a new device.',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 14.sp,
               color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
             ),
           ),

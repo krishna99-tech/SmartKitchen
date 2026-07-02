@@ -3,6 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
 import '../core/utils/formatters.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// Bar chart showing per-material consumption
 class ConsumptionBarChart extends StatelessWidget {
@@ -17,7 +18,7 @@ class ConsumptionBarChart extends StatelessWidget {
     final maxY = data.fold<double>(0, (m, d) => d.totalConsumedGrams > m ? d.totalConsumedGrams : m) * 1.2;
 
     return SizedBox(
-      height: 220,
+      height: 220.h,
       child: BarChart(
         BarChartData(
           alignment: BarChartAlignment.spaceAround,
@@ -31,7 +32,7 @@ class ConsumptionBarChart extends StatelessWidget {
                 TextStyle(
                   fontWeight: FontWeight.w700,
                   color: materialAccent(group.x),
-                  fontSize: 12,
+                  fontSize: 12.sp,
                 ),
               ),
             ),
@@ -46,11 +47,11 @@ class ConsumptionBarChart extends StatelessWidget {
                   if (i >= data.length) return const SizedBox.shrink();
                   final name = data[i].material;
                   return Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: EdgeInsets.only(top: 6.h),
                     child: Text(
                       name.length > 7 ? '${name.substring(0, 6)}…' : name,
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 10.sp,
                         color: isDark ? kTextSecDark : kTextSecLight,
                       ),
                     ),
@@ -66,7 +67,7 @@ class ConsumptionBarChart extends StatelessWidget {
                   if (v == meta.max) return const SizedBox.shrink();
                   return Text('${v.toInt()}g',
                       style: TextStyle(
-                        fontSize: 9,
+                        fontSize: 9.sp,
                         color: isDark ? kTextSecDark : kTextSecLight,
                       ));
                 },
@@ -80,7 +81,7 @@ class ConsumptionBarChart extends StatelessWidget {
             horizontalInterval: maxY > 0 ? maxY / 4 : 25,
             getDrawingHorizontalLine: (_) => FlLine(
               color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
-              strokeWidth: 1,
+              strokeWidth: 1.w,
             ),
           ),
           borderData: FlBorderData(show: false),
@@ -96,8 +97,8 @@ class ConsumptionBarChart extends StatelessWidget {
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                   ),
-                  width: 20,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                  width: 20.w,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(8.r)),
                 ),
               ],
             );
@@ -118,16 +119,16 @@ class HealthLimitsChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final limited = stocks.where((s) => s.weeklyLimitGrams > 0).toList();
     if (limited.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('No weekly health limits configured'),
+          padding: EdgeInsets.all(24.w),
+          child: const Text('No weekly health limits configured'),
         ),
       );
     }
 
     return SizedBox(
-      height: 220,
+      height: 220.h,
       child: BarChart(
         BarChartData(
           alignment: BarChartAlignment.spaceAround,
@@ -141,7 +142,7 @@ class HealthLimitsChart extends StatelessWidget {
                   barIndex == 0
                       ? '${s.name}\nUsed: ${formatWeight(s.usedThisWeekGrams)}'
                       : 'Limit: ${formatWeight(s.weeklyLimitGrams)}',
-                  const TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                  TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w700,
                       color: Colors.white),
                 );
               },
@@ -157,10 +158,10 @@ class HealthLimitsChart extends StatelessWidget {
                   if (i >= limited.length) return const SizedBox.shrink();
                   final name = limited[i].name;
                   return Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: EdgeInsets.only(top: 6.h),
                     child: Text(
                       name.length > 6 ? '${name.substring(0, 5)}…' : name,
-                      style: const TextStyle(fontSize: 9, color: kTextSecDark),
+                      style: TextStyle(fontSize: 9.sp, color: kTextSecDark),
                     ),
                   );
                 },
@@ -172,7 +173,7 @@ class HealthLimitsChart extends StatelessWidget {
                 reservedSize: 28,
                 getTitlesWidget: (v, _) => Text(
                   '${v.toInt()}%',
-                  style: const TextStyle(fontSize: 9, color: kTextSecDark),
+                  style: TextStyle(fontSize: 9.sp, color: kTextSecDark),
                 ),
               ),
             ),
@@ -182,8 +183,8 @@ class HealthLimitsChart extends StatelessWidget {
           gridData: FlGridData(
             drawVerticalLine: false,
             horizontalInterval: 25,
-            getDrawingHorizontalLine: (_) => const FlLine(
-              color: Color(0xFF1E2840), strokeWidth: 1,
+            getDrawingHorizontalLine: (_) => FlLine(
+              color: const Color(0xFF1E2840), strokeWidth: 1.w,
             ),
           ),
           borderData: FlBorderData(show: false),
@@ -203,14 +204,14 @@ class HealthLimitsChart extends StatelessWidget {
                 BarChartRodData(
                   toY: pct,
                   color: barColor,
-                  width: 18,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                  width: 18.w,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(6.r)),
                 ),
                 BarChartRodData(
                   toY: 100,
                   color: Colors.white.withValues(alpha: 0.08),
-                  width: 18,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                  width: 18.w,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(6.r)),
                 ),
               ],
             );
@@ -236,9 +237,9 @@ class WeightSparkLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (sensorIndex < 0) {
-      return const SizedBox(
-        height: 60,
-        child: Center(child: Text('Sensor not assigned', style: TextStyle(color: Colors.grey, fontSize: 12))),
+      return SizedBox(
+        height: 60.h,
+        child: Center(child: Text('Sensor not assigned', style: TextStyle(color: Colors.grey, fontSize: 12.sp))),
       );
     }
 
@@ -247,9 +248,9 @@ class WeightSparkLine extends StatelessWidget {
         .toList();
         
     if (filtered.length < 2) {
-      return const SizedBox(
-        height: 60,
-        child: Center(child: Text('Not enough data for trend', style: TextStyle(color: Colors.grey, fontSize: 12))),
+      return SizedBox(
+        height: 60.h,
+        child: Center(child: Text('Not enough data for trend', style: TextStyle(color: Colors.grey, fontSize: 12.sp))),
       );
     }
 
@@ -258,7 +259,7 @@ class WeightSparkLine extends StatelessWidget {
     }).toList();
 
     return SizedBox(
-      height: 60,
+      height: 60.h,
       child: LineChart(
         LineChartData(
           gridData: const FlGridData(show: false),
@@ -269,7 +270,7 @@ class WeightSparkLine extends StatelessWidget {
               spots: spots,
               isCurved: true,
               color: color,
-              barWidth: 2,
+              barWidth: 2.w,
               dotData: const FlDotData(show: false),
               belowBarData: BarAreaData(
                 show: true,

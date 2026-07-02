@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
 import '../widgets/kitchen_widgets.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
@@ -32,19 +33,19 @@ class NotificationsScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.notifications_active_outlined,
-                    size: 64,
+                    size: 64.sp,
                     color: isDark ? kTextSecDark.withValues(alpha: 0.5) : kTextSecLight.withValues(alpha: 0.5),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16.h),
                   Text(
                     'No notifications yet',
-                    style: TextStyle(color: isDark ? kTextSecDark : kTextSecLight, fontSize: 16),
+                    style: TextStyle(color: isDark ? kTextSecDark : kTextSecLight, fontSize: 16.sp),
                   ),
                 ],
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: 8.h),
               itemCount: store.notifications.length,
               itemBuilder: (context, i) {
                 final n = store.notifications[i];

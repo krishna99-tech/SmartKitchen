@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class TareSyncScreen extends StatefulWidget {
   final KDevice device;
@@ -20,7 +21,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
     final store = context.read<KitchenStore>();
     
     // First tare the scale
-    await store.tareDevice();
+    await store.tareDevice(widget.device.id);
     
     // Then send a sync command to force an update
     await store.api.sendDeviceCommand(widget.device.id, 'sync');
@@ -45,51 +46,51 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
       ),
       body: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(24.w),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 120, height: 120,
+                width: 120.w, height: 120.w,
                 decoration: BoxDecoration(
                   color: kNeonCyan.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.scale_rounded, size: 60, color: kNeonCyan),
+                child: Icon(Icons.scale_rounded, size: 60.sp, color: kNeonCyan),
               ),
-              const SizedBox(height: 32),
-              const Text(
+              SizedBox(height: 32.h),
+              Text(
                 'Empty Your Device',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 24.sp, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16.h),
               Text(
                 'Please make sure your device is completely empty, or only has the empty container you want to use.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, color: isDark ? kTextSecDark : kTextSecLight),
+                style: TextStyle(fontSize: 16.sp, color: isDark ? kTextSecDark : kTextSecLight),
               ),
-              const SizedBox(height: 48),
+              SizedBox(height: 48.h),
               
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _syncing ? null : _handleSync,
                   icon: _syncing
-                      ? const SizedBox(
-                          width: 16, height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      ? SizedBox(
+                          width: 16.w, height: 16.w,
+                          child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : const Icon(Icons.sync_rounded),
                   label: Text(_syncing ? 'Syncing...' : 'Tare & Sync'),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 54),
+                    minimumSize: Size(double.infinity, 54.h),
                     backgroundColor: kNeonCyan,
                     foregroundColor: Colors.black,
                   ),
                 ),
               ),
               
-              const SizedBox(height: 16),
+              SizedBox(height: 16.h),
               
               TextButton(
                 onPressed: _syncing ? null : () => Navigator.pop(context),

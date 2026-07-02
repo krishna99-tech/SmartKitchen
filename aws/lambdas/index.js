@@ -79,12 +79,35 @@ async function handleAppSyncRequest(event) {
             return JSON.parse(res.body);
         } else if (fieldName === 'pairDevice') {
             const res = await pairDevice(args.deviceId, args.dataCount, userId);
+            if (res.statusCode !== 200) {
+                const body = JSON.parse(res.body);
+                throw new Error(body.error || "Failed to pair device");
+            }
             return true;
         } else if (fieldName === 'saveDeviceConfig') {
             const res = await saveDeviceConfig(args.deviceId, args.labels);
             return true;
         } else if (fieldName === 'triggerDeviceCommand') {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
+            
+            // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
+            if (args.action === 'tare') {
+                try {
+                    const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
+                    if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
+                        const material = configResp.Item.labels[0].materialName || 'Unknown';
+                        await handleIotEvent({
+                            deviceId: args.deviceId,
+                            event: 'tare',
+                            weight: 0,
+                            material: material,
+                            timestamp: Date.now()
+                        });
+                    }
+                } catch (e) {
+                    console.error("Error simulating tare event:", e);
+                }
+            }
             return true;
         } else if (fieldName === 'publishInventoryUpdate') {
             // Just return the arguments to be broadcasted by the subscription
@@ -224,7 +247,7 @@ async function handleIotEvent(event) {
                 } else if (isTare) {
                     type = 'tare';
                     amount = 0;
-                } else if (absoluteDelta >= 3.0) {
+                } else if (absoluteDelta >= 5.0) {
                     amount = Math.round(absoluteDelta * 10) / 10;
                     if (delta < 0) {
                         type = 'consumption';
@@ -750,7 +773,12 @@ async function getInsights(deviceId) {
 }
 
 async function pairDevice(deviceId, dataCount, userId) {
-    await docClient.send(new PutCommand({ TableName: DEVICE_TABLE, Item: { deviceId, ownerId: userId, isPaired: 1, configured: false, dataCount: dataCount || 1, labels: [] } }));
+    const existing = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+    if (existing.Item && existing.Item.ownerId && existing.Item.ownerId !== userId) {
+        return respond(400, { error: "This device is already allocated. Try to pair with a different device!" });
+    }
+    
+    await docClient.send(new PutCommand({ TableName: DEVICE_TABLE, Item: { deviceId, ownerId: userId, isPaired: 1, configured: false, dataCount: dataCount || 1, labels: existing.Item ? (existing.Item.labels || []) : [] } }));
     return respond(200, { success: true });
 }
 

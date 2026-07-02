@@ -14,7 +14,7 @@ ThemeData buildDarkTheme() {
     blendLevel: 15,
     subThemesData: const FlexSubThemesData(
       blendOnLevel: 20,
-      useTextTheme: true,
+      useMaterial3Typography: true,
       useM2StyleDividerInM3: true,
       defaultRadius: 14.0,
       inputDecoratorIsFilled: true,
@@ -100,7 +100,7 @@ ThemeData buildLightTheme() {
     subThemesData: const FlexSubThemesData(
       blendOnLevel: 10,
       blendOnColors: false,
-      useTextTheme: true,
+      useMaterial3Typography: true,
       useM2StyleDividerInM3: true,
       defaultRadius: 14.0,
       inputDecoratorIsFilled: true,

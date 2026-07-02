@@ -39,10 +39,10 @@ const int ADDR_LAST_STABLE_WEIGHT = 20;
 const int ADDR_SEQ_COUNTER = 30; // uint32_t, monotonic across reboots
 
 // Thresholds
-const float MIN_EVENT_DELTA = 3.0;
+const float MIN_EVENT_DELTA = 5.0; // Increased to 5.0 to filter out noise (2.1, 2.0, 2.3)
 const float MAX_REASONABLE_DELTA = 2000.0;
-const float STABILITY_THRESHOLD = 3.0;
-const int STABILITY_SAMPLES = 15;
+const float STABILITY_THRESHOLD = 3.0; // Back to normal for faster locking
+const int STABILITY_SAMPLES = 10; // Reduced from 20 to 10 for much faster response
 
 // ============================================================
 // 2. AWS CERTIFICATES
@@ -529,14 +529,15 @@ void TaskNetwork(void* pvParameters) {
 // TaskSensor: Reads HX711 and handles event logic (Pinned to Core 1)
 void TaskSensor(void* pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(250); // 4Hz
+  const TickType_t xFrequency = pdMS_TO_TICKS(100); // 10Hz polling for ultra-fast response
 
   unsigned long stableTimestamp = 0;
   bool eventSentForCurrentStability = false;
-  const unsigned long DEBOUNCE_TIME = 1000; // Wait 1s to settle
+  const unsigned long DEBOUNCE_TIME = 500; // Wait just 0.5s to settle
   
   float unstableMin = 9999.0;
   float unstableMax = -9999.0;
+  float weightBeforeUnstable = 0.0;
 
   while (true) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
@@ -578,20 +579,66 @@ void TaskSensor(void* pvParameters) {
     if (stableNow && !scaleIsStable) {
       stableTimestamp = millis();
       eventSentForCurrentStability = false;
+    } else if (!stableNow && scaleIsStable) {
+      weightBeforeUnstable = currentWeight;
+    }
+
+    // Periodically sync slow drift to backend without triggering false events
+    if (stableNow && scaleIsStable && (millis() - stableTimestamp > 60000)) { // Every 1 minute of stability
+      if (currentWeight >= 5.0) {
+        float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+        float totalDelta = lastStableWeight - actualWeight;
+        if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
+          UpdateMessage msg;
+          msg.weight = actualWeight;
+          time_t now;
+          time(&now);
+          msg.timestamp = now;
+          msg.isTare = false;
+          msg.isBootSync = true; // Sync silently
+          
+          lastStableWeight = actualWeight;
+          msg.seq = nextSeq();
+          xQueueSend(eventQueue, &msg, portMAX_DELAY);
+        }
+      }
+      stableTimestamp = millis(); // Reset timer
     }
 
     if (stableNow && !eventSentForCurrentStability && (millis() - stableTimestamp > DEBOUNCE_TIME)) {
       eventSentForCurrentStability = true;
       
-      if (currentWeight < -15.0) {
+      // User prefers taring the scale empty. When the container is removed, the weight drops to ~0g.
+      // Therefore, any weight below 5.0g means the scale is empty (container is off).
+      if (currentWeight < 5.0) {
         // Container was removed from scale. Do nothing yet!
         unstableMin = 9999.0;
         unstableMax = -9999.0;
       } else {
         float actualWeight = currentWeight < 0 ? 0 : currentWeight;
-        float delta = lastStableWeight - actualWeight;
+        float totalDelta = lastStableWeight - actualWeight;
+        float bumpDelta = weightBeforeUnstable - actualWeight;
         
-        if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
+        if (abs(bumpDelta) < MIN_EVENT_DELTA) {
+          // Weight didn't change much during the unstable period (likely just a bump).
+          // If there is accumulated drift, sync it silently to the backend.
+          if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
+            UpdateMessage msg;
+            msg.weight = actualWeight;
+            time_t now;
+            time(&now);
+            msg.timestamp = now;
+            msg.isTare = false;
+            msg.isBootSync = true; // Sync silently
+            
+            lastStableWeight = actualWeight;
+            msg.seq = nextSeq(); 
+            xQueueSend(eventQueue, &msg, portMAX_DELAY);
+          } else {
+            lastStableWeight = actualWeight; // Small drift, just update locally
+          }
+        } else if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
+          // Real consumption or refill event
           UpdateMessage msg;
           msg.weight = actualWeight;
           time_t now;

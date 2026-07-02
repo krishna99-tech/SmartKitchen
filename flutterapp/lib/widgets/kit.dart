@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/theme/colors.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// Glassmorphic card container used throughout KitchenOS
 class GlassCard extends StatelessWidget {
@@ -17,7 +18,7 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = EdgeInsets.zero,
     this.radius = 20,
     this.borderColor,
     this.gradient,
@@ -46,12 +47,12 @@ class GlassCard extends StatelessWidget {
           child: Container(
             width: width,
             height: height,
-            padding: padding,
+            padding: padding == EdgeInsets.zero ? EdgeInsets.all(16.w) : padding,
             decoration: BoxDecoration(
               gradient: gradient,
               color: gradient == null ? bg : null,
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: border, width: 1),
+              borderRadius: BorderRadius.circular(radius.r),
+              border: Border.all(color: border, width: 1.w),
             ),
             child: child,
           ),
@@ -76,17 +77,17 @@ class NeonBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(30.r),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
         label,
         style: TextStyle(
           color: color,
-          fontSize: 11,
+          fontSize: 11.sp,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.3,
         ),
@@ -116,14 +117,15 @@ class ArcProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = size.w;
     return SizedBox(
-      width: size,
-      height: size,
+      width: s,
+      height: s,
       child: Stack(
         alignment: Alignment.center,
         children: [
           CustomPaint(
-            size: Size(size, size),
+            size: Size(s, s),
             painter: _ArcPainter(
               fraction: fraction.clamp(0.0, 1.0),
               strokeWidth: strokeWidth,
@@ -209,6 +211,8 @@ class KProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? kNeonViolet;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final h = height.h;
+    final r = radius.r;
 
     return LayoutBuilder(builder: (ctx, constraints) {
       final liquidWidth = constraints.maxWidth * fraction.clamp(0.0, 1.0);
@@ -217,11 +221,11 @@ class KProgressBar extends StatelessWidget {
         children: [
           // ── Glass Tube (Empty Backing) ──
           Container(
-            height: height,
+            height: h,
             width: double.infinity,
             decoration: BoxDecoration(
               color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: BorderRadius.circular(r),
               border: Border.all(
                 color: isDark ? Colors.white.withValues(alpha: 0.2) : Colors.black.withValues(alpha: 0.1),
                 width: 1.5,
@@ -233,10 +237,10 @@ class KProgressBar extends StatelessWidget {
           AnimatedContainer(
             duration: const Duration(milliseconds: 1400),
             curve: Curves.elasticOut, // Elastic bounce to simulate liquid sloshing
-            height: height,
+            height: h,
             width: liquidWidth,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: BorderRadius.circular(r),
               gradient: LinearGradient(
                 colors: [
                   c.withValues(alpha: 0.6),
@@ -257,28 +261,28 @@ class KProgressBar extends StatelessWidget {
               children: [
                 // Top white reflection (liquid gloss)
                 Positioned(
-                  top: 2,
-                  left: 6,
-                  right: 12,
-                  height: height * 0.3,
+                  top: 2.h,
+                  left: 6.w,
+                  right: 12.w,
+                  height: h * 0.3,
                   child: Container(
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(10.r),
                     ),
                   ),
                 ),
                 // Liquid surface meniscus highlight
-                if (liquidWidth > 16)
+                if (liquidWidth > 16.w)
                   Positioned(
-                    right: 2,
-                    top: 2,
-                    bottom: 2,
-                    width: 4,
+                    right: 2.w,
+                    top: 2.h,
+                    bottom: 2.h,
+                    width: 4.w,
                     child: Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(4.r),
                       ),
                     ),
                   ),
@@ -288,10 +292,10 @@ class KProgressBar extends StatelessWidget {
           
           // ── Overlaid Glass Glare (3D Cylinder lighting) ──
           Container(
-            height: height,
+            height: h,
             width: double.infinity,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: BorderRadius.circular(r),
               gradient: LinearGradient(
                 colors: [
                   Colors.white.withValues(alpha: 0.25),
@@ -347,16 +351,17 @@ class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = widget.size.w;
     
     return Container(
-      width: widget.size,
-      height: widget.size,
+      width: s,
+      height: s,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
         border: Border.all(
           color: isDark ? Colors.white.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.1),
-          width: 2,
+          width: 2.w,
         ),
         boxShadow: [
           BoxShadow(
@@ -379,7 +384,7 @@ class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateM
                     color: widget.color,
                     phase: _ctrl.value * 2 * math.pi,
                   ),
-                  size: Size(widget.size, widget.size),
+                  size: Size(s, s),
                 );
               },
             ),
@@ -405,15 +410,15 @@ class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateM
           
           // Glossy highlight top-left
           Positioned(
-            top: widget.size * 0.05,
-            left: widget.size * 0.1,
-            width: widget.size * 0.4,
-            height: widget.size * 0.25,
+            top: s * 0.05,
+            left: s * 0.1,
+            width: s * 0.4,
+            height: s * 0.25,
             child: Transform.rotate(
               angle: -0.6,
               child: Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.size),
+                  borderRadius: BorderRadius.circular(s),
                   gradient: LinearGradient(
                     colors: [
                       Colors.white.withValues(alpha: 0.6),
@@ -529,10 +534,10 @@ class _ShimmerBlockState extends State<ShimmerBlock>
     return AnimatedBuilder(
       animation: _anim,
       builder: (_, __) => Container(
-        width: widget.width,
-        height: widget.height,
+        width: widget.width == double.infinity ? double.infinity : widget.width.w,
+        height: widget.height.h,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(widget.radius),
+          borderRadius: BorderRadius.circular(widget.radius.r),
           gradient: LinearGradient(
             begin: Alignment(_anim.value - 1, 0),
             end: Alignment(_anim.value, 0),
@@ -550,28 +555,28 @@ class DashboardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(20),
+    return Padding(
+      padding: EdgeInsets.all(20.w),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShimmerBlock(height: 100, radius: 20),
-          SizedBox(height: 16),
+          ShimmerBlock(height: 100.h, radius: 20.r),
+          SizedBox(height: 16.h),
           Row(children: [
-            Expanded(child: ShimmerBlock(height: 120, radius: 20)),
-            SizedBox(width: 12),
-            Expanded(child: ShimmerBlock(height: 120, radius: 20)),
+            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
+            SizedBox(width: 12.w),
+            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
           ]),
-          SizedBox(height: 12),
+          SizedBox(height: 12.h),
           Row(children: [
-            Expanded(child: ShimmerBlock(height: 120, radius: 20)),
-            SizedBox(width: 12),
-            Expanded(child: ShimmerBlock(height: 120, radius: 20)),
+            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
+            SizedBox(width: 12.w),
+            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
           ]),
-          SizedBox(height: 16),
-          ShimmerBlock(height: 80, radius: 16),
-          SizedBox(height: 12),
-          ShimmerBlock(height: 80, radius: 16),
+          SizedBox(height: 16.h),
+          ShimmerBlock(height: 80.h, radius: 16.r),
+          SizedBox(height: 12.h),
+          ShimmerBlock(height: 80.h, radius: 16.r),
         ],
       ),
     );
@@ -609,19 +614,20 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.size.w;
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (_, __) => Container(
-        width: widget.size,
-        height: widget.size,
+        width: s,
+        height: s,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: widget.color,
           boxShadow: [
             BoxShadow(
               color: widget.color.withValues(alpha: _ctrl.value * 0.7),
-              blurRadius: widget.size * 1.5,
-              spreadRadius: widget.size * 0.3 * _ctrl.value,
+              blurRadius: s * 1.5,
+              spreadRadius: s * 0.3 * _ctrl.value,
             ),
           ],
         ),
@@ -652,21 +658,21 @@ class EmptyState extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(40),
+        padding: EdgeInsets.all(40.w),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 64, color: cs.onSurfaceVariant.withValues(alpha: 0.4)),
-            const SizedBox(height: 20),
+            Icon(icon, size: 64.sp, color: cs.onSurfaceVariant.withValues(alpha: 0.4)),
+            SizedBox(height: 20.h),
             Text(title,
                 style: Theme.of(context).textTheme.titleMedium,
                 textAlign: TextAlign.center),
-            const SizedBox(height: 8),
+            SizedBox(height: 8.h),
             Text(subtitle,
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center),
             if (onAction != null) ...[
-              const SizedBox(height: 24),
+              SizedBox(height: 24.h),
               FilledButton(onPressed: onAction, child: Text(actionLabel ?? 'Retry')),
             ],
           ],
@@ -694,14 +700,14 @@ class GradientBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: colors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(24.r),
       ),
       child: Row(
         children: [
@@ -710,16 +716,16 @@ class GradientBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
-                      fontSize: 20,
+                      fontSize: 20.sp,
                     )),
-                const SizedBox(height: 4),
+                SizedBox(height: 4.h),
                 Text(subtitle,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 13,
+                      fontSize: 13.sp,
                     )),
               ],
             ),
