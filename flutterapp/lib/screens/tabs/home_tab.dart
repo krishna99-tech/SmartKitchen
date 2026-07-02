@@ -231,7 +231,7 @@ class _HomeTabState extends State<HomeTab> {
             BoxShadow(
               color: kNeonCyan.withValues(alpha: 0.1),
               blurRadius: 10.r,
-              offset: Offset(0, 6.h),
+              offset: const Offset(0, 6),
             ),
           ],
         ),

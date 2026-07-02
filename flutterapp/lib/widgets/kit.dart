@@ -61,7 +61,11 @@ class GlassCard extends StatelessWidget {
     );
 
     if (onTap != null) {
-      card = GestureDetector(onTap: onTap, child: card);
+      card = Semantics(
+        button: true,
+        enabled: true,
+        child: GestureDetector(onTap: onTap, child: card),
+      );
     }
     return card;
   }
@@ -83,13 +87,16 @@ class NeonBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(30.r),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 11.sp,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.3,
+      child: Semantics(
+        label: 'Badge: $label',
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 11.sp,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.3,
+          ),
         ),
       ),
     );

@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:newsmartkitchen/l10n/app_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
@@ -28,6 +33,37 @@ Future<void> _fcmBackgroundHandler(RemoteMessage message) async {
 // ── Entry point ───────────────────────────────────────────────────────────────
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Global Error Catcher (replaces the Grey Screen of Death)
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: Colors.black87,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.redAccent, size: 60),
+              const SizedBox(height: 16),
+              const Text(
+                'Oops, something went wrong!',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                details.exceptionAsString(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+  // Load environment variables
+  await dotenv.load(fileName: ".env");
 
   // Status bar style
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -81,8 +117,42 @@ Future<void> main() async {
   );
 }
 
-class KitchenOSApp extends StatelessWidget {
+class KitchenOSApp extends StatefulWidget {
   const KitchenOSApp({super.key});
+
+  @override
+  State<KitchenOSApp> createState() => _KitchenOSAppState();
+}
+
+class _KitchenOSAppState extends State<KitchenOSApp> {
+  late AppLinks _appLinks;
+  StreamSubscription<Uri>? _linkSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _initDeepLinks();
+  }
+
+  void _initDeepLinks() {
+    _appLinks = AppLinks();
+    
+    // Handle link when app is in background / foreground
+    _linkSubscription = _appLinks.uriLinkStream.listen((uri) {
+      debugPrint('Voice Command Intent Received: $uri');
+      // e.g. smartkitchen://voice/inventory
+      if (uri.path.contains('inventory')) {
+        // Here we would route to the inventory screen or trigger TTS
+        debugPrint('Routing to Inventory via Voice Intent');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +171,15 @@ class KitchenOSApp extends StatelessWidget {
             themeMode: store.themeMode,
             theme:     buildLightTheme(),
             darkTheme: buildDarkTheme(),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [
+              Locale('en', ''), // English
+            ],
             builder: store.bootDone ? Authenticator.builder() : null,
             home:      const RootScreen(),
           );

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/kitchen_models.dart';
 import 'auth_service.dart';
 
@@ -13,10 +14,8 @@ import 'auth_service.dart';
 /// REST → AWS API Gateway HTTP
 /// WebSocket → real-time sensor push
 class KApiClient {
-  static const _httpBase =
-      'https://0n9lx0dos1.execute-api.ap-south-1.amazonaws.com/Prod/';
-  static const _wsUrl =
-      'wss://aogj67w0wc.execute-api.ap-south-1.amazonaws.com/production';
+  String get _httpBase => dotenv.env['API_BASE_URL'] ?? 'https://0n9lx0dos1.execute-api.ap-south-1.amazonaws.com/Prod/';
+  String get _wsUrl => dotenv.env['WEBSOCKET_URL'] ?? 'wss://aogj67w0wc.execute-api.ap-south-1.amazonaws.com/production';
 
   final KAuthService _auth;
   final _http = http.Client();

@@ -1,0 +1,19 @@
+ {
+  "@@locale": "en",
+  "appTitle": "Smart Kitchen",
+  "@appTitle": {
+    "description": "The title of the application"
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Settings section header"
+  },
+  "theme": "Theme",
+  "@theme": {
+    "description": "Theme settings option"
+  },
+  "pushNotifications": "Push Notifications",
+  "@pushNotifications": {
+    "description": "Push Notifications settings option"
+  }
+}

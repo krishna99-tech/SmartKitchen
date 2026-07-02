@@ -4,6 +4,7 @@ import '../models/kitchen_models.dart';
 import '../core/utils/formatters.dart';
 import 'kit.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Material Stock Card — the main card on the home dashboard
@@ -352,11 +353,11 @@ class QuickStatsRow extends StatelessWidget {
       child: Row(
         children: [
           _StatCard(icon: Icons.today_outlined,     value: formatWeight(score.usedTodayGrams, compact: true), label: 'Today', color: kNeonViolet),
-          SizedBox(width: 12.w),
+          SizedBox(width: 14.w),
           _StatCard(icon: Icons.date_range_outlined, value: formatWeight(score.usedWeekGrams,  compact: true), label: 'Week', color: kNeonCyan),
-          SizedBox(width: 12.w),
+          SizedBox(width: 14.w),
           _StatCard(icon: Icons.restaurant_outlined, value: '${score.cookingSessionsThisMonth}', label: 'Cooking', color: const Color(0xFFEF4444)),
-          SizedBox(width: 12.w),
+          SizedBox(width: 14.w),
           _StatCard(icon: Icons.refresh_outlined,    value: '${score.refillsThisMonth}',          label: 'Refills', color: kHealthGood),
         ],
       ),
@@ -376,7 +377,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      width: 80.w,
+      width: 110.w,
       padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 6.w),
       decoration: BoxDecoration(
         color: isDark ? color.withValues(alpha: 0.05) : color.withValues(alpha: 0.08),
@@ -468,7 +469,7 @@ class EventTile extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ).animate().fade(duration: 300.ms).slideY(begin: 0.1);
   }
 }
 

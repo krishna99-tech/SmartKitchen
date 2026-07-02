@@ -88,11 +88,15 @@ class _ActivityTabState extends State<ActivityTab> {
 
                 SliverPadding(
                   padding: EdgeInsets.only(left: 16.w, right: 16.w, top: 16.h, bottom: 90.h),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate(
-                      _buildContent(context, store),
-                    ),
-                  ),
+                  sliver: Builder(builder: (context) {
+                    final contentWidgets = _buildContent(context, store);
+                    return SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => contentWidgets[index],
+                        childCount: contentWidgets.length,
+                      ),
+                    );
+                  }),
                 ),
               ],
             ),

@@ -7,6 +7,8 @@ import 'package:glassmorphism/glassmorphism.dart';
 
 
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:newsmartkitchen/l10n/app_localizations.dart';
 
 /// PROFILE TAB — settings, notifications, account, theme toggle
 class ProfileTab extends StatefulWidget {
@@ -18,6 +20,7 @@ class ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<ProfileTab> {
   bool _obscureUserId = true;
+  
 
   @override
   Widget build(BuildContext context) {
@@ -222,30 +225,23 @@ class _ProfileTabState extends State<ProfileTab> {
                 SizedBox(height: 20.h),
 
                 // ── Settings ───────────────────────────────────────────────
-                const _SectionLabel('Settings'),
+                _SectionLabel(AppLocalizations.of(context)?.settings ?? 'Settings'),
                 SizedBox(height: 8.h),
-                GlassmorphicContainer(
+                Container(
                   width: double.infinity,
-                  height: 380.h,
-                  borderRadius: 20.r,
-                  blur: 20,
-                  alignment: Alignment.center,
-                  border: 1,
-                  linearGradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      isDark ? Colors.white.withAlpha(40) : Colors.black.withAlpha(15),
-                      isDark ? Colors.white.withAlpha(10) : Colors.black.withAlpha(5),
-                    ],
-                    stops: const [0.1, 1],
-                  ),
-                  borderGradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      isDark ? Colors.white.withAlpha(100) : Colors.black.withAlpha(30),
-                      isDark ? Colors.white.withAlpha(20) : Colors.black.withAlpha(5),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(20.r),
+                    border: Border.all(
+                      color: isDark ? Colors.white.withAlpha(10) : Colors.black.withAlpha(10),
+                      width: 1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withAlpha(20),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
                     ],
                   ),
                   child: Column(
@@ -255,7 +251,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         icon: store.themeMode == ThemeMode.system
                             ? Icons.settings_brightness
                             : (store.themeMode == ThemeMode.dark ? Icons.dark_mode : Icons.light_mode),
-                        label: 'Theme',
+                        label: AppLocalizations.of(context)?.theme ?? 'Theme',
                         trailing: Text(
                           store.themeMode == ThemeMode.system 
                               ? 'System' 
