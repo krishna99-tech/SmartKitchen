@@ -129,64 +129,7 @@ class MaterialStockCard extends StatelessWidget {
 
           SizedBox(height: 16.h),
 
-          // ── Last Use Hero Stat ──────────────────────────────────────────
-          if (stock.lastConsumedAt != null || stock.lastConsumedGrams != null) ...[
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(16.w),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(14.r),
-                border: Border.all(color: accent.withValues(alpha: 0.25)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'LAST USED',
-                    style: GoogleFonts.workSans(
-                      fontSize: 10.sp,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                      color: accent,
-                    ),
-                  ),
-                  SizedBox(height: 2.h),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        stock.lastConsumedGrams != null
-                            ? formatWeight(stock.lastConsumedGrams!, compact: true)
-                            : '—',
-                        style: GoogleFonts.fraunces(
-                          fontSize: 32.sp,
-                          fontWeight: FontWeight.w700,
-                          color: accent,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      if (stock.lastConsumedAt != null) ...[
-                        SizedBox(width: 8.w),
-                        Text(
-                          formatTimestamp(stock.lastConsumedAt!.toString()),
-                          style: GoogleFonts.workSans(
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 12.h),
-          ],
-
-          // ── Secondary Stats ─────────────────────────────────────────────
+          // ── Today stat ──────────────────────────────────────────────────
           Container(
             padding: EdgeInsets.all(14.w),
             decoration: BoxDecoration(
@@ -201,7 +144,7 @@ class MaterialStockCard extends StatelessWidget {
                     context,
                     label: 'PRESENT',
                     value: formatWeight(displayGrams, compact: true),
-                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    color: accent,
                   ),
                 ),
                 Expanded(
@@ -221,6 +164,22 @@ class MaterialStockCard extends StatelessWidget {
                     color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
                   ),
                 ),
+                if (stock.lastConsumedAt != null ||
+                    stock.lastConsumedGrams != null)
+                  Expanded(
+                    child: _statCol(
+                      context,
+                      label: 'LAST USE',
+                      value: stock.lastConsumedGrams != null
+                          ? formatWeight(stock.lastConsumedGrams!,
+                              compact: true)
+                          : '—',
+                      sublabel: stock.lastConsumedAt != null
+                          ? formatTimestamp(stock.lastConsumedAt!.toString())
+                          : null,
+                      color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -441,7 +400,7 @@ class _StatCard extends StatelessWidget {
     return SizedBox(
       width: 110.w,
       child: Container(
-        padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 10.w),
+        padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 12.w),
         decoration: BoxDecoration(
           color: isDark ? kFigmaDarkCard : kFigmaWhite,
           borderRadius: BorderRadius.circular(16.r),
