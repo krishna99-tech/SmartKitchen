@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../providers/kitchen_store.dart';
 import '../../core/theme/colors.dart';
@@ -6,11 +7,14 @@ import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/kitchen_widgets.dart';
+import '../../widgets/figma_components.dart';
 import '../../widgets/pairing_widget.dart';
 import '../device_setup_screen.dart';
+import '../onboarding_screen.dart';
 import '../notifications_screen.dart';
 
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
@@ -24,14 +28,29 @@ class _HomeTabState extends State<HomeTab> {
     await context.read<KitchenStore>().refreshAll();
   }
 
+  // ── Time-of-day greeting ───────────────────────────────────────────────
+  // Returns (salutation, icon, accent color) based on the current hour.
+  (String, IconData, Color) _getTimeOfDayMeta() {
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) {
+      return ('Good morning', Icons.wb_sunny_rounded, kFigmaGold);
+    } else if (hour >= 12 && hour < 17) {
+      return ('Good afternoon', Icons.wb_sunny_outlined, kFigmaTerracotta);
+    } else if (hour >= 17 && hour < 21) {
+      return ('Good evening', Icons.wb_twilight_rounded, kFigmaTerraDeep);
+    } else {
+      return ('Good night', Icons.nights_stay_rounded, kFigmaCharcoalSoft);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final store  = context.watch<KitchenStore>();
+    final store = context.watch<KitchenStore>();
     final device = store.activeDevice;
 
-    // No device → pairing screen
+    // No device → pairing screen / onboarding
     if (store.devicesAsync case AsyncData(value: final list)) {
-      if (list.isEmpty) return const NoPairingScreen();
+      if (list.isEmpty) return const OnboardingScreen();
       if (device != null && device.needsSetup) {
         return DeviceSetupScreen(device: device);
       }
@@ -50,246 +69,241 @@ class _HomeTabState extends State<HomeTab> {
         body: Center(
           child: Padding(
             padding: EdgeInsets.all(24.w),
-            child: Text('Error loading devices: $m\nCheck backend or network.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+            child: Text('Error loading devices: $m\nCheck backend or network.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.red)),
           ),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: RefreshIndicator(
         onRefresh: _refresh,
-        color: Theme.of(context).primaryColor,
+        color: kFigmaTerracotta,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        child: CustomScrollView(
-          slivers: [
-            // ── App bar ────────────────────────────────────────────────────
-            SliverAppBar(
-              floating: true,
-              snap: true,
-              backgroundColor: Colors.transparent,
-              title: Row(
-                children: [
-                  Container(
-                    width: 24.w, height: 24.w,
-                    decoration: BoxDecoration(
-                      gradient: kVioletGradient,
-                      borderRadius: BorderRadius.circular(6.r),
-                    ),
-                    child: Icon(Icons.kitchen_rounded,
-                        color: Theme.of(context).textTheme.bodyLarge?.color, size: 14.sp),
-                  ),
-                  SizedBox(width: 8.w),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('KitchenOS',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 14.sp)),
-                      if (device != null)
-                        Builder(
-                          builder: (context) {
-                            var list = <KDevice>[device];
-                            if (store.devicesAsync case AsyncData(value: final v)) {
-                              list = v;
-                            }
-                            if (list.length <= 1) {
-                              return Text(device.id, style: Theme.of(context).textTheme.labelSmall);
-                            }
-                            return PopupMenuButton<String>(
-                              color: Theme.of(context).cardColor,
-                              offset: Offset(0, 24.h),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r)),
-                              onSelected: (val) {
-                                if (val != device.id) store.switchDevice(val);
-                              },
-                              itemBuilder: (context) => list.map((d) => PopupMenuItem(
-                                value: d.id,
-                                child: Text(d.id, style: TextStyle(
-                                  color: d.id == device.id ? Theme.of(context).primaryColor : Theme.of(context).textTheme.bodyLarge?.color,
-                                  fontWeight: d.id == device.id ? FontWeight.bold : FontWeight.normal,
-                                )),
-                              )).toList(),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(device.id, style: Theme.of(context).textTheme.labelSmall),
-                                  SizedBox(width: 2.w),
-                                  Icon(Icons.arrow_drop_down, color: Theme.of(context).textTheme.bodyMedium?.color, size: 12.sp),
-                                ],
-                              ),
-                            );
-                          }
-                        ),
-                    ],
-                  ),
-                  const Spacer(),
-                  if (store.liveReading != null)
-                    LiveDot(size: 6.w),
-                ],
-              ),
-              actions: [
-                  if (device != null)
-                    IconButton(
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                      onPressed: () => showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (_) => const QrPairingSheet(),
-                      ),
-                      tooltip: 'Pair new device',
-                    ),
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.notifications_none_rounded),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const NotificationsScreen(),
-                          ),
-                        ),
-                        tooltip: 'Notifications',
-                      ),
-                      if (store.unreadCount > 0)
-                        Positioned(
-                          right: 6.w,
-                          top: 6.h,
-                          child: Container(
-                            padding: EdgeInsets.all(3.w),
-                            decoration: const BoxDecoration(
-                              color: kNeonRed,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              '${store.unreadCount}',
-                              style: TextStyle(
-                                color: Theme.of(context).scaffoldBackgroundColor,
-                                fontSize: 8.sp,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh_rounded),
-                    onPressed: _refresh,
-                  ),
-                ],
-            ),
-
-            SliverPadding(
-              padding: EdgeInsets.all(12.w),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(_buildBody(context, store)),
-              ),
-            ),
-          ],
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: _buildBody(context, store, device),
         ),
       ),
     );
   }
 
-
-
-  List<Widget> _buildBody(BuildContext context, KitchenStore store) {
-    final widgets = <Widget>[];
-
-    // ── Big Day Name ───────────────────────────────────────────────────────
-    final dayName = todayWithDay().split(' ').length > 1 
-        ? todayWithDay().split(' ')[1].replaceAll('(', '').replaceAll(')', '') 
+  List<Widget> _buildBody(BuildContext context, KitchenStore store, KDevice? device) {
+    final dayName = todayWithDay().split(' ').length > 1
+        ? todayWithDay().split(' ')[1].replaceAll('(', '').replaceAll(')', '')
         : 'Today';
-    
-    final firstName = store.userName.isNotEmpty ? store.userName.split(' ').first : '';
-    final greetingText = firstName.isNotEmpty ? 'Hey $firstName! it\'s' : 'Hey! it\'s';
-        
-    widgets.add(Padding(
-      padding: EdgeInsets.only(bottom: 16.h, top: 2.h),
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.all(16.w),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              kNeonCyan.withValues(alpha: 0.15),
-              kNeonCyan.withValues(alpha: 0.02),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(16.r),
-          border: Border.all(
-            color: kNeonCyan.withValues(alpha: 0.3),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: kNeonCyan.withValues(alpha: 0.1),
-              blurRadius: 10.r,
-              offset: const Offset(0, 6),
-            ),
-          ],
+
+    final firstName =
+        store.userName.isNotEmpty ? store.userName.split(' ').first : '';
+    final (salutation, timeIcon, timeColor) = _getTimeOfDayMeta();
+    final greetingText =
+        firstName.isNotEmpty ? '$salutation, $firstName' : salutation;
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final header = Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(
+        top: MediaQuery.of(context).padding.top + 16.h,
+        bottom: 56.h,
+      ),
+      decoration: BoxDecoration(
+        color: timeColor,
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(32.r),
+          bottomRight: Radius.circular(32.r),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        boxShadow: [
+          BoxShadow(
+            color: timeColor.withValues(alpha: 0.25),
+            blurRadius: 16, offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24.w),
+            child: Row(
               children: [
-                Text(
-                  greetingText,
-                  style: TextStyle(
-                    fontSize: 18.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).brightness == Brightness.dark 
-                        ? kTextSecDark 
-                        : kTextSecLight,
-                    letterSpacing: -0.5,
+                Container(
+                  width: 32.w,
+                  height: 32.w,
+                  decoration: BoxDecoration(
+                    color: kFigmaTerracotta,
+                    borderRadius: BorderRadius.circular(10.r),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kFigmaTerracotta.withValues(alpha: 0.25),
+                        blurRadius: 8, offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
+                  child: Icon(Icons.kitchen_rounded, color: kFigmaWhite, size: 18.sp),
                 ),
-                SizedBox(height: 1.h),
-                Text(
-                  dayName,
-                  style: TextStyle(
-                    fontSize: 36.sp,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1.5,
-                    color: kNeonCyan,
-                    height: 1.1,
+                SizedBox(width: 10.w),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('KitchenOS',
+                        style: GoogleFonts.fraunces(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16.sp,
+                          color: kFigmaWhite,
+                          letterSpacing: -0.3,
+                        )),
+                    if (device != null)
+                      Builder(builder: (context) {
+                        var list = <KDevice>[device];
+                        if (store.devicesAsync case AsyncData(value: final v)) {
+                          list = v;
+                        }
+                        if (list.length <= 1) {
+                          return Text(device.id,
+                              style: GoogleFonts.workSans(
+                                fontSize: 10.sp,
+                                color: kFigmaWhite.withValues(alpha: 0.8),
+                                fontWeight: FontWeight.w500,
+                              ));
+                        }
+                        return PopupMenuButton<String>(
+                          color: Theme.of(context).cardTheme.color,
+                          offset: Offset(0, 24.h),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12.r)),
+                          onSelected: (val) {
+                            if (val != device.id) store.switchDevice(val);
+                          },
+                          itemBuilder: (context) => list
+                              .map((d) => PopupMenuItem(
+                                    value: d.id,
+                                    child: Text(d.id,
+                                        style: GoogleFonts.workSans(
+                                          color: d.id == device.id
+                                              ? kFigmaTerracotta
+                                              : Theme.of(context).textTheme.bodyLarge?.color,
+                                          fontWeight: d.id == device.id
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        )),
+                                  ))
+                              .toList(),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(device.id,
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 10.sp,
+                                    color: kFigmaWhite.withValues(alpha: 0.8),
+                                    fontWeight: FontWeight.w500,
+                                  )),
+                              SizedBox(width: 2.w),
+                              Icon(Icons.expand_more_rounded,
+                                  color: kFigmaWhite.withValues(alpha: 0.8), size: 14.sp),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+                const Spacer(),
+                if (device != null)
+                  IconButton(
+                    icon: Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
+                    onPressed: () => showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => const QrPairingSheet(),
+                    ),
                   ),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    IconButton(
+                      icon: Icon(Icons.notifications_none_rounded, color: kFigmaWhite),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const NotificationsScreen()),
+                      ),
+                    ),
+                    if (store.unreadCount > 0)
+                      Positioned(
+                        right: 6.w,
+                        top: 6.h,
+                        child: Container(
+                          padding: EdgeInsets.all(3.w),
+                          decoration: const BoxDecoration(
+                              color: kFigmaDanger, shape: BoxShape.circle),
+                          child: Text(
+                            '${store.unreadCount}',
+                            style: TextStyle(
+                                color: kFigmaWhite,
+                                fontSize: 8.sp,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
-            Container(
-              padding: EdgeInsets.all(8.w),
-              decoration: BoxDecoration(
-                color: kNeonCyan.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
+          ),
+          SizedBox(height: 32.h),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(timeIcon, color: kFigmaWhite.withValues(alpha: 0.8), size: 16.sp),
+              SizedBox(width: 8.w),
+              Text(
+                greetingText.toUpperCase(),
+                style: GoogleFonts.workSans(
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.w800,
+                  color: kFigmaWhite.withValues(alpha: 0.8),
+                  letterSpacing: 1.2,
+                ),
               ),
-              child: Icon(
-                Icons.calendar_month_rounded, 
-                color: kNeonCyan, 
-                size: 24.sp,
-              ),
+            ],
+          ).animate().fade(delay: 100.ms),
+          SizedBox(height: 8.h),
+          Text(
+            'IT\'S ${dayName.toUpperCase()}',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.fraunces(
+              fontSize: 44.sp,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.5,
+              color: kFigmaWhite,
+              height: 1.0,
             ),
-          ],
-        ),
+          ).animate().fade(delay: 200.ms).scale(begin: const Offset(0.95, 0.95)),
+        ],
       ),
-    ));
+    );
+
+    final widgets = <Widget>[];
 
 
-    // ── Kitchen Metrics ────────────────────────────────────────────────────
-    if (store.scoreAsync case AsyncData(value: final score)) {
+    // ── Quick Stats ────────────────────────────────────────────────────────
+    final inventory = store.inventoryAsync is AsyncData<List<KMaterialStock>> 
+        ? (store.inventoryAsync as AsyncData<List<KMaterialStock>>).value 
+        : <KMaterialStock>[];
+    
+    final activity = store.activityAsync is AsyncData<List<KEvent>> 
+        ? (store.activityAsync as AsyncData<List<KEvent>>).value 
+        : <KEvent>[];
+
+    if (inventory.isNotEmpty || activity.isNotEmpty) {
       widgets.addAll([
-        QuickStatsRow(score: score),
+        QuickStatsRow(inventory: inventory, activity: activity),
         SizedBox(height: 16.h),
       ]);
-    } else if (store.scoreAsync case AsyncLoading()) {
+    } else if (store.inventoryAsync is AsyncLoading) {
       widgets.addAll([
         ShimmerBlock(height: 56.h, radius: 12.r),
         SizedBox(height: 16.h),
@@ -314,8 +328,7 @@ class _HomeTabState extends State<HomeTab> {
     // ── Section header ─────────────────────────────────────────────────────
     widgets.add(Padding(
       padding: EdgeInsets.only(bottom: 8.h),
-      child: Text('Materials',
-          style: Theme.of(context).textTheme.titleLarge),
+      child: const FigmaSectionHeader(title: 'Materials'),
     ));
 
     // ── Material cards ─────────────────────────────────────────────────────
@@ -332,9 +345,11 @@ class _HomeTabState extends State<HomeTab> {
           icon: Icons.kitchen_outlined,
           title: 'No materials tracked',
           subtitle: 'Configure sensor labels on your device to start tracking.',
-          onAction: () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => DeviceSetupScreen(device: store.activeDevice!),
-          )),
+          onAction: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => DeviceSetupScreen(device: store.activeDevice!),
+              )),
           actionLabel: 'Configure',
         ));
 
@@ -350,10 +365,12 @@ class _HomeTabState extends State<HomeTab> {
 
         for (int i = 0; i < list.length; i++) {
           final stock = list[i];
-          final pred = predictions.where((p) => p.material == stock.name).firstOrNull;
-          final liveW = (live != null && device != null && i < live.weights.length)
-              ? live.weights[i]
-              : null;
+          final pred =
+              predictions.where((p) => p.material == stock.name).firstOrNull;
+          final liveW =
+              (live != null && device != null && i < live.weights.length)
+                  ? live.weights[i]
+                  : null;
           widgets.addAll([
             MaterialStockCard(
               stock: stock,
@@ -373,10 +390,22 @@ class _HomeTabState extends State<HomeTab> {
           onAction: _refresh,
         ));
 
-      case _: {}
+      case _:
+        {}
     }
 
-    return widgets;
+    return [
+      header,
+      Transform.translate(
+        offset: Offset(0, -32.h),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24.w),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: widgets,
+          ),
+        ),
+      ),
+    ];
   }
 }
-

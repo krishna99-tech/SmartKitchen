@@ -1,16 +1,20 @@
 import 'dart:ui';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/colors.dart';
+import 'figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
-/// Glassmorphic card container used throughout KitchenOS
+// ─────────────────────────────────────────────────────────────────────────────
+// GlassCard — warm farmhouse glassmorphism
+// ─────────────────────────────────────────────────────────────────────────────
+
 class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
   final Color? borderColor;
-  final Gradient? gradient;
   final double? width;
   final double? height;
   final VoidCallback? onTap;
@@ -21,7 +25,6 @@ class GlassCard extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.radius = 20,
     this.borderColor,
-    this.gradient,
     this.width,
     this.height,
     this.onTap,
@@ -30,48 +33,44 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final border = borderColor ??
-        (isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFE0DCFF));
-    final bg = isDark
-        ? Colors.white.withValues(alpha: 0.04)
-        : Colors.white.withValues(alpha: 0.7);
 
-    Widget card = Material(
-      type: MaterialType.transparency,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            width: width,
-            height: height,
-            padding: padding == EdgeInsets.zero ? EdgeInsets.all(16.w) : padding,
-            decoration: BoxDecoration(
-              gradient: gradient,
-              color: gradient == null ? bg : null,
-              borderRadius: BorderRadius.circular(radius.r),
-              border: Border.all(color: border, width: 1.w),
+    Widget card = ClipRRect(
+      borderRadius: BorderRadius.circular(radius.r),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          width: width,
+          height: height,
+          padding: padding == EdgeInsets.zero ? EdgeInsets.all(20.w) : padding,
+          decoration: BoxDecoration(
+            color: isDark
+                ? kFigmaDarkCard.withValues(alpha: 0.85)
+                : kFigmaWhite.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(radius.r),
+            border: Border.all(
+              color: borderColor ??
+                  (isDark
+                      ? kFigmaDarkLine.withValues(alpha: 0.7)
+                      : kFigmaLine.withValues(alpha: 0.7)),
+              width: 1,
             ),
-            child: child,
           ),
+          child: child,
         ),
       ),
     );
 
     if (onTap != null) {
-      card = Semantics(
-        button: true,
-        enabled: true,
-        child: GestureDetector(onTap: onTap, child: card),
-      );
+      card = GestureDetector(onTap: onTap, child: card);
     }
     return card;
   }
 }
 
-/// Neon-glowing accent pill badge
+// ─────────────────────────────────────────────────────────────────────────────
+// NeonBadge  → now FigmaBadge-style warm pill
+// ─────────────────────────────────────────────────────────────────────────────
+
 class NeonBadge extends StatelessWidget {
   final String label;
   final Color color;
@@ -85,27 +84,27 @@ class NeonBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(30.r),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.25), width: 1),
       ),
-      child: Semantics(
-        label: 'Badge: $label',
-        child: Text(
-          label,
-          style: TextStyle(
-            color: color,
-            fontSize: 11.sp,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.3,
-          ),
+      child: Text(
+        label.toUpperCase(),
+        style: GoogleFonts.workSans(
+          color: color,
+          fontSize: 10.sp,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
         ),
       ),
     );
   }
 }
 
-/// Circular progress arc with gradient
+// ─────────────────────────────────────────────────────────────────────────────
+// ArcProgress — terracotta progress, kFigmaLine track
+// ─────────────────────────────────────────────────────────────────────────────
+
 class ArcProgress extends StatelessWidget {
-  final double fraction; // 0–1
+  final double fraction;
   final double size;
   final double strokeWidth;
   final Color trackColor;
@@ -117,14 +116,15 @@ class ArcProgress extends StatelessWidget {
     required this.fraction,
     this.size = 80,
     this.strokeWidth = 8,
-    this.trackColor = const Color(0xFF1E2840),
-    this.progressColors = const [kNeonViolet, kNeonCyan],
+    this.trackColor = kFigmaLine,
+    this.progressColors = const [kFigmaTerracotta, kFigmaTerraDeep],
     this.center,
   });
 
   @override
   Widget build(BuildContext context) {
     final s = size.w;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: s,
       height: s,
@@ -136,7 +136,7 @@ class ArcProgress extends StatelessWidget {
             painter: _ArcPainter(
               fraction: fraction.clamp(0.0, 1.0),
               strokeWidth: strokeWidth,
-              trackColor: trackColor,
+              trackColor: isDark ? kFigmaDarkLine : trackColor,
               progressColors: progressColors,
             ),
           ),
@@ -166,9 +166,8 @@ class _ArcPainter extends CustomPainter {
         strokeWidth / 2, strokeWidth / 2,
         size.width - strokeWidth, size.height - strokeWidth);
 
-    // Track
     canvas.drawArc(
-      rect, -3.14 / 2, 2 * 3.14, false,
+      rect, -math.pi / 2, 2 * math.pi, false,
       Paint()
         ..color = trackColor
         ..strokeWidth = strokeWidth
@@ -178,28 +177,29 @@ class _ArcPainter extends CustomPainter {
 
     if (fraction <= 0) return;
 
-    // Progress (gradient)
     final paint = Paint()
       ..shader = SweepGradient(
         colors: progressColors,
         startAngle: 0,
-        endAngle: 2 * 3.14159,
-        transform: const GradientRotation(-3.14159 / 2),
+        endAngle: 2 * math.pi,
+        transform: const GradientRotation(-math.pi / 2),
       ).createShader(rect)
       ..strokeWidth = strokeWidth
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawArc(rect, -3.14 / 2, 2 * 3.14 * fraction, false, paint);
+    canvas.drawArc(rect, -math.pi / 2, 2 * math.pi * fraction, false, paint);
   }
 
   @override
   bool shouldRepaint(_ArcPainter old) =>
-      old.fraction != fraction ||
-      old.progressColors != progressColors;
+      old.fraction != fraction || old.progressColors != progressColors;
 }
 
-/// Linear progress bar with rounded ends
+// ─────────────────────────────────────────────────────────────────────────────
+// KProgressBar — terracotta fill, cream2 track
+// ─────────────────────────────────────────────────────────────────────────────
+
 class KProgressBar extends StatelessWidget {
   final double fraction;
   final Color? color;
@@ -210,109 +210,36 @@ class KProgressBar extends StatelessWidget {
     super.key,
     required this.fraction,
     this.color,
-    this.height = 18,
-    this.radius = 18,
+    this.height = 8,
+    this.radius = 4,
   });
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? kNeonViolet;
+    final c = color ?? kFigmaTerracotta;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final h = height.h;
-    final r = radius.r;
+    final track = isDark ? kFigmaDarkLine : kFigmaLine;
 
     return LayoutBuilder(builder: (ctx, constraints) {
       final liquidWidth = constraints.maxWidth * fraction.clamp(0.0, 1.0);
-      
       return Stack(
         children: [
-          // ── Glass Tube (Empty Backing) ──
           Container(
-            height: h,
+            height: height.h,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(
-                color: isDark ? Colors.white.withValues(alpha: 0.2) : Colors.black.withValues(alpha: 0.1),
-                width: 1.5,
-              ),
+              color: track,
+              borderRadius: BorderRadius.circular(radius.r),
             ),
           ),
-          
-          // ── Liquid Fill ──
           AnimatedContainer(
-            duration: const Duration(milliseconds: 1400),
-            curve: Curves.elasticOut, // Elastic bounce to simulate liquid sloshing
-            height: h,
+            duration: const Duration(milliseconds: 800),
+            curve: Curves.easeOutCubic,
+            height: height.h,
             width: liquidWidth,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              gradient: LinearGradient(
-                colors: [
-                  c.withValues(alpha: 0.6),
-                  c,
-                ],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: c.withValues(alpha: 0.5),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                // Top white reflection (liquid gloss)
-                Positioned(
-                  top: 2.h,
-                  left: 6.w,
-                  right: 12.w,
-                  height: h * 0.3,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10.r),
-                    ),
-                  ),
-                ),
-                // Liquid surface meniscus highlight
-                if (liquidWidth > 16.w)
-                  Positioned(
-                    right: 2.w,
-                    top: 2.h,
-                    bottom: 2.h,
-                    width: 4.w,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(4.r),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          
-          // ── Overlaid Glass Glare (3D Cylinder lighting) ──
-          Container(
-            height: h,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              gradient: LinearGradient(
-                colors: [
-                  Colors.white.withValues(alpha: 0.25),
-                  Colors.transparent,
-                  Colors.black.withValues(alpha: 0.15),
-                ],
-                stops: const [0.0, 0.4, 1.0],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
+              borderRadius: BorderRadius.circular(radius.r),
+              color: c,
             ),
           ),
         ],
@@ -321,7 +248,10 @@ class KProgressBar extends StatelessWidget {
   }
 }
 
-/// A 3D glass bowl filled with animated liquid waves
+// ─────────────────────────────────────────────────────────────────────────────
+// LiquidBowl — warm farmhouse liquid animation
+// ─────────────────────────────────────────────────────────────────────────────
+
 class LiquidBowl extends StatefulWidget {
   final double fraction;
   final Color color;
@@ -340,13 +270,16 @@ class LiquidBowl extends StatefulWidget {
   State<LiquidBowl> createState() => _LiquidBowlState();
 }
 
-class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateMixin {
+class _LiquidBowlState extends State<LiquidBowl>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000))..repeat();
+    _ctrl = AnimationController(
+            vsync: this, duration: const Duration(milliseconds: 2000))
+        ..repeat();
   }
 
   @override
@@ -357,30 +290,18 @@ class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final s = widget.size.w;
-    
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       width: s,
       height: s,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.1),
-          width: 2.w,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: isDark ? kFigmaDarkLine : kFigmaLine,
       ),
       child: Stack(
         children: [
-          // The liquid wave animation
           ClipOval(
             child: AnimatedBuilder(
               animation: _ctrl,
@@ -396,48 +317,7 @@ class _LiquidBowlState extends State<LiquidBowl> with SingleTickerProviderStateM
               },
             ),
           ),
-          
-          // Glass Glare (3D sphere effect)
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  Colors.white.withValues(alpha: 0.4),
-                  Colors.white.withValues(alpha: 0.0),
-                ],
-                center: const Alignment(-0.3, -0.5),
-                radius: 0.8,
-              ),
-            ),
-          ),
-          
-          if (widget.child != null)
-            Center(child: widget.child!),
-          
-          // Glossy highlight top-left
-          Positioned(
-            top: s * 0.05,
-            left: s * 0.1,
-            width: s * 0.4,
-            height: s * 0.25,
-            child: Transform.rotate(
-              angle: -0.6,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(s),
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0.6),
-                      Colors.white.withValues(alpha: 0.0),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          if (widget.child != null) Center(child: widget.child!),
         ],
       ),
     );
@@ -449,39 +329,43 @@ class _LiquidPainter extends CustomPainter {
   final Color color;
   final double phase;
 
-  _LiquidPainter({required this.fraction, required this.color, required this.phase});
+  _LiquidPainter(
+      {required this.fraction, required this.color, required this.phase});
 
   @override
   void paint(Canvas canvas, Size size) {
     if (fraction <= 0) return;
 
     final paint1 = Paint()
-      ..color = color.withValues(alpha: 0.5)
+      ..color = color.withValues(alpha: 0.25)
       ..style = PaintingStyle.fill;
-      
     final paint2 = Paint()
-      ..color = color
+      ..color = color.withValues(alpha: 0.85)
       ..style = PaintingStyle.fill;
 
-    // We add a tiny offset so at fraction 0 or 1 it doesn't clip awkwardly, but it looks fine natively
     final baseHeight = size.height * (1 - fraction);
-    final amplitude = size.height * 0.06;
+    final amplitude = size.height * 0.045;
 
-    // Draw back wave (offset by Pi)
     final path1 = Path();
     path1.moveTo(0, size.height);
     for (double i = 0; i <= size.width; i += 2) {
-      path1.lineTo(i, baseHeight + math.sin((i / size.width * 2 * math.pi) + phase + math.pi) * amplitude);
+      path1.lineTo(
+          i,
+          baseHeight +
+              math.sin((i / size.width * 2 * math.pi) + phase + math.pi) *
+                  amplitude);
     }
     path1.lineTo(size.width, size.height);
     path1.close();
     canvas.drawPath(path1, paint1);
 
-    // Draw front wave
     final path2 = Path();
     path2.moveTo(0, size.height);
     for (double i = 0; i <= size.width; i += 2) {
-      path2.lineTo(i, baseHeight + math.sin((i / size.width * 2 * math.pi) + phase) * amplitude);
+      path2.lineTo(
+          i,
+          baseHeight +
+              math.sin((i / size.width * 2 * math.pi) + phase) * amplitude);
     }
     path2.lineTo(size.width, size.height);
     path2.close();
@@ -489,10 +373,14 @@ class _LiquidPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LiquidPainter old) => fraction != old.fraction || color != old.color || phase != old.phase;
+  bool shouldRepaint(_LiquidPainter old) =>
+      fraction != old.fraction || color != old.color || phase != old.phase;
 }
 
-/// Shimmer loading placeholder block
+// ─────────────────────────────────────────────────────────────────────────────
+// ShimmerBlock — warm cream shimmer
+// ─────────────────────────────────────────────────────────────────────────────
+
 class ShimmerBlock extends StatefulWidget {
   final double width;
   final double height;
@@ -502,7 +390,7 @@ class ShimmerBlock extends StatefulWidget {
     super.key,
     this.width = double.infinity,
     this.height = 60,
-    this.radius = 12,
+    this.radius = 16,
   });
 
   @override
@@ -519,9 +407,9 @@ class _ShimmerBlockState extends State<ShimmerBlock>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 1500),
     )..repeat();
-    _anim = Tween<double>(begin: -1, end: 2).animate(
+    _anim = Tween<double>(begin: -1.5, end: 2.5).animate(
       CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
     );
   }
@@ -535,13 +423,14 @@ class _ShimmerBlockState extends State<ShimmerBlock>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final base = isDark ? kSurface02 : const Color(0xFFE8E4FF);
-    final shine = isDark ? kSurface03 : Colors.white;
+    final base = isDark ? kFigmaDarkCard : kFigmaCream2;
+    final shine = isDark ? kFigmaDarkElevated : kFigmaLine;
 
     return AnimatedBuilder(
       animation: _anim,
       builder: (_, __) => Container(
-        width: widget.width == double.infinity ? double.infinity : widget.width.w,
+        width:
+            widget.width == double.infinity ? double.infinity : widget.width.w,
         height: widget.height.h,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(widget.radius.r),
@@ -556,7 +445,10 @@ class _ShimmerBlockState extends State<ShimmerBlock>
   }
 }
 
-/// Full-page loading skeleton for dashboard
+// ─────────────────────────────────────────────────────────────────────────────
+// DashboardSkeleton
+// ─────────────────────────────────────────────────────────────────────────────
+
 class DashboardSkeleton extends StatelessWidget {
   const DashboardSkeleton({super.key});
 
@@ -567,41 +459,43 @@ class DashboardSkeleton extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShimmerBlock(height: 100.h, radius: 20.r),
+          ShimmerBlock(height: 90.h, radius: 18.r),
           SizedBox(height: 16.h),
           Row(children: [
-            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
+            Expanded(child: ShimmerBlock(height: 110.h, radius: 18.r)),
             SizedBox(width: 12.w),
-            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
-          ]),
-          SizedBox(height: 12.h),
-          Row(children: [
-            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
+            Expanded(child: ShimmerBlock(height: 110.h, radius: 18.r)),
             SizedBox(width: 12.w),
-            Expanded(child: ShimmerBlock(height: 120.h, radius: 20.r)),
+            Expanded(child: ShimmerBlock(height: 110.h, radius: 18.r)),
+            SizedBox(width: 12.w),
+            Expanded(child: ShimmerBlock(height: 110.h, radius: 18.r)),
           ]),
           SizedBox(height: 16.h),
-          ShimmerBlock(height: 80.h, radius: 16.r),
+          ShimmerBlock(height: 140.h, radius: 18.r),
           SizedBox(height: 12.h),
-          ShimmerBlock(height: 80.h, radius: 16.r),
+          ShimmerBlock(height: 140.h, radius: 18.r),
         ],
       ),
     );
   }
 }
 
-/// Pulsing live indicator dot
+// ─────────────────────────────────────────────────────────────────────────────
+// LiveDot — terracotta pulsing indicator
+// ─────────────────────────────────────────────────────────────────────────────
+
 class LiveDot extends StatefulWidget {
   final Color color;
   final double size;
 
-  const LiveDot({super.key, this.color = kNeonGreen, this.size = 10});
+  const LiveDot({super.key, this.color = kFigmaTerracotta, this.size = 8});
 
   @override
   State<LiveDot> createState() => _LiveDotState();
 }
 
-class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
+class _LiveDotState extends State<LiveDot>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
 
   @override
@@ -609,7 +503,7 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 1100),
     )..repeat(reverse: true);
   }
 
@@ -632,9 +526,9 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
           color: widget.color,
           boxShadow: [
             BoxShadow(
-              color: widget.color.withValues(alpha: _ctrl.value * 0.7),
-              blurRadius: s * 1.5,
-              spreadRadius: s * 0.3 * _ctrl.value,
+              color: widget.color.withValues(alpha: _ctrl.value * 0.55),
+              blurRadius: s * 2,
+              spreadRadius: s * 0.25 * _ctrl.value,
             ),
           ],
         ),
@@ -643,7 +537,10 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Empty state illustration
+// ─────────────────────────────────────────────────────────────────────────────
+// EmptyState — warm farmhouse illustration
+// ─────────────────────────────────────────────────────────────────────────────
+
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -662,25 +559,52 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final iconColor = isDark ? kFigmaCream2 : kFigmaLine;
+
     return Center(
       child: Padding(
         padding: EdgeInsets.all(40.w),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 64.sp, color: cs.onSurfaceVariant.withValues(alpha: 0.4)),
-            SizedBox(height: 20.h),
-            Text(title,
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center),
+            Container(
+              width: 88.w,
+              height: 88.w,
+              decoration: BoxDecoration(
+                color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                shape: BoxShape.circle,
+                border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+              ),
+              child: Icon(icon, size: 40.sp, color: iconColor),
+            ),
+            SizedBox(height: 24.h),
+            Text(
+              title,
+              style: GoogleFonts.fraunces(
+                fontSize: 22.sp,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+              ),
+              textAlign: TextAlign.center,
+            ),
             SizedBox(height: 8.h),
-            Text(subtitle,
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center),
+            Text(
+              subtitle,
+              style: GoogleFonts.workSans(
+                fontSize: 14.sp,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+            ),
             if (onAction != null) ...[
-              SizedBox(height: 24.h),
-              FilledButton(onPressed: onAction, child: Text(actionLabel ?? 'Retry')),
+              SizedBox(height: 32.h),
+              FigmaPrimaryButton(
+                onPressed: onAction!,
+                text: actionLabel ?? 'Retry',
+              ),
             ],
           ],
         ),
@@ -689,7 +613,10 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Gradient header banner
+// ─────────────────────────────────────────────────────────────────────────────
+// GradientBanner — warm terracotta banner
+// ─────────────────────────────────────────────────────────────────────────────
+
 class GradientBanner extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -707,14 +634,16 @@ class GradientBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.all(20.w),
+      padding: EdgeInsets.all(24.w),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: colors,
+          colors: colors.length >= 2
+              ? colors
+              : [kFigmaTerracotta, kFigmaTerraDeep],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(24.r),
+        borderRadius: BorderRadius.circular(20.r),
       ),
       child: Row(
         children: [
@@ -722,18 +651,23 @@ class GradientBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 20.sp,
-                    )),
-                SizedBox(height: 4.h),
-                Text(subtitle,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 13.sp,
-                    )),
+                Text(
+                  title,
+                  style: GoogleFonts.fraunces(
+                    color: kFigmaWhite,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 22.sp,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.workSans(
+                    color: kFigmaWhite.withValues(alpha: 0.9),
+                    fontSize: 14.sp,
+                  ),
+                ),
               ],
             ),
           ),

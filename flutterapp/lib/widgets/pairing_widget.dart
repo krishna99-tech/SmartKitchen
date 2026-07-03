@@ -151,10 +151,10 @@ class _Corner extends StatelessWidget {
       width: 40.w, height: 40.w,
       decoration: BoxDecoration(
         border: Border(
-          top:    top  ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
-          bottom: !top ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
-          left:   left ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
-          right: !left ? BorderSide(color: kNeonCyan, width: 3.w) : BorderSide.none,
+          top:    top  ? BorderSide(color: kFigmaTerracotta, width: 3.w) : BorderSide.none,
+          bottom: !top ? BorderSide(color: kFigmaTerracotta, width: 3.w) : BorderSide.none,
+          left:   left ? BorderSide(color: kFigmaTerracotta, width: 3.w) : BorderSide.none,
+          right: !left ? BorderSide(color: kFigmaTerracotta, width: 3.w) : BorderSide.none,
         ),
         borderRadius: BorderRadius.only(
           topLeft:     (top  && left)  ? Radius.circular(16.r) : Radius.zero,
@@ -214,23 +214,23 @@ class _NoPairingScreenState extends State<NoPairingScreen> with SingleTickerProv
                 Container(
                   width: 130.w, height: 130.w,
                   decoration: BoxDecoration(
-                    gradient: kVioletGradient,
+                    color: kFigmaTerracotta,
                     borderRadius: BorderRadius.circular(32.r),
                     boxShadow: [
                       BoxShadow(
-                        color: kNeonViolet.withValues(alpha: 0.4),
+                        color: kFigmaTerracotta.withValues(alpha: 0.2),
                         blurRadius: 40.r,
                         spreadRadius: 5.r,
                         offset: Offset(0, 15.h),
                       ),
                     ],
                   ),
-                  child: Icon(Icons.kitchen_rounded, color: Colors.white, size: 60.sp),
+                  child: Icon(Icons.kitchen_rounded, color: kFigmaWhite, size: 60.sp),
                 ),
                 SizedBox(height: 40.h),
                 Text(
                   'Welcome to KitchenOS',
-                  style: TextStyle(fontSize: 28.sp, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                  style: Theme.of(context).textTheme.headlineMedium,
                   textAlign: TextAlign.center,
                 ),
                 SizedBox(height: 16.h),
@@ -260,17 +260,17 @@ class _NoPairingScreenState extends State<NoPairingScreen> with SingleTickerProv
                       decoration: BoxDecoration(
                         color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(24.r),
-                        border: Border.all(color: kNeonCyan.withValues(alpha: 0.4), width: 2.w),
+                        border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.4), width: 2.w),
                         boxShadow: [
                           BoxShadow(
-                            color: kNeonCyan.withValues(alpha: 0.2),
+                            color: kFigmaTerracotta.withValues(alpha: 0.2),
                             blurRadius: 25.r,
                             spreadRadius: 5.r,
                             offset: Offset(0, 10.h),
                           ),
                         ],
                       ),
-                      child: Icon(Icons.qr_code_scanner_rounded, color: kNeonCyan, size: 40.sp),
+                      child: Icon(Icons.qr_code_scanner_rounded, color: kFigmaTerracotta, size: 40.sp),
                     ),
                   ),
                 ),
@@ -278,7 +278,7 @@ class _NoPairingScreenState extends State<NoPairingScreen> with SingleTickerProv
                 Text(
                   'TAP TO SCAN',
                   style: TextStyle(
-                    color: kNeonCyan,
+                    color: kFigmaTerracotta,
                     fontWeight: FontWeight.w800,
                     fontSize: 12.sp,
                     letterSpacing: 1.5,

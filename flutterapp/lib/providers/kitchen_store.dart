@@ -100,46 +100,6 @@ class KitchenStore extends ChangeNotifier {
   Async<List<KShoppingItem>> _shopping = const AsyncIdle();
   Async<List<KShoppingItem>> get shoppingAsync => _shopping;
 
-  Async<KKitchenScore> _score = const AsyncIdle();
-  Async<KKitchenScore> get scoreAsync {
-    if (_score case AsyncData(value: final s)) {
-      double today = 0;
-      double week = 0;
-      int lowCount = 0;
-      int limitBreachCount = 0;
-
-      if (_inventory case AsyncData(value: final inv)) {
-        for (final i in inv) {
-          today += i.usedTodayGrams;
-          week += i.usedThisWeekGrams;
-          if (i.inventoryLevel == InventoryLevel.critical ||
-              i.inventoryLevel == InventoryLevel.low) {
-            lowCount++;
-          }
-          if (i.weeklyLimitBreached) limitBreachCount++;
-        }
-      }
-
-      int refills = 0;
-      int cooking = 0;
-      if (_activity case AsyncData(value: final act)) {
-        for (final a in act) {
-          if (a.type == 'refill') refills++;
-          if (a.type == 'consumption') cooking++;
-        }
-      }
-
-      return AsyncData(s.copyWith(
-        usedTodayGrams: today,
-        usedWeekGrams: week,
-        lowStockCount: lowCount,
-        limitBreachCount: limitBreachCount,
-        refillsThisMonth: refills,
-        cookingSessionsThisMonth: cooking,
-      ));
-    }
-    return _score;
-  }
 
   // ── Notifications ─────────────────────────────────────────────────────────
   final List<KNotification> _notifications = [];
@@ -208,21 +168,6 @@ class KitchenStore extends ChangeNotifier {
         _consumption = AsyncData(updatedList);
       }
 
-      // Mutate Kitchen Score locally
-      if (_score case AsyncData(value: final s)) {
-        final amount = (reading.amount ?? 0).abs();
-        if (reading.type == 'consumption') {
-          _score = AsyncData(s.copyWith(
-            usedTodayGrams: s.usedTodayGrams + amount,
-            usedWeekGrams: s.usedWeekGrams + amount,
-            usedMonthGrams: s.usedMonthGrams + amount,
-          ));
-        } else if (reading.type == 'refill') {
-          _score = AsyncData(s.copyWith(
-            refillsThisMonth: s.refillsThisMonth + 1,
-          ));
-        }
-      }
 
       if (reading.type == 'consumption' || reading.type == 'refill' || reading.type == 'tare') {
         final action = reading.type == 'tare' ? 'Zeroed' : (reading.type == 'consumption' ? 'Used' : 'Refilled');
@@ -321,6 +266,15 @@ class KitchenStore extends ChangeNotifier {
   // ── Auth ──────────────────────────────────────────────────────────────────
 
   Future<void> signOut() async {
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) {
+        await api.unregisterFcmToken(token);
+      }
+    } catch (e) {
+      debugPrint('[FCM] Error unregistering token on logout: $e');
+    }
+
     api.disconnectLive();
     _devices     = const AsyncIdle();
     _inventory   = const AsyncIdle();
@@ -328,7 +282,6 @@ class KitchenStore extends ChangeNotifier {
     _consumption = const AsyncIdle();
     _predictions = const AsyncIdle();
     _shopping    = const AsyncIdle();
-    _score       = const AsyncIdle();
     _liveReading = null;
     _activeDeviceId = null;
     notifyListeners();
@@ -438,7 +391,6 @@ class KitchenStore extends ChangeNotifier {
       _loadConsumption('week'),
       _loadPredictions(),
       _loadShopping(),
-      _loadScore(),
     ]);
     await _storage.write(key: 'active_device', value: id);
   }
@@ -450,7 +402,6 @@ class KitchenStore extends ChangeNotifier {
     _consumption  = const AsyncLoading();
     _predictions  = const AsyncLoading();
     _shopping     = const AsyncLoading();
-    _score        = const AsyncLoading();
   }
 
   Future<void> pairDevice(String deviceId, int sensorCount) async {
@@ -638,17 +589,7 @@ class KitchenStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadScore() async {
-    final id = _activeDeviceId;
-    if (id == null) return;
-    try {
-      final s = await api.fetchKitchenScore(id);
-      _score = s != null ? AsyncData(s) : const AsyncError('No data');
-    } catch (e) {
-      _score = AsyncError(e.toString());
-    }
-    notifyListeners();
-  }
+
 
   /// Full refresh (call on pull-to-refresh)
   Future<void> refreshAll() async {
@@ -664,7 +605,6 @@ class KitchenStore extends ChangeNotifier {
       _loadConsumption('week'),
       _loadPredictions(),
       _loadShopping(),
-      _loadScore(),
     ]);
   }
 

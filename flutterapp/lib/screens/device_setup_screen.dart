@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
-import '../widgets/kit.dart';
+import '../widgets/figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'tare_sync_screen.dart';
@@ -72,28 +72,47 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? kSurface00 : kLightBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text('Configure Device',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.sp)),
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.sp, color: Theme.of(context).textTheme.headlineLarge?.color ?? kFigmaCharcoal)),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        iconTheme: const IconThemeData(color: kFigmaCharcoal),
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.all(20.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const GradientBanner(
-              title: 'Set Up Your Scale',
-              subtitle: 'Name each sensor and set optional weekly health limits.',
-              colors: [kNeonViolet, kNeonCyan],
+            FigmaCard(
+              padding: EdgeInsets.all(20.w),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Set Up Your Scale',
+                    style: TextStyle(
+                      fontSize: 20.sp,
+                      fontWeight: FontWeight.w800,
+                      color: kFigmaTerracotta,
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    'Name each sensor and set optional weekly health limits.',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      color: kFigmaCharcoalSoft,
+                    ),
+                  ),
+                ],
+              ),
             ),
             SizedBox(height: 24.h),
 
             ...List.generate(_sensors.length, (i) {
-              final accent = materialAccent(i);
+              final accent = figmaMaterialAccent(i);
               return Padding(
                 padding: EdgeInsets.only(bottom: 20.h),
                 child: _SensorConfigCard(
@@ -111,18 +130,10 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
 
             SizedBox(
               width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? SizedBox(
-                        width: 16.w, height: 16.w,
-                        child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_saving ? 'Saving…' : 'Save Configuration'),
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(double.infinity, 54.h),
-                ),
+              child: FigmaPrimaryButton(
+                onPressed: _saving ? () {} : _save,
+                isLoading: _saving,
+                text: _saving ? 'Saving…' : 'Save Configuration',
               ),
             ),
           ],
@@ -180,9 +191,8 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GlassCard(
-      borderColor: widget.accent.withValues(alpha: 0.3),
+    return FigmaCard(
+      padding: EdgeInsets.all(16.w),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -190,22 +200,22 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
             Container(
               width: 32.w, height: 32.w,
               decoration: BoxDecoration(
-                color: widget.accent,
-                borderRadius: BorderRadius.circular(9.r),
+                color: widget.accent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8.r),
               ),
               child: Center(
                 child: Text(
                   '${widget.index + 1}',
                   style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.sp),
+                      color: widget.accent, fontWeight: FontWeight.w800, fontSize: 14.sp),
                 ),
               ),
             ),
             SizedBox(width: 10.w),
             Text('Sensor ${widget.index + 1}',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp)),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp, color: kFigmaCharcoal)),
           ]),
-          SizedBox(height: 14.h),
+          SizedBox(height: 16.h),
 
           // Material name
           TextField(
@@ -215,10 +225,22 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
               labelText: 'Material Name',
               hintText: 'e.g. Salt, Sugar, Flour',
               prefixIcon: Icon(Icons.label_outline, color: widget.accent, size: 20.sp),
+              filled: true,
+              fillColor: kFigmaCream2,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: const BorderSide(color: kFigmaLine),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: const BorderSide(color: kFigmaLine),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: BorderSide(color: widget.accent, width: 1.5),
+              ),
             ),
           ),
-          SizedBox(height: 12.h),
-
           SizedBox(height: 12.h),
 
           // Weekly health limit
@@ -229,21 +251,38 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
             decoration: InputDecoration(
               labelText: 'Weekly Health Limit (grams) — optional',
               hintText: 'Leave blank for no limit',
-              prefixIcon: Icon(Icons.favorite_outline, color: kHealthGood, size: 20.sp),
+              prefixIcon: Icon(Icons.favorite_outline, color: kFigmaSage, size: 20.sp),
               suffixText: 'g/week',
+              filled: true,
+              fillColor: kFigmaCream2,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: const BorderSide(color: kFigmaLine),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: const BorderSide(color: kFigmaLine),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: BorderSide(color: widget.accent, width: 1.5),
+              ),
             ),
           ),
 
-          SizedBox(height: 10.h),
+          SizedBox(height: 12.h),
           Row(
             children: [
-              Icon(Icons.info_outline, size: 14.sp, color: isDark ? kTextSecDark : kTextSecLight),
+              Icon(Icons.info_outline, size: 14.sp, color: kFigmaCharcoalSoft),
               SizedBox(width: 6.w),
               Expanded(
                 child: Text(
                   'Set a weekly limit to track healthy usage. '
                   'You\'ll get alerts when you approach or exceed it.',
-                  style: Theme.of(context).textTheme.labelSmall,
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    color: kFigmaCharcoalSoft,
+                  ),
                 ),
               ),
             ],

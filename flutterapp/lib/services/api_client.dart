@@ -74,6 +74,17 @@ class KApiClient {
     });
   }
 
+  Future<http.Response> _delete(String path, Map<String, dynamic> body,
+      {String? deviceId}) {
+    return _withRetry(() async {
+      final h = await _headers(deviceId: deviceId);
+      return _http
+          .delete(Uri.parse('$_httpBase$path'),
+              headers: h, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+    });
+  }
+
   Future<T> _withRetry<T>(Future<T> Function() fn) => retry(
         fn,
         retryIf: (e) => e is SocketException || e is TimeoutException,
@@ -531,6 +542,10 @@ class KApiClient {
   Future<void> registerFcmToken(String token, {String? deviceId}) async {
     await _post('kitchenos/v1/fcm-token',
         {'token': token, if (deviceId != null) 'deviceId': deviceId});
+  }
+
+  Future<void> unregisterFcmToken(String token) async {
+    await _delete('kitchenos/v1/fcm-token', {'token': token});
   }
 
   // ══════════════════════════════════════════════════════════════════════════
