@@ -47,7 +47,16 @@ async function handleAlert(event) {
     const ownerId = devRes.Item.ownerId;
     const res = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
     
-    if (res.Item && res.Item.token) {
+    let userTokens = [];
+    if (res.Item) {
+        if (res.Item.tokens) {
+            userTokens = Array.from(res.Item.tokens);
+        } else if (res.Item.token) {
+            userTokens = [res.Item.token];
+        }
+    }
+    
+    if (userTokens.length > 0) {
         let title = "KitchenOS Update";
         let body = "";
 
@@ -73,10 +82,10 @@ async function handleAlert(event) {
                 title,
                 body
             },
-            token: res.Item.token
+            tokens: userTokens
         };
-        await admin.messaging().send(message);
-        console.log(`Sent push notification: ${title} - ${body}`);
+        await admin.messaging().sendEachForMulticast(message);
+        console.log(`Sent push notification to ${userTokens.length} devices: ${title} - ${body}`);
         return { statusCode: 200, body: "Alert sent" };
     }
     return { statusCode: 404, body: "Token not found" };
@@ -107,7 +116,16 @@ async function handleDailyReminder(event) {
         return { statusCode: 200, body: "No tokens found." };
     }
 
-    const tokens = users.map(u => u.token).filter(t => t);
+    let allTokens = [];
+    users.forEach(u => {
+        if (u.tokens) {
+            allTokens.push(...Array.from(u.tokens));
+        } else if (u.token) {
+            allTokens.push(u.token);
+        }
+    });
+
+    const tokens = allTokens.filter(t => t);
 
     if (tokens.length > 0) {
         const message = {
@@ -172,16 +190,26 @@ async function handleWeeklyReview(event) {
 
         // Get FCM Token
         const tokenRes = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
-        if (tokenRes.Item && tokenRes.Item.token) {
+        
+        let userTokens = [];
+        if (tokenRes.Item) {
+            if (tokenRes.Item.tokens) {
+                userTokens = Array.from(tokenRes.Item.tokens);
+            } else if (tokenRes.Item.token) {
+                userTokens = [tokenRes.Item.token];
+            }
+        }
+        
+        if (userTokens.length > 0) {
             const message = {
                 notification: {
                     title: title,
                     body: summaryText.trim()
                 },
-                token: tokenRes.Item.token
+                tokens: userTokens
             };
-            await admin.messaging().send(message);
-            console.log(`Sent weekly review for device ${deviceId} to user ${ownerId}`);
+            await admin.messaging().sendEachForMulticast(message);
+            console.log(`Sent weekly review for device ${deviceId} to ${userTokens.length} devices of user ${ownerId}`);
         }
     }
 
