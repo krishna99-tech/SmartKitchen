@@ -1,5 +1,5 @@
 const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
-const { DynamoDBDocumentClient, GetCommand, PutCommand } = require("@aws-sdk/lib-dynamodb");
+const { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 
 const client = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(client);
@@ -33,7 +33,17 @@ exports.handler = async (event, context) => {
         if (path.includes('/kitchenos/v1/fcm-token') && method === 'POST') {
             const body = JSON.parse(event.body || '{}');
             if (!body.token) return respond(400, { error: "Missing token" });
-            await docClient.send(new PutCommand({ TableName: FCM_TOKEN_TABLE, Item: { userId: userId, token: body.token } }));
+            
+            // Add token to a string set so multiple devices are supported without overwriting
+            await docClient.send(new UpdateCommand({
+                TableName: FCM_TOKEN_TABLE,
+                Key: { userId: userId },
+                UpdateExpression: "ADD tokens :t",
+                ExpressionAttributeValues: {
+                    ":t": new Set([body.token])
+                }
+            }));
+            
             return respond(200, { success: true });
         }
 
