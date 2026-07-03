@@ -1,71 +1,62 @@
-# KitchenOS - Smart Kitchen Management App 🍳🚀
+# KitchenOS - Smart Kitchen Management App 🍎 Minimalist Cupertino Edition
 
-Welcome to **KitchenOS**, the ultimate enterprise-grade Smart Kitchen companion application built with Flutter. This app seamlessly blends a stunning UI/UX with a high-performance architecture, robust security, and deep native integrations.
-
----
-
-## 🌟 Key Features & Integrations
-
-Over the course of 8 intense development phases, this app has evolved into a production-ready powerhouse. Here are all the integrated features:
-
-### 1. Modern UI/UX Architecture
-* **Dark/Neon Aesthetic:** A unified, premium "Neon-Dark" theme utilizing custom color tokens (`kNeonViolet`, `kNeonCyan`) and the `Outfit` font family.
-* **Responsive Layouts:** Utilizes `flutter_screenutil` to dynamically adapt the UI across all device sizes (phones, tablets, foldables).
-* **Glassmorphism:** Custom `GlassCard` and `LiquidBowl` components that give the app a futuristic, translucent feel.
-* **Optimized Scrolling:** Heavy lists (like the Activity Timeline) are powered by `SliverChildBuilderDelegate` and lazy-loading lists to ensure a buttery-smooth 120 FPS.
-
-### 2. State Management & API
-* **Provider Pattern:** Global state is managed efficiently via the `KitchenStore` and `Provider` architecture.
-* **AWS Integration:** The `KApiClient` is configured to communicate securely with AWS endpoints, utilizing environment variables managed by `flutter_dotenv`.
-* **Asynchronous Loading:** Uses robust `AsyncValue` patterns with localized `switch` statements to gracefully handle Loading, Error, and Empty states across all tabs.
-
-### 3. Enterprise Security
-* **Encrypted Storage:** Utilizes `flutter_secure_storage` for AES_GCM encrypted persistence of authentication tokens and sensitive user data.
-* **Environment Secrets:** API keys and sensitive constants are abstracted securely into a `.env` file (ignored by version control).
-* **Algorithm Migration:** Built-in safeguards for migrating users seamlessly through encryption cipher changes.
-
-### 4. Testing & CI/CD Pipeline
-* **GitHub Actions:** Fully integrated `.github/workflows/flutter.yml` CI/CD pipeline that automatically runs the linter and test suite on every push and pull request.
-* **Unit Testing:** Comprehensive test suite validating critical utility functions (e.g., `formatWeight`, `fmtPct`).
-* **Widget Testing:** Robust automated tests verifying the behavior and rendering of custom components (like `EmptyState`).
-
-### 5. Production Polish & Error Handling
-* **Native Splash Screens:** Configured via `flutter_native_splash` for a seamless, branded boot experience on iOS and Android.
-* **Custom App Icons:** Branded launcher icons generated perfectly for all screen densities via `flutter_launcher_icons`.
-* **Global Error Handler:** A custom `ErrorWidget.builder` prevents the dreaded "Grey Screen of Death" by catching fatal UI errors gracefully.
-* **Image Caching:** Uses `cached_network_image` to aggressively cache remote assets for instant subsequent loads.
-
-### 6. App Store Readiness (a11y & l10n)
-* **Accessibility (a11y):** Core custom widgets are wrapped in `Semantics` tags to ensure flawless navigation for visually impaired users via TalkBack and VoiceOver.
-* **Internationalization (l10n):** Fully integrated with `flutter_localizations` and `.arb` files, making the app instantly translatable to any language in the world.
-
-### 7. Voice Assistant Integration (Deep Links)
-* **Siri & Google Assistant:** Configured to capture OS-level voice commands (like *"Get Inventory"*) via deep links.
-* **App Links Listener:** A background listener in `main.dart` captures custom URL schemes (`smartkitchen://voice/...`) to trigger specific actions within the app completely hands-free.
+Welcome to **KitchenOS**, a beautifully designed Smart Kitchen companion application built with Flutter. This app seamlessly blends a stunning native Apple-inspired UI/UX with high-performance state management to track your kitchen inventory, health metrics, and grocery needs.
 
 ---
 
-## 🛠 Tech Stack
-- **Framework:** [Flutter](https://flutter.dev/) (Dart)
-- **State Management:** `provider`
-- **Security:** `flutter_secure_storage`, `flutter_dotenv`
-- **Native Bridges:** `app_links`, `flutter_native_splash`, `flutter_launcher_icons`
-- **Localization:** `flutter_localizations`
-- **Testing:** `flutter_test`
+## 🎨 Theme & Design Language
 
-## 🚀 Getting Started
+The application is built entirely on a **Cupertino Minimalist** design system.
 
-### Prerequisites
-- Flutter SDK 3.x
-- Android Studio / XCode
-- Ensure you have a valid `.env` file in the root directory.
-
-### Installation
-1. Clone the repository.
-2. Run `flutter pub get` to install all dependencies.
-3. *(Optional)* Run `flutter gen-l10n` to regenerate the localization strings.
-4. Connect a physical device or start an emulator.
-5. Run `flutter run`.
+**Core Aesthetics:**
+- **Monochrome Foundation:** Pure whites, deep true blacks, and subtle greys provide maximum contrast and legibility.
+- **Vibrant Accent:** A single **Apple Blue** accent color is used to denote interactivity and draw the eye to critical information.
+- **Glassmorphism:** Widespread use of frosted glass (`BackdropFilter` with heavy blurs) mimics the native iOS Control Center feel.
+- **Typography:** Fully integrated with `Inter` (a clean, highly legible geometric sans-serif that closely mimics Apple's SF Pro) for a crisp, native reading experience.
 
 ---
-*Built with ❤️ for the Kitchen of the Future.*
+
+## 📱 Navigation & Architecture (Tabs)
+
+The main application is built around a bottom navigation shell (`MainShell`) that hosts 5 primary tabs:
+
+1. **Home Tab (`home_tab.dart`):** The primary dashboard. Features a time-of-day personalized greeting (with a delightful shimmer micro-animation), a Quick Stats overview (Today, Week, Cooking, Refills), and high-level inventory cards.
+2. **Inventory Tab (`inventory_tab.dart`):** Detailed breakdown of all connected sensors and materials. Shows live weights, stock percentages, and capacity limits.
+3. **Health Tab (`health_tab.dart`):** Focuses on dietary and consumption limits. Tracks material usage against configured weekly health goals.
+4. **Activity Tab (`activity_tab.dart`):** A chronological feed of all kitchen events.
+5. **Profile/Settings Tab (`profile_tab.dart`):** User management, device switching, app preferences (Light/Dark mode), and logout functionality.
+
+---
+
+## 🖥️ Screens
+
+Outside of the main tabs, the application features several dedicated screens:
+
+- **AuthScreen:** Handles user authentication.
+- **OnboardingScreen:** Welcomes new users.
+- **RootScreen:** The entry point determining Auth vs Main app state.
+- **DeviceSetupScreen:** Allows users to map physical device sensors to specific materials.
+- **TareSyncScreen:** Utility screen for zeroing physical scales.
+- **NotificationsScreen:** Centralized inbox for alerts (Low Stock, Health Limits Exceeded).
+- **MaterialAnalysisScreen:** Deep-dive screen for specific materials, showing consumption graphs and AI predictions.
+
+---
+
+## 🧩 Reusable Widgets & Components
+
+### Core UI Kit (`kit.dart` & `figma_components.dart`)
+- **GlassCard:** A highly polished frosted glass card for overlay elements.
+- **ShimmerBlock:** A loading placeholder with a smooth, native-feeling shimmer animation.
+- **FigmaCard:** A flat, borderless card with high border radii (24px) for a soft, friendly look.
+- **FigmaPrimaryButton:** Stadium-style button with solid Apple Blue fill.
+- **LiquidBowl:** A dynamic, physics-based liquid fill animation used to represent material stock levels.
+
+### Kitchen Specific Widgets (`kitchen_widgets.dart`)
+- **QuickStatsRow:** Horizontally scrollable metrics (Used Today, Week, Cooking Sessions, Refills).
+- **MaterialStockCard:** Clean, high-whitespace card displaying a single material's status.
+- **EventTile & ShoppingTile:** Actionable list items with precise iconography and color-coded statuses.
+
+---
+
+## ⚙️ State Management
+- **`KitchenStore`:** The central brain of the app managing real-time data streams (`Async<T>`), allowing instantaneous UI updates without blocking the thread.

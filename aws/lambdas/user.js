@@ -47,6 +47,23 @@ exports.handler = async (event, context) => {
             return respond(200, { success: true });
         }
 
+        if (path.includes('/kitchenos/v1/fcm-token') && method === 'DELETE') {
+            const body = JSON.parse(event.body || '{}');
+            if (!body.token) return respond(400, { error: "Missing token" });
+            
+            // Remove token from a string set
+            await docClient.send(new UpdateCommand({
+                TableName: FCM_TOKEN_TABLE,
+                Key: { userId: userId },
+                UpdateExpression: "DELETE tokens :t",
+                ExpressionAttributeValues: {
+                    ":t": new Set([body.token])
+                }
+            }));
+            
+            return respond(200, { success: true });
+        }
+
         return respond(404, { error: "Endpoint not found" });
     } catch (err) {
         console.error("User API Error:", err);

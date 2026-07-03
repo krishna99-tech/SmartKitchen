@@ -8,6 +8,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/kitchen_widgets.dart';
+import '../../widgets/figma_components.dart';
 import '../material_analysis_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -27,10 +28,6 @@ class _HealthTabState extends State<HealthTab> {
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
 
-    // ── Top-level gate: distinguish "no device paired" from "fetch failed" ──
-    // Conflating these used to be misleading — a transient AWS IoT Core / Lambda
-    // hiccup would render the exact same "not paired" screen as a genuinely
-    // unconfigured device, sending the user down the wrong troubleshooting path.
     if (store.devicesAsync case AsyncData(value: final list)) {
       if (list.isEmpty) return const NotPairedWidget();
     } else if (store.devicesAsync case AsyncError(message: final err)) {
@@ -41,71 +38,61 @@ class _HealthTabState extends State<HealthTab> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text(_selectedDate != null 
+            ? 'Health Monitor - ${shortDateWithDay(_selectedDate!)}'
+            : 'Health Monitor',
+            style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).textTheme.bodyLarge?.color)),
+        actions: [
+          if (_selectedDate != null)
+            IconButton(
+              icon: Icon(Icons.clear, size: 20.sp, color: Theme.of(context).iconTheme.color),
+              tooltip: 'Clear date filter',
+              onPressed: () {
+                setState(() => _selectedDate = null);
+                store.loadConsumption(_range);
+              },
+            ),
+          IconButton(
+            icon: Icon(
+              _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
+              color: _selectedDate != null ? kFigmaTerracotta : Theme.of(context).iconTheme.color,
+            ),
+            tooltip: 'Pick a date',
+            onPressed: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: _selectedDate ?? DateTime.now(),
+                firstDate: DateTime(2020),
+                lastDate: DateTime.now(),
+              );
+              if (picked != null) {
+                setState(() => _selectedDate = picked);
+                store.loadConsumption(_range, date: picked.toIso8601String());
+              }
+            },
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () => store.loadConsumption(_range, date: _selectedDate?.toIso8601String()),
-        color: Theme.of(context).primaryColor,
+        color: kFigmaTerracotta,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        child: CustomScrollView(
-          slivers: [
-              SliverAppBar(
-                floating: true,
-                snap: true,
-                backgroundColor: Colors.transparent,
-                title: Text(_selectedDate != null 
-                    ? 'Health Monitor - ${shortDateWithDay(_selectedDate!)}'
-                    : 'Health Monitor',
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                actions: [
-                  if (_selectedDate != null)
-                    IconButton(
-                      icon: Icon(Icons.clear, size: 20.sp),
-                      tooltip: 'Clear date filter',
-                      onPressed: () {
-                        setState(() => _selectedDate = null);
-                        store.loadConsumption(_range);
-                      },
-                    ),
-                  IconButton(
-                    icon: Icon(
-                      _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
-                      color: _selectedDate != null ? kNeonCyan : null,
-                    ),
-                    tooltip: 'Pick a date',
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _selectedDate ?? DateTime.now(),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now(),
-                      );
-                      if (picked != null) {
-                        setState(() => _selectedDate = picked);
-                        store.loadConsumption(_range, date: picked.toIso8601String());
-                      }
-                    },
-                  ),
-                ],
-                bottom: PreferredSize(
-                  preferredSize: Size.fromHeight(50.h),
-                  child: _RangePicker(
-                    selected: _range,
-                    onChanged: (r) {
-                      setState(() => _range = r);
-                      store.loadConsumption(r, date: _selectedDate?.toIso8601String());
-                    },
-                  ),
-                ),
-              ),
-
-            SliverPadding(
-              padding: EdgeInsets.all(16.w),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(
-                  _buildContent(context, store),
-                ),
-              ),
+        child: ListView(
+          padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
+          children: [
+            _RangePicker(
+              selected: _range,
+              onChanged: (r) {
+                setState(() => _range = r);
+                store.loadConsumption(r, date: _selectedDate?.toIso8601String());
+              },
             ),
+            SizedBox(height: 16.h),
+            ..._buildContent(context, store),
           ],
         ),
       ),
@@ -124,28 +111,31 @@ class _HealthTabState extends State<HealthTab> {
           DateFormat('EEEE').format(dateToUse),
           style: TextStyle(
             fontSize: 42.sp,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -1.2,
-            color: kNeonCyan,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1.0,
+            color: Theme.of(context).textTheme.bodyLarge?.color,
           ),
         ),
       ));
     }
 
     // ── Quick Stats Metrics ───────────────────────────────────────────────
-    if (store.scoreAsync case AsyncData(value: final score)) {
+    final inventory = store.inventoryAsync is AsyncData<List<KMaterialStock>> 
+        ? (store.inventoryAsync as AsyncData<List<KMaterialStock>>).value 
+        : <KMaterialStock>[];
+    
+    final activity = store.activityAsync is AsyncData<List<KEvent>> 
+        ? (store.activityAsync as AsyncData<List<KEvent>>).value 
+        : <KEvent>[];
+
+    if (inventory.isNotEmpty || activity.isNotEmpty) {
       widgets.addAll([
-        QuickStatsRow(score: score),
+        QuickStatsRow(inventory: inventory, activity: activity),
         SizedBox(height: 20.h),
       ]);
-    } else if (store.scoreAsync case AsyncLoading()) {
+    } else if (store.inventoryAsync is AsyncLoading) {
       widgets.addAll([
         ShimmerBlock(height: 72.h, radius: 16.r),
-        SizedBox(height: 20.h),
-      ]);
-    } else if (store.scoreAsync case AsyncError()) {
-      widgets.addAll([
-        const _InlineErrorChip(message: 'Could not load today\'s score'),
         SizedBox(height: 20.h),
       ]);
     }
@@ -160,7 +150,6 @@ class _HealthTabState extends State<HealthTab> {
       } else {
         List<KMaterialStock> displayStocks = stocks.toList();
 
-        // Override with historical/dynamic data if a date is selected and loaded
         if (store.consumptionAsync case AsyncData(value: final summaries)) {
           displayStocks = stocks.map((stock) {
             final summary = summaries.firstWhere(
@@ -180,23 +169,18 @@ class _HealthTabState extends State<HealthTab> {
             );
           }).toList();
         } else if (store.consumptionAsync case AsyncError()) {
-          // Historical overlay failed to load — fall back to live stock data
-          // already the default `displayStocks`) but let the user know the
-          // numbers below may be stale rather than silently showing them as fact.
           widgets.add(Padding(
             padding: EdgeInsets.only(bottom: 12.h),
             child: const _InlineErrorChip(message: 'Showing live data — historical sync failed'),
           ));
         }
 
-        // Detail Cards Section Title
         widgets.add(Padding(
           padding: EdgeInsets.only(bottom: 12.h),
           child: Text('Per-Material Health',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp)),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp, color: Theme.of(context).textTheme.bodyLarge?.color)),
         ));
 
-        // Detail Cards
         for (int i = 0; i < displayStocks.length; i++) {
           final stock = displayStocks[i];
           final sensorIndex = store.activeDevice?.sensors.indexWhere((s) => s.materialName == stock.name) ?? i;
@@ -230,8 +214,6 @@ class _HealthTabState extends State<HealthTab> {
   }
 }
 
-/// Small inline banner for partial/non-fatal load failures — doesn't block
-/// the rest of the screen, just flags that something didn't sync.
 class _InlineErrorChip extends StatelessWidget {
   final String message;
   const _InlineErrorChip({required this.message});
@@ -242,18 +224,18 @@ class _InlineErrorChip extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
       decoration: BoxDecoration(
-        color: kHealthWarn.withValues(alpha: 0.1),
+        color: kFigmaGold.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(14.r),
-        border: Border.all(color: kHealthWarn.withValues(alpha: 0.25)),
+        border: Border.all(color: kFigmaGold.withValues(alpha: 0.25)),
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_rounded, size: 16.sp, color: kHealthWarn),
+          Icon(Icons.cloud_off_rounded, size: 16.sp, color: kFigmaGold),
           SizedBox(width: 8.w),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: kHealthWarn),
+              style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: kFigmaGold),
             ),
           ),
         ],
@@ -262,9 +244,6 @@ class _InlineErrorChip extends StatelessWidget {
   }
 }
 
-/// Full-screen retry state for fatal fetch errors (distinct from "not paired").
-/// Used whenever an Async* union resolves to an error state we can't recover
-/// from inline — e.g. an IoT Core / API Gateway timeout, not a config gap.
 class _ErrorRetryWidget extends StatelessWidget {
   final Object? error;
   final VoidCallback onRetry;
@@ -274,31 +253,29 @@ class _ErrorRetryWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.wifi_off_rounded, size: compact ? 36.sp : 56.sp, color: kHealthExceeded.withValues(alpha: 0.7)),
+        Icon(Icons.wifi_off_rounded, size: compact ? 36.sp : 56.sp, color: kFigmaDanger.withValues(alpha: 0.7)),
         SizedBox(height: compact ? 10.h : 16.h),
         Text(
           'Couldn\'t reach the server',
           style: TextStyle(
             fontSize: compact ? 15.sp : 18.sp,
             fontWeight: FontWeight.w800,
-            color: isDark ? Colors.white : Colors.black,
+            color: Theme.of(context).textTheme.bodyLarge?.color,
           ),
         ),
         SizedBox(height: 6.h),
         Text(
           'Check your connection and try again.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13.sp, color: isDark ? kTextSecDark : kTextSecLight),
+          style: TextStyle(fontSize: 13.sp, color: Theme.of(context).textTheme.bodySmall?.color),
         ),
         SizedBox(height: compact ? 12.h : 20.h),
-        FilledButton.tonalIcon(
+        FigmaPrimaryButton(
           onPressed: onRetry,
-          icon: Icon(Icons.refresh_rounded, size: 18.sp),
-          label: const Text('Retry'),
+          text: 'Retry',
         ),
       ],
     );
@@ -313,9 +290,6 @@ class _ErrorRetryWidget extends StatelessWidget {
   }
 }
 
-/// Bundles the derived presentation state for a material's health card so
-/// it's computed exactly once instead of re-evaluating the same ratio in
-/// four separate places (bowl color, text color, message color, badge).
 class _HealthVisuals {
   final String statusLabel;
   final Color statusColor;
@@ -329,16 +303,16 @@ class _HealthVisuals {
     required this.usageRatio,
   });
 
-  factory _HealthVisuals.from(KMaterialStock stock) {
+  factory _HealthVisuals.from(KMaterialStock stock, BuildContext context) {
     final ratio = stock.weeklyLimitGrams > 0
         ? stock.usedThisWeekGrams / stock.weeklyLimitGrams
         : 0.0;
 
     final (label, color) = switch (stock.healthLevel) {
-      HealthLevel.exceeded => ('EXCEEDED', kHealthExceeded),
-      HealthLevel.warning => ('WARNING', kHealthWarn),
-      HealthLevel.good => ('HEALTHY', kHealthGood),
-      HealthLevel.noLimit => ('NO LIMIT', kTextSecDark),
+      HealthLevel.exceeded => ('EXCEEDED', kFigmaDanger),
+      HealthLevel.warning => ('WARNING', kFigmaGold),
+      HealthLevel.good => ('HEALTHY', kFigmaSage),
+      HealthLevel.noLimit => ('NO LIMIT', Theme.of(context).brightness == Brightness.dark ? Colors.white30 : kFigmaCharcoalSoft),
     };
 
     return _HealthVisuals(
@@ -350,7 +324,6 @@ class _HealthVisuals {
   }
 }
 
-// Per-material health card
 class _HealthCard extends StatelessWidget {
   final KMaterialStock stock;
   final int index;
@@ -368,9 +341,9 @@ class _HealthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = materialAccent(index);
-    final visuals = _HealthVisuals.from(stock);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const accents = [kFigmaTerracotta, kFigmaSage, kFigmaGold, kFigmaTerraDeep];
+    final accent = accents[index % accents.length];
+    final visuals = _HealthVisuals.from(stock, context);
 
     return GestureDetector(
       onTap: () {
@@ -384,20 +357,8 @@ class _HealthCard extends StatelessWidget {
           ),
         );
       },
-      child: Container(
+      child: FigmaCard(
         padding: EdgeInsets.all(20.w),
-        decoration: BoxDecoration(
-          color: isDark ? kSurface01.withValues(alpha: 0.8) : Colors.white.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(28.r),
-          border: Border.all(color: visuals.statusColor.withValues(alpha: 0.2), width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: visuals.statusColor.withValues(alpha: 0.05),
-              blurRadius: 15.r,
-              offset: Offset(0, 8.h),
-            ),
-          ],
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -417,14 +378,28 @@ class _HealthCard extends StatelessWidget {
                   child: Text(
                     stock.name,
                     style: TextStyle(
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       fontSize: 18.sp,
                       letterSpacing: -0.5,
-                      color: isDark ? Colors.white : Colors.black,
+                      color: Theme.of(context).textTheme.bodyLarge?.color,
                     ),
                   ),
                 ),
-                NeonBadge(label: visuals.statusLabel, color: visuals.statusColor),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: visuals.statusColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Text(
+                    visuals.statusLabel,
+                    style: TextStyle(
+                      color: visuals.statusColor,
+                      fontSize: 10.sp,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ],
             ),
             SizedBox(height: 20.h),
@@ -458,14 +433,14 @@ class _HealthCard extends StatelessWidget {
                                 '${range == 'day' ? 'Daily' : range == 'week' ? 'Weekly' : 'Monthly'} used',
                                 style: TextStyle(
                                   fontSize: 13.sp,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark ? kTextSecDark : kTextSecLight,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(context).textTheme.bodySmall?.color,
                                 ),
                               ),
                               Text(
                                 '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
                                 style: TextStyle(
-                                  fontWeight: FontWeight.w900,
+                                  fontWeight: FontWeight.w700,
                                   color: visuals.statusColor,
                                   fontSize: 14.sp,
                                 ),
@@ -482,7 +457,7 @@ class _HealthCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 12.sp,
                               color: visuals.statusColor,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
@@ -496,19 +471,19 @@ class _HealthCard extends StatelessWidget {
               Container(
                 padding: EdgeInsets.all(16.w),
                 decoration: BoxDecoration(
-                  color: Colors.grey.withValues(alpha: 0.1),
+                  color: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
                   borderRadius: BorderRadius.circular(20.r),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline, size: 18.sp, color: isDark ? kTextSecDark : kTextSecLight),
+                    Icon(Icons.info_outline, size: 18.sp, color: Theme.of(context).iconTheme.color),
                     SizedBox(width: 8.w),
                     Expanded(
                       child: Text(
                         'No weekly health limit set for this material.',
                         style: TextStyle(
                           fontSize: 13.sp,
-                          color: isDark ? kTextSecDark : kTextSecLight,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),
                     ),
@@ -543,15 +518,14 @@ class _MiniStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: isDark ? kTextSecDark : kTextSecLight)),
+          Text(label, style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodySmall?.color)),
           SizedBox(height: 4.h),
           Text(value,
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.sp, color: color)),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp, color: color)),
         ],
       ),
     );
@@ -580,10 +554,10 @@ class _RangePicker extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 6.h),
                 decoration: BoxDecoration(
-                  color: isActive ? kNeonViolet : Colors.transparent,
+                  color: isActive ? kFigmaTerracotta : Colors.transparent,
                   borderRadius: BorderRadius.circular(20.r),
                   border: Border.all(
-                    color: isActive ? kNeonViolet : const Color(0xFF2A3050),
+                    color: isActive ? kFigmaTerracotta : Theme.of(context).dividerColor,
                   ),
                 ),
                 child: Text(
@@ -591,7 +565,7 @@ class _RangePicker extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.sp,
                     fontWeight: FontWeight.w600,
-                    color: isActive ? Colors.white : kTextSecDark,
+                    color: isActive ? kFigmaWhite : Theme.of(context).textTheme.bodySmall?.color,
                   ),
                 ),
               ),

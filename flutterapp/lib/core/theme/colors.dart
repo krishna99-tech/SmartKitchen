@@ -1,70 +1,91 @@
 /// KitchenOS Color System
-/// Deep dark with neon violet + cyan + amber accents
+/// Modern Farmhouse / Warm Kitchen-Tech — Figma Design Spec
 library;
 
 import 'package:flutter/material.dart';
 
-// Brand
-const Color kNeonViolet = Color(0xFF7C3AED);
-const Color kNeonCyan   = Color(0xFF06B6D4);
-const Color kNeonAmber  = Color(0xFFF59E0B);
-const Color kNeonGreen  = Color(0xFF10B981);
-const Color kNeonRed    = Color(0xFFEF4444);
+// ─────────────────────────────────────────────────────────────────────────────
+// Figma Design Tokens — Light (Primary) - Vibrant Accents with Original Backgrounds
+// ─────────────────────────────────────────────────────────────────────────────
+const Color kFigmaCream = Color(0xFFF7F1E6); // Primary background
+const Color kFigmaCream2 = Color(0xFFEFE6D4); // Secondary surface / cards
+const Color kFigmaWhite = Color(0xFFFFFDF9); // Card surface
+const Color kFigmaLine = Color(0xFFE2D8C3); // Borders / dividers
 
-// Dark surfaces
-const Color kSurface00  = Color(0xFF080B14); // deepest bg
-const Color kSurface01  = Color(0xFF0F1524); // cards
-const Color kSurface02  = Color(0xFF161D30); // elevated cards
-const Color kSurface03  = Color(0xFF1E2840); // input / divider area
+const Color kFigmaCharcoal = Color(0xFF2A2521); // Primary text
+const Color kFigmaCharcoalSoft = Color(0xFF524A42); // Secondary text
 
-// Light surfaces  
-const Color kLightBg    = Color(0xFFF0F2FF);
-const Color kLightCard  = Color(0xFFFFFFFF);
-const Color kLightCard2 = Color(0xFFF5F4FF);
+const Color kFigmaTerracotta = Color(0xFFFF5432); // Vibrant coral / orange-red
+const Color kFigmaTerraDeep = Color(0xFFE03C1F); // Hover / emphasis
 
-// Text
-const Color kTextPrimDark   = Color(0xFFECEEFF);
-const Color kTextSecDark    = Color(0xFF8892AA);
-const Color kTextPrimLight  = Color(0xFF0D0F1E);
-const Color kTextSecLight   = Color(0xFF6B7280);
+const Color kFigmaSage = Color(0xFF23D160); // Bright vibrant green
+const Color kFigmaSageLight = Color(0xFFE5F9ED); // Success surface
 
-// Semantic
-const Color kHealthGood     = Color(0xFF10B981); // green
-const Color kHealthWarn     = Color(0xFFF59E0B); // amber  
-const Color kHealthExceeded = Color(0xFFEF4444); // red
-const Color kStockOk        = Color(0xFF06B6D4); // cyan
-const Color kStockLow       = Color(0xFFF59E0B); // amber
-const Color kStockCritical  = Color(0xFFEF4444); // red
+const Color kFigmaGold = Color(0xFFFFC800); // Bright punchy yellow-gold
 
-// Gradients
-const LinearGradient kVioletGradient = LinearGradient(
-  colors: [Color(0xFF7C3AED), Color(0xFF06B6D4)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
+const Color kFigmaDanger = Color(0xFFFF2B4A); // Vibrant pinkish-red
 
-const LinearGradient kAmberGradient = LinearGradient(
-  colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
+// ─────────────────────────────────────────────────────────────────────────────
+// Figma Dark Mode Surfaces
+// ─────────────────────────────────────────────────────────────────────────────
+const Color kFigmaDarkBg = Color(0xFF1E1A17); // App background (dark)
+const Color kFigmaDarkCard = Color(0xFF2A2521); // Card surface (dark) = charcoal
+const Color kFigmaDarkElevated = Color(0xFF332D28); // Elevated surface (dark)
+const Color kFigmaDarkLine = Color(0xFF3D3530); // Borders in dark mode
 
-const LinearGradient kGreenGradient = LinearGradient(
-  colors: [Color(0xFF10B981), Color(0xFF06B6D4)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
+// ─────────────────────────────────────────────────────────────────────────────
+// Legacy Cupertino / Apple Tokens (kept for backward compat)
+// ─────────────────────────────────────────────────────────────────────────────
+const Color kAppleBlue = Color(0xFF007AFF);
+const Color kAppleBlueDark = Color(0xFF0A84FF);
 
-// Per-material accent colors (8 slots, cycles)
+const Color kCupertinoWhite = Color(0xFFFFFFFF);
+const Color kCupertinoLightGrey = Color(0xFFF2F2F7);
+const Color kCupertinoMidGrey = Color(0xFFE5E5EA);
+const Color kCupertinoDarkGrey = Color(0xFF8E8E93);
+
+const Color kCupertinoTrueBlack = Color(0xFF000000);
+const Color kCupertinoDarkElevated = Color(0xFF1C1C1E);
+const Color kCupertinoDarkMidGrey = Color(0xFF3A3A3C);
+const Color kCupertinoDarkLightGrey = Color(0xFF98989D);
+
+// Text tokens (legacy)
+const Color kTextPrimLight = Color(0xFF000000);
+const Color kTextSecLight = Color(0xFF8E8E93);
+const Color kTextPrimDark = Color(0xFFFFFFFF);
+const Color kTextSecDark = Color(0xFF98989D);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Semantic Colors — map to Figma equivalents
+// ─────────────────────────────────────────────────────────────────────────────
+const Color kHealthGood = kFigmaSage;
+const Color kHealthWarn = kFigmaGold;
+const Color kHealthExceeded = kFigmaDanger;
+
+const Color kStockOk = kFigmaSage;
+const Color kStockLow = kFigmaGold;
+const Color kStockCritical = kFigmaDanger;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Glassmorphism
+// ─────────────────────────────────────────────────────────────────────────────
+const Color kGlassWhite = Color(0xB3FFFFFF);
+const Color kGlassBlack = Color(0xB30F1115);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Material Accent Palette — vibrant tech tones
+// ─────────────────────────────────────────────────────────────────────────────
 const List<Color> kMaterialAccents = [
-  Color(0xFF7C3AED),
-  Color(0xFF06B6D4),
-  Color(0xFFF59E0B),
-  Color(0xFF10B981),
-  Color(0xFFEC4899),
-  Color(0xFF3B82F6),
-  Color(0xFF8B5CF6),
-  Color(0xFF14B8A6),
+  kFigmaTerracotta,
+  kFigmaSage,
+  kFigmaGold,
+  Color(0xFF3273F6), // Bright Blue
+  Color(0xFF9D34F9), // Vibrant Purple
+  Color(0xFFFF308E), // Neon Pink
 ];
 
-Color materialAccent(int i) => kMaterialAccents[i % kMaterialAccents.length];
+Color cupertinoMaterialAccent(int i) =>
+    kMaterialAccents[i % kMaterialAccents.length];
+
+Color figmaMaterialAccent(int i) =>
+    kMaterialAccents[i % kMaterialAccents.length];

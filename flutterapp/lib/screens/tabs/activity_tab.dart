@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/pairing_widget.dart';
 import '../../providers/kitchen_store.dart';
@@ -7,6 +8,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/kitchen_widgets.dart';
+import '../../widgets/figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// ACTIVITY TAB — timeline of consumption/refill events from the ESP32
@@ -59,115 +61,145 @@ class _ActivityTabState extends State<ActivityTab> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh: () => store.loadActivity(range: _range),
-            color: Theme.of(context).primaryColor,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            child: CustomScrollView(
-              slivers: [
-                SliverAppBar(
-                  floating: true,
-                  snap: true,
-                  backgroundColor: Colors.transparent,
-                  title: const Text('Activity Feed',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
-                  bottom: PreferredSize(
-                    preferredSize: Size.fromHeight(54.h),
-                    child: _RangePicker(
-                      selected: _range,
-                      onChanged: (r) {
-                        setState(() => _range = r);
-                        store.loadActivity(range: r);
-                      },
-                    ),
-                  ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: RefreshIndicator(
+        onRefresh: () => store.loadActivity(range: _range),
+        color: kFigmaTerracotta,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            // Immersive Header with Dashboard Stats
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).padding.top + 16.h,
+                bottom: 64.h,
+                left: 24.w,
+                right: 24.w,
+              ),
+              decoration: BoxDecoration(
+                color: kFigmaTerracotta,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(32.r),
+                  bottomRight: Radius.circular(32.r),
                 ),
-
-                SliverPadding(
-                  padding: EdgeInsets.only(left: 16.w, right: 16.w, top: 16.h, bottom: 90.h),
-                  sliver: Builder(builder: (context) {
-                    final contentWidgets = _buildContent(context, store);
-                    return SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => contentWidgets[index],
-                        childCount: contentWidgets.length,
-                      ),
-                    );
-                  }),
-                ),
-              ],
-            ),
-          ),
-          
-          if (consumed != null && refilled != null)
-            Positioned(
-              left: 16.w,
-              right: 16.w,
-              bottom: 16.h,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GlassCard(
-                      padding: EdgeInsets.all(12.w),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8.w),
-                            decoration: BoxDecoration(
-                              color: kNeonViolet.withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(Icons.restaurant, color: kNeonViolet, size: 20.sp),
-                          ),
-                          SizedBox(width: 12.w),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Total Consumed', style: TextStyle(fontSize: 11.sp, color: Theme.of(context).textTheme.bodySmall?.color)),
-                                Text(formatWeight(consumed, compact: true), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.sp, color: kNeonViolet)),
-                              ],
-                            ),
-                          )
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: GlassCard(
-                      padding: EdgeInsets.all(12.w),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8.w),
-                            decoration: BoxDecoration(
-                              color: kNeonGreen.withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(Icons.shopping_basket, color: kNeonGreen, size: 20.sp),
-                          ),
-                          SizedBox(width: 12.w),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Total Refilled', style: TextStyle(fontSize: 11.sp, color: Theme.of(context).textTheme.bodySmall?.color)),
-                                Text(formatWeight(refilled, compact: true), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.sp, color: kNeonGreen)),
-                              ],
-                            ),
-                          )
-                        ],
-                      ),
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: kFigmaTerracotta.withValues(alpha: 0.25),
+                    blurRadius: 16, offset: const Offset(0, 8),
                   ),
                 ],
               ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Activity Feed',
+                    style: GoogleFonts.fraunces(
+                      fontSize: 28.sp,
+                      fontWeight: FontWeight.w800,
+                      color: kFigmaWhite,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  SizedBox(height: 24.h),
+                  if (consumed != null && refilled != null)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: EdgeInsets.all(16.w),
+                            decoration: BoxDecoration(
+                              color: kFigmaWhite.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(16.r),
+                              border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.restaurant, color: kFigmaWhite, size: 16.sp),
+                                    SizedBox(width: 8.w),
+                                    Text('Consumed', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
+                                  ],
+                                ),
+                                SizedBox(height: 8.h),
+                                Text(
+                                  formatWeight(consumed, compact: true),
+                                  style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 16.w),
+                        Expanded(
+                          child: Container(
+                            padding: EdgeInsets.all(16.w),
+                            decoration: BoxDecoration(
+                              color: kFigmaWhite.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(16.r),
+                              border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.shopping_basket, color: kFigmaWhite, size: 16.sp),
+                                    SizedBox(width: 8.w),
+                                    Text('Refilled', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
+                                  ],
+                                ),
+                                SizedBox(height: 8.h),
+                                Text(
+                                  formatWeight(refilled, compact: true),
+                                  style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
-        ],
+            
+            // The Cards Container (List of activities overlapping the header)
+            Transform.translate(
+              offset: Offset(0, -32.h),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(32.r),
+                    topRight: Radius.circular(32.r),
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 24.h),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _RangePicker(
+                        selected: _range,
+                        onChanged: (r) {
+                          setState(() => _range = r);
+                          store.loadActivity(range: r);
+                        },
+                      ),
+                      SizedBox(height: 16.h),
+                      ..._buildContent(context, store),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -270,14 +302,14 @@ class _ActivityTabState extends State<ActivityTab> {
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
                   decoration: BoxDecoration(
-                    color: kNeonViolet.withValues(alpha: 0.1),
+                    color: kFigmaTerracotta.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20.r),
-                    border: Border.all(color: kNeonViolet.withValues(alpha: 0.3)),
+                    border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.3)),
                   ),
                   child: Text(
                     entry.key,
                     style: TextStyle(
-                      color: kNeonViolet,
+                      color: kFigmaTerracotta,
                       fontSize: 11.sp,
                       fontWeight: FontWeight.w700,
                     ),
@@ -286,7 +318,10 @@ class _ActivityTabState extends State<ActivityTab> {
                 SizedBox(width: 8.w),
                 Text(
                   '${entry.value.length} events',
-                  style: Theme.of(context).textTheme.labelSmall,
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
                 ),
               ]),
             ),
@@ -294,15 +329,15 @@ class _ActivityTabState extends State<ActivityTab> {
 
           // Events in this date group
           final dayEvents = entry.value;
-          widgets.add(GlassCard(
-            padding: EdgeInsets.all(12.w),
+          widgets.add(Padding(
+            padding: EdgeInsets.only(left: 4.w, right: 4.w, bottom: 8.h),
             child: Column(
               children: dayEvents.asMap().entries.map((e) {
                 final isLast = e.key == dayEvents.length - 1;
                 return Column(
                   children: [
                     EventTile(event: e.value, colorIndex: e.key),
-                    if (!isLast) Divider(height: 12.h),
+                    if (!isLast) SizedBox(height: 6.h),
                   ],
                 );
               }).toList(),
@@ -349,10 +384,10 @@ class _FilterChip extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 7.h),
           decoration: BoxDecoration(
-            color: selected ? kNeonViolet : Colors.transparent,
+            color: selected ? kFigmaTerracotta : Colors.transparent,
             borderRadius: BorderRadius.circular(20.r),
             border: Border.all(
-              color: selected ? Theme.of(context).primaryColor : Theme.of(context).dividerColor,
+              color: selected ? kFigmaTerracotta : Theme.of(context).dividerColor,
             ),
           ),
           child: Text(
@@ -360,7 +395,7 @@ class _FilterChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12.sp,
               fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : Theme.of(context).textTheme.bodyMedium?.color,
+              color: selected ? kFigmaWhite : Theme.of(context).textTheme.bodySmall?.color,
             ),
           ),
         ),
@@ -389,16 +424,16 @@ class _RangePicker extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 6.h),
                 decoration: BoxDecoration(
-                  color: active ? kNeonViolet : Colors.transparent,
+                  color: active ? kFigmaTerracotta : Colors.transparent,
                   borderRadius: BorderRadius.circular(20.r),
                   border: Border.all(
-                    color: active ? Theme.of(context).primaryColor : Theme.of(context).dividerColor,
+                    color: active ? kFigmaTerracotta : Theme.of(context).dividerColor,
                   ),
                 ),
                 child: Text(o.$1,
                     style: TextStyle(
                       fontSize: 13.sp, fontWeight: FontWeight.w600,
-                      color: active ? Colors.white : Theme.of(context).textTheme.bodyMedium?.color,
+                      color: active ? kFigmaWhite : Theme.of(context).textTheme.bodySmall?.color,
                     )),
               ),
             ),
@@ -408,4 +443,3 @@ class _RangePicker extends StatelessWidget {
     );
   }
 }
-

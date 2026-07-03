@@ -6,6 +6,7 @@ import '../core/theme/colors.dart';
 import '../core/utils/formatters.dart';
 import '../widgets/kit.dart';
 import '../widgets/charts.dart';
+import '../widgets/figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class MaterialAnalysisScreen extends StatelessWidget {
@@ -22,7 +23,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
     final history = store.consumptionHistory;
-    final accent = materialAccent(sensorIndex);
+    final accent = figmaMaterialAccent(sensorIndex);
     
     // Find events specifically for this material
     final allActivity = store.activityAsync is AsyncData<List<KEvent>> 
@@ -41,18 +42,27 @@ class MaterialAnalysisScreen extends StatelessWidget {
           SliverAppBar(
             expandedHeight: 200.h,
             pinned: true,
+            iconTheme: IconThemeData(color: Theme.of(context).iconTheme.color),
             flexibleSpace: FlexibleSpaceBar(
-              title: Text(stock.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+              title: Text(stock.name, style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).textTheme.bodyLarge?.color)),
               background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [accent.withValues(alpha: 0.8), Theme.of(context).scaffoldBackgroundColor],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-                child: Center(
-                  child: Icon(Icons.favorite_rounded, size: 80.sp, color: Colors.white.withValues(alpha: 0.3)),
+                color: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      right: -40.w,
+                      bottom: -20.h,
+                      child: Transform.rotate(
+                        angle: -0.2,
+                        child: Icon(
+                          Icons.favorite_rounded,
+                          size: 220.sp,
+                          color: accent.withValues(alpha: 0.08),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -67,8 +77,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: GlassCard(
-                            borderColor: accent.withValues(alpha: 0.3),
+                          child: FigmaCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -79,36 +88,36 @@ class MaterialAnalysisScreen extends StatelessWidget {
                                   size: 80.w,
                                 ),
                                 SizedBox(height: 16.h),
-                                Text('Current Stock', style: Theme.of(context).textTheme.titleSmall),
+                                Text('Current Stock', style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodySmall?.color)),
                                 SizedBox(height: 4.h),
                                 Text(formatWeight(stock.currentGrams), 
                                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22.sp, color: accent)),
                                 SizedBox(height: 4.h),
-                                Text('${fmtPct(stock.stockPercent)} full', style: Theme.of(context).textTheme.bodySmall),
+                                Text('${fmtPct(stock.stockPercent)} full', style: TextStyle(fontSize: 12.sp, color: Theme.of(context).textTheme.bodySmall?.color)),
                               ],
                             ),
                           ),
                         ),
                         SizedBox(width: 16.w),
                         Expanded(
-                          child: GlassCard(
+                          child: FigmaCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 LiquidBowl(
                                   fraction: stock.healthFraction,
-                                  color: stock.weeklyLimitBreached ? kHealthExceeded : kHealthGood,
+                                  color: stock.weeklyLimitBreached ? kFigmaDanger : kFigmaSage,
                                   size: 80.w,
                                 ),
                                 SizedBox(height: 16.h),
-                                Text('Weekly Limit', style: Theme.of(context).textTheme.titleSmall),
+                                Text('Weekly Limit', style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodySmall?.color)),
                                 SizedBox(height: 4.h),
                                 Text(
                                   '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    color: stock.weeklyLimitBreached ? kHealthExceeded : kHealthGood,
+                                    color: stock.weeklyLimitBreached ? kFigmaDanger : kFigmaSage,
                                     fontSize: 16.sp,
                                   ),
                                 ),
@@ -119,7 +128,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                                       : '${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} left',
                                   style: TextStyle(
                                     fontSize: 11.sp,
-                                    color: stock.weeklyLimitBreached ? kHealthExceeded : kHealthGood,
+                                    color: stock.weeklyLimitBreached ? kFigmaDanger : kFigmaSage,
                                     fontWeight: FontWeight.w800,
                                   ),
                                   textAlign: TextAlign.center,
@@ -132,8 +141,8 @@ class MaterialAnalysisScreen extends StatelessWidget {
                     ),
                   )
                 else
-                  GlassCard(
-                    borderColor: accent.withValues(alpha: 0.3),
+                  FigmaCard(
+                    padding: EdgeInsets.all(20.w),
                     child: Row(
                       children: [
                         LiquidBowl(
@@ -150,14 +159,14 @@ class MaterialAnalysisScreen extends StatelessWidget {
                                 children: [
                                   Icon(Icons.inventory_2_outlined, color: accent, size: 20.sp),
                                   SizedBox(width: 8.w),
-                                  Text('Current Stock', style: Theme.of(context).textTheme.titleMedium),
+                                  Text('Current Stock', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w700, color: Theme.of(context).textTheme.bodyLarge?.color)),
                                 ],
                               ),
                               SizedBox(height: 8.h),
                               Text(formatWeight(stock.currentGrams), 
                                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 28.sp, color: accent)),
                               SizedBox(height: 4.h),
-                              Text('${fmtPct(stock.stockPercent)} full', style: Theme.of(context).textTheme.bodyMedium),
+                              Text('${fmtPct(stock.stockPercent)} full', style: TextStyle(fontSize: 14.sp, color: Theme.of(context).textTheme.bodySmall?.color)),
                             ],
                           ),
                         ),
@@ -171,7 +180,8 @@ class MaterialAnalysisScreen extends StatelessWidget {
                     int currentPage = 0;
                     return StatefulBuilder( // Use inner StatefulBuilder to hold local state
                       builder: (context, setInnerState) {
-                        return GlassCard(
+                        return FigmaCard(
+                          padding: EdgeInsets.all(16.w),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -184,7 +194,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                                       : currentPage == 1 
                                         ? 'Weekly Health Limit' 
                                         : 'Total Consumption', 
-                                    style: Theme.of(context).textTheme.titleMedium
+                                    style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w700, color: Theme.of(context).textTheme.bodyLarge?.color)
                                   ),
                                   Row(
                                     children: List.generate(3, (index) => Container(
@@ -192,7 +202,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                                       width: 6.w, height: 6.w,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: currentPage == index ? accent : Colors.grey.withValues(alpha: 0.3),
+                                        color: currentPage == index ? accent : Theme.of(context).dividerColor,
                                       ),
                                     )),
                                   ),
@@ -232,11 +242,12 @@ class MaterialAnalysisScreen extends StatelessWidget {
 
                 SizedBox(height: 16.h),
 
-                GlassCard(
+                FigmaCard(
+                  padding: EdgeInsets.all(16.w),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Consumption Stats', style: Theme.of(context).textTheme.titleMedium),
+                      Text('Consumption Stats', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w700, color: Theme.of(context).textTheme.bodyLarge?.color)),
                       SizedBox(height: 16.h),
                       Row(
                         children: [
@@ -253,32 +264,39 @@ class MaterialAnalysisScreen extends StatelessWidget {
 
                 if (materialActivity.isNotEmpty) ...[
                   SizedBox(height: 16.h),
-                  Text('Recent Activity', style: Theme.of(context).textTheme.titleLarge),
+                  Text('Recent Activity', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w800, color: Theme.of(context).textTheme.bodyLarge?.color)),
                   SizedBox(height: 8.h),
                   ...materialActivity.map((e) => Padding(
                     padding: EdgeInsets.only(bottom: 8.h),
-                    child: GlassCard(
+                    child: FigmaCard(
                       padding: EdgeInsets.all(12.w),
                       child: Row(
                         children: [
-                          Icon(
-                            e.isRefill ? Icons.shopping_basket : Icons.restaurant,
-                            color: e.isRefill ? kNeonGreen : accent,
-                            size: 24.sp,
+                          Container(
+                            padding: EdgeInsets.all(8.w),
+                            decoration: BoxDecoration(
+                              color: (e.isRefill ? kFigmaSage : accent).withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              e.isRefill ? Icons.shopping_basket : Icons.restaurant,
+                              color: e.isRefill ? kFigmaSage : accent,
+                              size: 20.sp,
+                            ),
                           ),
                           SizedBox(width: 12.w),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(e.isRefill ? 'Refilled' : 'Consumed', style: const TextStyle(fontWeight: FontWeight.w600)),
-                                Text(formatTimestamp(e.happenedAt.millisecondsSinceEpoch.toString()), style: Theme.of(context).textTheme.bodySmall),
+                                Text(e.isRefill ? 'Refilled' : 'Consumed', style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodyLarge?.color)),
+                                Text(formatTimestamp(e.happenedAt.millisecondsSinceEpoch.toString()), style: TextStyle(fontSize: 11.sp, color: Theme.of(context).textTheme.bodySmall?.color)),
                               ],
                             ),
                           ),
                           Text(
                             '${e.isRefill ? '+' : '-'}${formatWeight(e.amountGrams)}',
-                            style: TextStyle(fontWeight: FontWeight.w800, color: e.isRefill ? kNeonGreen : accent),
+                            style: TextStyle(fontWeight: FontWeight.w800, color: e.isRefill ? kFigmaSage : accent, fontSize: 16.sp),
                           ),
                         ],
                       ),
@@ -307,16 +325,17 @@ class _StatBox extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 4.w),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
+          color: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
           borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(color: Theme.of(context).dividerColor),
         ),
         child: Column(
           children: [
-            Icon(icon, size: 22.sp, color: Theme.of(context).colorScheme.primary),
+            Icon(icon, size: 22.sp, color: kFigmaTerracotta),
             SizedBox(height: 6.h),
-            Text(label, style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
+            Text(label, style: TextStyle(fontSize: 11.sp, color: Theme.of(context).textTheme.bodySmall?.color), overflow: TextOverflow.ellipsis),
             SizedBox(height: 4.h),
-            Text(value, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp)),
+            Text(value, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp, color: Theme.of(context).textTheme.bodyLarge?.color)),
           ],
         ),
       ),

@@ -6,6 +6,7 @@ import '../../core/theme/colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
+import '../../widgets/figma_components.dart';
 
 import '../shopping_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -44,40 +45,35 @@ class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderSt
     }
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: RefreshIndicator(
-        onRefresh: store.refreshAll,
-        color: Theme.of(context).primaryColor,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        child: NestedScrollView(
-          headerSliverBuilder: (ctx, _) => [
-            SliverAppBar(
-              floating: true,
-              pinned: true,
-              backgroundColor: Colors.transparent,
-              title: const Text('Inventory',
-                  style: TextStyle(fontWeight: FontWeight.w800)),
-              bottom: TabBar(
-                controller: _tabCtrl,
-                indicatorColor: Theme.of(context).primaryColor,
-                labelColor: Theme.of(context).primaryColor,
-                unselectedLabelColor: Theme.of(context).textTheme.bodyMedium?.color,
-                indicatorSize: TabBarIndicatorSize.label,
-                tabs: const [
-                  Tab(text: 'Stock Levels'),
-                  Tab(text: 'Shopping List'),
-                ],
-              ),
-            ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text('Inventory',
+            style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).textTheme.bodyLarge?.color)),
+        bottom: TabBar(
+          controller: _tabCtrl,
+          indicatorColor: kFigmaTerracotta,
+          labelColor: kFigmaTerracotta,
+          unselectedLabelColor: Theme.of(context).textTheme.bodySmall?.color,
+          indicatorSize: TabBarIndicatorSize.label,
+          tabs: const [
+            Tab(text: 'Stock Levels'),
+            Tab(text: 'Shopping List'),
           ],
-          body: TabBarView(
-            controller: _tabCtrl,
-            children: [
-              _StockLevelsView(store: store),
-              const ShoppingScreen(isEmbedded: true),
-            ],
-          ),
         ),
+      ),
+      body: TabBarView(
+        controller: _tabCtrl,
+        children: [
+          RefreshIndicator(
+            onRefresh: store.refreshAll,
+            color: kFigmaTerracotta,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            child: _StockLevelsView(store: store),
+          ),
+          const ShoppingScreen(isEmbedded: true),
+        ],
       ),
     );
   }
@@ -102,7 +98,7 @@ class _StockLevelsView extends StatelessWidget {
           subtitle: 'Connect your kitchen scale and configure sensors.',
         ),
       AsyncData(value: final stocks) => ListView.separated(
-          padding: EdgeInsets.all(16.w),
+          padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
           itemCount: stocks.length + 1, // +1 for summary header
           separatorBuilder: (_, __) => SizedBox(height: 12.h),
           itemBuilder: (ctx, i) {
@@ -138,26 +134,52 @@ class _InventorySummary extends StatelessWidget {
     final low      = stocks.where((s) => s.inventoryLevel == InventoryLevel.low).length;
     final ok       = stocks.where((s) => s.inventoryLevel == InventoryLevel.full || s.inventoryLevel == InventoryLevel.medium).length;
 
-    return GradientBanner(
-      title: '$critical Critical, $low Low',
-      subtitle: '$ok materials are adequately stocked',
-      colors: critical > 0
-          ? [const Color(0xFFEF4444), const Color(0xFFDC2626)]
-          : low > 0
-              ? [const Color(0xFFF59E0B), const Color(0xFFD97706)]
-              : [const Color(0xFF10B981), const Color(0xFF059669)],
-      trailing: Container(
-        padding: EdgeInsets.all(12.w),
-        decoration: BoxDecoration(
-          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(16.r),
-        ),
-        child: Text(
-          '${stocks.length}\nTotal',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-              color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 13.sp),
-        ),
+    final bgColor = critical > 0 ? kFigmaDanger : low > 0 ? kFigmaGold : kFigmaSage;
+
+    return FigmaCard(
+      padding: EdgeInsets.all(16.w),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$critical Critical, $low Low',
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.w700,
+                    color: bgColor,
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  '$ok materials are adequately stocked',
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            child: Text(
+              '${stocks.length}\nTotal',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).textTheme.bodyLarge?.color, 
+                fontWeight: FontWeight.w700, 
+                fontSize: 13.sp,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -176,8 +198,8 @@ class _StockDetailCard extends StatelessWidget {
     final invLevel = stock.inventoryLevel;
     final invColor = _invColor(invLevel);
 
-    return GlassCard(
-      borderColor: invColor.withValues(alpha: 0.25),
+    return FigmaCard(
+      padding: EdgeInsets.all(16.w),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -193,7 +215,7 @@ class _StockDetailCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.w800,
-                    color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black,
+                    color: kFigmaCharcoal,
                   ),
                 ),
               ),
@@ -210,21 +232,35 @@ class _StockDetailCard extends StatelessWidget {
                           child: Text(
                             stock.name,
                             style: TextStyle(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               fontSize: 18.sp,
                               letterSpacing: -0.5,
+                              color: Theme.of(context).textTheme.bodyLarge?.color,
                             ),
                           ),
                         ),
-                        NeonBadge(label: _invLabel(invLevel), color: invColor),
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            color: invColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Text(
+                            _invLabel(invLevel),
+                            style: TextStyle(
+                              color: invColor,
+                              fontSize: 10.sp,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                     SizedBox(height: 4.h),
                     Text(
                       '${formatWeight(stock.currentGrams)} / ${formatWeight(stock.capacityGrams)} remaining',
                       style: TextStyle(
-                        color: Theme.of(context).brightness == Brightness.dark 
-                            ? Colors.white70 : kTextSecLight,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
                         fontSize: 13.sp,
                         fontWeight: FontWeight.w600,
                       ),
@@ -236,7 +272,7 @@ class _StockDetailCard extends StatelessWidget {
           ),
 
           SizedBox(height: 16.h),
-          Container(height: 1.h, color: invColor.withValues(alpha: 0.1)),
+          Container(height: 1.h, color: Theme.of(context).dividerColor),
           SizedBox(height: 16.h),
 
           // Stats row
@@ -256,13 +292,12 @@ class _StockDetailCard extends StatelessWidget {
             Container(
               padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
               decoration: BoxDecoration(
-                color: invColor.withValues(alpha: 0.05),
+                color: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
                 borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: invColor.withValues(alpha: 0.1)),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.insights_rounded, size: 16.sp, color: invColor),
+                  Icon(Icons.insights_rounded, size: 16.sp, color: Theme.of(context).iconTheme.color),
                   SizedBox(width: 8.w),
                   Expanded(
                     child: Text(
@@ -270,8 +305,7 @@ class _StockDetailCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12.sp,
                         fontWeight: FontWeight.w500,
-                        color: Theme.of(context).brightness == Brightness.dark 
-                            ? Colors.white70 : kTextSecLight,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
                       ),
                     ),
                   ),
@@ -290,10 +324,14 @@ class _StockDetailCard extends StatelessWidget {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: invColor,
-                foregroundColor: Colors.white,
+                backgroundColor: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
+                foregroundColor: Theme.of(context).textTheme.bodyLarge?.color,
+                elevation: 0,
                 padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                  side: BorderSide(color: Theme.of(context).dividerColor),
+                ),
               ),
               icon: Icon(Icons.add_shopping_cart_rounded, size: 18.sp),
               label: const Text('Add to Cart', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -306,10 +344,10 @@ class _StockDetailCard extends StatelessWidget {
 
   Color _invColor(InventoryLevel l) {
     switch (l) {
-      case InventoryLevel.critical: return kStockCritical;
-      case InventoryLevel.low:      return kStockLow;
-      case InventoryLevel.medium:   return kNeonCyan;
-      case InventoryLevel.full:     return kHealthGood;
+      case InventoryLevel.critical: return kFigmaDanger;
+      case InventoryLevel.low:      return kFigmaGold;
+      case InventoryLevel.medium:   return kFigmaTerracotta;
+      case InventoryLevel.full:     return kFigmaSage;
     }
   }
 
@@ -329,21 +367,21 @@ class _MiniStat extends StatelessWidget {
   const _MiniStat(this.label, this.value, [this.icon]);
 
   @override
-  Widget build(BuildContext ctx) => Expanded(
+  Widget build(BuildContext context) => Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 12.sp, color: Theme.of(ctx).textTheme.bodyMedium?.color),
+                  Icon(icon, size: 12.sp, color: Theme.of(context).textTheme.bodySmall?.color),
                   SizedBox(width: 4.w),
-                  Text(label, style: TextStyle(fontSize: 10.sp, color: Theme.of(ctx).textTheme.bodyMedium?.color)),
+                  Text(label, style: TextStyle(fontSize: 10.sp, color: Theme.of(context).textTheme.bodySmall?.color)),
                 ],
               ],
             ),
             SizedBox(height: 2.h),
-            Text(value, style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w700)),
+            Text(value, style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w700, color: Theme.of(context).textTheme.bodyLarge?.color)),
           ],
         ),
       );
@@ -358,8 +396,6 @@ class ShoppingSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     if (shoppingState case AsyncData(value: final list)) {
       if (list.isEmpty) return const SizedBox.shrink();
 
@@ -373,39 +409,17 @@ class ShoppingSummaryCard extends StatelessWidget {
             );
           },
           borderRadius: BorderRadius.circular(20.r),
-          child: Container(
+          child: FigmaCard(
             padding: EdgeInsets.all(20.w),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  kNeonViolet.withValues(alpha: 0.2),
-                  kNeonViolet.withValues(alpha: 0.05),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20.r),
-              border: Border.all(
-                color: kNeonViolet.withValues(alpha: 0.4),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: kNeonViolet.withValues(alpha: 0.15),
-                  blurRadius: 15.r,
-                  offset: Offset(0, 8.h),
-                ),
-              ],
-            ),
             child: Row(
               children: [
                 Container(
                   padding: EdgeInsets.all(12.w),
                   decoration: BoxDecoration(
-                    color: kNeonViolet.withValues(alpha: 0.2),
+                    color: kFigmaTerracotta.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.shopping_cart_outlined, color: kNeonViolet, size: 28.sp),
+                  child: Icon(Icons.shopping_cart_outlined, color: kFigmaTerracotta, size: 28.sp),
                 ),
                 SizedBox(width: 16.w),
                 Expanded(
@@ -416,8 +430,8 @@ class ShoppingSummaryCard extends StatelessWidget {
                         'Shopping List',
                         style: TextStyle(
                           fontSize: 18.sp,
-                          fontWeight: FontWeight.w800,
-                          color: kNeonViolet,
+                          fontWeight: FontWeight.w700,
+                          color: kFigmaTerracotta,
                         ),
                       ),
                       SizedBox(height: 4.h),
@@ -426,7 +440,7 @@ class ShoppingSummaryCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13.sp,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white70 : kTextSecLight,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),
                     ],
@@ -434,7 +448,7 @@ class ShoppingSummaryCard extends StatelessWidget {
                 ),
                 Icon(
                   Icons.arrow_forward_ios_rounded,
-                  color: isDark ? Colors.white30 : Colors.black26,
+                  color: Theme.of(context).iconTheme.color,
                   size: 16.sp,
                 ),
               ],
@@ -447,4 +461,3 @@ class ShoppingSummaryCard extends StatelessWidget {
     return const SizedBox.shrink();
   }
 }
-

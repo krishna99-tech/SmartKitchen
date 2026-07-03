@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
 import '../core/utils/formatters.dart';
 import 'kit.dart';
+import 'figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Material Stock Card — the main card on the home dashboard
-// Shows BOTH inventory level (stock) AND health level (weekly usage)
+// MaterialStockCard — Figma redesign
+// Warm card, LiquidBowl fill indicator, terracotta accent, Work Sans / Fraunces
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MaterialStockCard extends StatelessWidget {
   final KMaterialStock stock;
-  final KPrediction?   prediction;
-  final int            colorIndex;
-  final double?        liveWeightGrams;
+  final KPrediction? prediction;
+  final int colorIndex;
+  final double? liveWeightGrams;
 
   const MaterialStockCard({
     super.key,
@@ -27,214 +29,253 @@ class MaterialStockCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = materialAccent(colorIndex);
+    final accent = figmaMaterialAccent(colorIndex);
     final displayGrams = liveWeightGrams ?? stock.currentGrams;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32.r),
-        gradient: LinearGradient(
-          colors: [
-            isDark ? kSurface01 : Colors.white,
-            isDark ? kSurface01.withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.5),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.15),
-            blurRadius: 30.r,
-            spreadRadius: 2.r,
-            offset: Offset(0, 15.h),
-          ),
-        ],
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.05) : accent.withValues(alpha: 0.3),
-          width: 1.5.w,
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(32.r),
-        child: Stack(
-          children: [
-            // Background abstract glow
-            Positioned(
-              right: -40.w,
-              top: -40.h,
-              child: Container(
-                width: 150.w,
-                height: 150.w,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: accent.withValues(alpha: 0.15),
+    // Compute fill fraction for LiquidBowl
+    final maxGrams = stock.weeklyLimitGrams > 0
+        ? stock.weeklyLimitGrams
+        : (stock.currentGrams > 0 ? stock.currentGrams * 1.5 : 1000.0);
+    final fillFraction = (displayGrams / maxGrams).clamp(0.0, 1.0);
+
+    // Health colour
+    final healthColor = switch (stock.healthLevel) {
+      HealthLevel.exceeded => kFigmaDanger,
+      HealthLevel.warning => kFigmaGold,
+      HealthLevel.good => kFigmaSage,
+      _ => kFigmaCharcoalSoft,
+    };
+
+    final healthLabel = switch (stock.healthLevel) {
+      HealthLevel.exceeded => 'EXCEEDED',
+      HealthLevel.warning => 'WARNING',
+      HealthLevel.good => 'HEALTHY',
+      _ => 'NO LIMIT',
+    };
+
+    return FigmaCard(
+      padding: EdgeInsets.all(20.w),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Header ───────────────────────────────────────────────────────
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Liquid bowl fill indicator
+              LiquidBowl(
+                fraction: fillFraction,
+                color: accent,
+                size: 56,
+                child: Icon(Icons.kitchen_rounded,
+                    color: kFigmaWhite, size: 22.sp),
+              ),
+              SizedBox(width: 14.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            stock.name,
+                            style: GoogleFonts.fraunces(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                              letterSpacing: -0.3,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (liveWeightGrams != null) ...[
+                          SizedBox(width: 6.w),
+                          LiveDot(size: 7.w, color: accent),
+                        ],
+                      ],
+                    ),
+                    SizedBox(height: 5.h),
+                    Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 10.w, vertical: 3.h),
+                          decoration: BoxDecoration(
+                            color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                            borderRadius: BorderRadius.circular(20.r),
+                            border: Border.all(
+                                color: isDark ? kFigmaDarkLine : kFigmaLine),
+                          ),
+                          child: Text(
+                            formatWeight(displayGrams),
+                            style: GoogleFonts.workSans(
+                              fontSize: 12.sp,
+                              color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 6.w),
+                        FigmaBadge(label: healthLabel, color: healthColor),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Padding(
-              padding: EdgeInsets.all(24.w),
+            ],
+          ),
+
+          SizedBox(height: 16.h),
+
+          // ── Last Use Hero Stat ──────────────────────────────────────────
+          if (stock.lastConsumedAt != null || stock.lastConsumedGrams != null) ...[
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(16.w),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(14.r),
+                border: Border.all(color: accent.withValues(alpha: 0.25)),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header
-                  Row(
-                    children: [
-                      Container(
-                        width: 56.w, height: 56.w,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [accent.withValues(alpha: 0.2), accent.withValues(alpha: 0.05)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(18.r),
-                          border: Border.all(color: accent.withValues(alpha: 0.3)),
-                        ),
-                        child: Icon(Icons.kitchen_rounded, color: accent, size: 28.sp),
-                      ),
-                      SizedBox(width: 16.w),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    stock.name.toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 20.sp,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.2,
-                                      color: isDark ? Colors.white : Colors.black87,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (liveWeightGrams != null)
-                                  Padding(
-                                    padding: EdgeInsets.only(left: 8.w),
-                                    child: LiveDot(size: 8.w),
-                                  ),
-                              ],
-                            ),
-                            SizedBox(height: 4.h),
-                            Container(
-                              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                              decoration: BoxDecoration(
-                                color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.05),
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              child: Text(
-                                'Present: ${formatWeight(displayGrams)}',
-                                style: TextStyle(
-                                  fontSize: 13.sp,
-                                  color: isDark ? Colors.white70 : Colors.black54,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  SizedBox(height: 32.h),
-
-                  // Consumed Big Numbers
                   Text(
-                    'CONSUMED TODAY',
-                    style: TextStyle(
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
-                      color: isDark ? kTextSecDark : kTextSecLight,
+                    'LAST USED',
+                    style: GoogleFonts.workSans(
+                      fontSize: 10.sp,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: accent,
                     ),
                   ),
-                  SizedBox(height: 4.h),
+                  SizedBox(height: 2.h),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        formatWeight(stock.usedTodayGrams, compact: true),
-                        style: TextStyle(
-                          fontSize: 56.sp,
-                          fontWeight: FontWeight.w900,
+                        stock.lastConsumedGrams != null
+                            ? formatWeight(stock.lastConsumedGrams!, compact: true)
+                            : '—',
+                        style: GoogleFonts.fraunces(
+                          fontSize: 32.sp,
+                          fontWeight: FontWeight.w700,
                           color: accent,
-                          height: 1,
-                          letterSpacing: -2.0,
+                          letterSpacing: -1,
                         ),
                       ),
-                      SizedBox(width: 8.w),
-                      Text(
-                        'vs ${formatWeight(stock.usedYesterdayGrams)} yesterday',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? kTextSecDark : kTextSecLight,
+                      if (stock.lastConsumedAt != null) ...[
+                        SizedBox(width: 8.w),
+                        Text(
+                          formatTimestamp(stock.lastConsumedAt!.toString()),
+                          style: GoogleFonts.workSans(
+                            fontSize: 14.sp,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-
-                  SizedBox(height: 24.h),
-
-                  // Chips
-                  Wrap(
-                    spacing: 8.w,
-                    runSpacing: 8.h,
-                    children: [
-                      if (stock.lastConsumedGrams != null && stock.lastConsumedAt != null)
-                        _buildChip(
-                          icon: Icons.history_rounded,
-                          text: 'Last: ${formatWeight(stock.lastConsumedGrams!)} at ${formatTimestamp(stock.lastConsumedAt!.toString())}',
-                          color: accent,
-                        )
-                      else
-                        _buildChip(
-                          icon: Icons.history_rounded,
-                          text: 'No recent usage',
-                          color: isDark ? kTextSecDark : kTextSecLight,
-                        ),
-
-                      if (stock.weeklyLimitGrams > 0)
-                        _buildChip(
-                          icon: Icons.track_changes_rounded,
-                          text: 'Limit: ${formatWeight(stock.weeklyLimitGrams)}',
-                          color: stock.healthLevel == HealthLevel.exceeded ? kHealthExceeded : kHealthGood,
-                        ),
+                      ],
                     ],
                   ),
                 ],
               ),
             ),
+            SizedBox(height: 12.h),
           ],
-        ),
+
+          // ── Secondary Stats ─────────────────────────────────────────────
+          Container(
+            padding: EdgeInsets.all(14.w),
+            decoration: BoxDecoration(
+              color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+              borderRadius: BorderRadius.circular(14.r),
+              border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _statCol(
+                    context,
+                    label: 'PRESENT',
+                    value: formatWeight(displayGrams, compact: true),
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                  ),
+                ),
+                Expanded(
+                  child: _statCol(
+                    context,
+                    label: 'TODAY',
+                    value: formatWeight(stock.usedTodayGrams, compact: true),
+                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                  ),
+                ),
+                Expanded(
+                  child: _statCol(
+                    context,
+                    label: 'YESTERDAY',
+                    value:
+                        formatWeight(stock.usedYesterdayGrams, compact: true),
+                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-    );
+    )
+        .animate()
+        .fade(duration: 350.ms)
+        .slideY(begin: 0.06, curve: Curves.easeOut);
   }
 
-  Widget _buildChip({required IconData icon, required String text, required Color color}) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _statCol(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color color,
+    String? sublabel,
+    bool isSmall = false,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 8.w),
+      child: Column(
         children: [
-          Icon(icon, size: 16.sp, color: color),
-          SizedBox(width: 6.w),
           Text(
-            text,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+            label,
+            style: GoogleFonts.workSans(
+              fontSize: 9.sp,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: kFigmaCharcoalSoft,
+            ),
           ),
+          SizedBox(height: 3.h),
+          Text(
+            value,
+            style: GoogleFonts.workSans(
+              fontSize: isSmall ? 11.sp : 15.sp,
+              fontWeight: FontWeight.w700,
+              color: color,
+              letterSpacing: -0.3,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          if (sublabel != null) ...[
+            SizedBox(height: 2.h),
+            Text(
+              sublabel,
+              style: GoogleFonts.workSans(
+                fontSize: 9.sp,
+                color: kFigmaCharcoalSoft,
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ],
       ),
     );
@@ -242,7 +283,7 @@ class MaterialStockCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Kitchen Score Banner
+// ScoreBanner — Fraunces headline, terracotta arc
 // ─────────────────────────────────────────────────────────────────────────────
 
 class ScoreBanner extends StatelessWidget {
@@ -252,27 +293,24 @@ class ScoreBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, grad) = _scoreStyle(score.score);
-    return Container(
+    final (label, color) = _scoreStyle(score.score);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return FigmaCard(
       padding: EdgeInsets.all(20.w),
-      decoration: BoxDecoration(
-        gradient: grad,
-        borderRadius: BorderRadius.circular(24.r),
-      ),
       child: Row(
         children: [
           ArcProgress(
             fraction: score.score / 100,
-            size: 70,
-            strokeWidth: 8.w,
-            trackColor: Colors.white.withValues(alpha: 0.15),
-            progressColors: [Colors.white, Colors.white.withValues(alpha: 0.6)],
+            size: 68,
+            strokeWidth: 7,
+            progressColors: [color, color.withValues(alpha: 0.65)],
             center: Text(
               '${score.score}',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 20.sp,
+              style: GoogleFonts.fraunces(
+                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                fontWeight: FontWeight.w700,
+                fontSize: 18.sp,
               ),
             ),
           ),
@@ -283,26 +321,34 @@ class ScoreBanner extends StatelessWidget {
               children: [
                 Text(
                   'Kitchen Score',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w600,
+                  style: GoogleFonts.workSans(
+                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                    fontSize: 11.sp,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
                   ),
                 ),
+                SizedBox(height: 2.h),
                 Text(
                   label,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 22.sp,
+                  style: GoogleFonts.fraunces(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 20.sp,
+                    letterSpacing: -0.3,
                   ),
                 ),
-                SizedBox(height: 4.h),
-                Row(children: [
-                  _statPill('⚠ ${score.lowStockCount} low'),
-                  SizedBox(width: 6.w),
-                  _statPill('🏥 ${score.limitBreachCount} over limit'),
-                ]),
+                SizedBox(height: 6.h),
+                Wrap(
+                  spacing: 6.w,
+                  children: [
+                    FigmaBadge(
+                        label: '${score.lowStockCount} low', color: kFigmaGold),
+                    FigmaBadge(
+                        label: '${score.limitBreachCount} over',
+                        color: kFigmaDanger),
+                  ],
+                ),
               ],
             ),
           ),
@@ -311,54 +357,66 @@ class ScoreBanner extends StatelessWidget {
     );
   }
 
-  Widget _statPill(String text) => Container(
-        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(20.r),
-        ),
-        child: Text(text,
-            style: TextStyle(color: Colors.white, fontSize: 11.sp)),
-      );
-
-  (String, LinearGradient) _scoreStyle(int s) {
-    if (s >= 80) {
-      return ('Excellent', kGreenGradient);
-    } else if (s >= 50) {
-      return ('Fair', kAmberGradient);
-    } else {
-      return ('Needs Attention', const LinearGradient(
-        colors: [Color(0xFFEF4444), Color(0xFFBE123C)],
-        begin: Alignment.topLeft, end: Alignment.bottomRight,
-      ));
-    }
+  (String, Color) _scoreStyle(int s) {
+    if (s >= 80) return ('Excellent', kFigmaSage);
+    if (s >= 50) return ('Fair', kFigmaGold);
+    return ('Needs Attention', kFigmaDanger);
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Quick Stats Row
+// QuickStatsRow — Figma stat cards, cream2 bg
 // ─────────────────────────────────────────────────────────────────────────────
 
 class QuickStatsRow extends StatelessWidget {
-  final KKitchenScore score;
+  final List<KMaterialStock> inventory;
+  final List<KEvent> activity;
 
-  const QuickStatsRow({super.key, required this.score});
+  const QuickStatsRow(
+      {super.key, required this.inventory, required this.activity});
 
   @override
   Widget build(BuildContext context) {
+    double usedToday = 0, usedWeek = 0;
+    for (final i in inventory) {
+      usedToday += i.usedTodayGrams;
+      usedWeek += i.usedThisWeekGrams;
+    }
+    int cooking = 0, refills = 0;
+    for (final a in activity) {
+      if (a.type == 'consumption') cooking++;
+      if (a.type == 'refill') refills++;
+    }
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       physics: const BouncingScrollPhysics(),
       clipBehavior: Clip.none,
       child: Row(
         children: [
-          _StatCard(icon: Icons.today_outlined,     value: formatWeight(score.usedTodayGrams, compact: true), label: 'Today', color: kNeonViolet),
+          _StatCard(
+              icon: Icons.today_outlined,
+              value: formatWeight(usedToday, compact: true),
+              label: 'Today',
+              color: kFigmaTerracotta),
           SizedBox(width: 14.w),
-          _StatCard(icon: Icons.date_range_outlined, value: formatWeight(score.usedWeekGrams,  compact: true), label: 'Week', color: kNeonCyan),
+          _StatCard(
+              icon: Icons.date_range_outlined,
+              value: formatWeight(usedWeek, compact: true),
+              label: 'This Week',
+              color: kFigmaGold),
           SizedBox(width: 14.w),
-          _StatCard(icon: Icons.restaurant_outlined, value: '${score.cookingSessionsThisMonth}', label: 'Cooking', color: const Color(0xFFEF4444)),
+          _StatCard(
+              icon: Icons.restaurant_outlined,
+              value: '$cooking',
+              label: 'Cooking',
+              color: kFigmaSage),
           SizedBox(width: 14.w),
-          _StatCard(icon: Icons.refresh_outlined,    value: '${score.refillsThisMonth}',          label: 'Refills', color: kHealthGood),
+          _StatCard(
+              icon: Icons.refresh_outlined,
+              value: '$refills',
+              label: 'Refills',
+              color: kFigmaTerraDeep),
         ],
       ),
     );
@@ -371,43 +429,73 @@ class _StatCard extends StatelessWidget {
   final String label;
   final Color color;
 
-  const _StatCard({required this.icon, required this.value, required this.label, required this.color});
+  const _StatCard(
+      {required this.icon,
+      required this.value,
+      required this.label,
+      required this.color});
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
+    return SizedBox(
       width: 110.w,
-      padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 6.w),
-      decoration: BoxDecoration(
-        color: isDark ? color.withValues(alpha: 0.05) : color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: color.withValues(alpha: 0.2), width: 1.0),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: EdgeInsets.all(6.w),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 10.w),
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkCard : kFigmaWhite,
+          borderRadius: BorderRadius.circular(16.r),
+          border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: kFigmaCharcoal.withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 38.w,
+              height: 38.w,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 18.sp, color: color),
             ),
-            child: Icon(icon, size: 16.sp, color: color),
-          ),
-          SizedBox(height: 6.h),
-          Text(value,
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.sp, color: isDark ? Colors.white : Colors.black)),
-          SizedBox(height: 2.h),
-          Text(label, 
-              style: TextStyle(fontSize: 10.sp, fontWeight: FontWeight.w700, color: isDark ? kTextSecDark : kTextSecLight)),
-        ],
+            SizedBox(height: 10.h),
+            Text(
+              value,
+              style: GoogleFonts.fraunces(
+                fontWeight: FontWeight.w700,
+                fontSize: 15.sp,
+                letterSpacing: -0.3,
+                color: color,
+              ),
+            ),
+            SizedBox(height: 3.h),
+            Text(
+              label,
+              style: GoogleFonts.workSans(
+                fontSize: 10.sp,
+                fontWeight: FontWeight.w600,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Activity Feed Tile
+// EventTile — warm farmhouse row
 // ─────────────────────────────────────────────────────────────────────────────
 
 class EventTile extends StatelessWidget {
@@ -418,63 +506,99 @@ class EventTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = event.isRefill ? kNeonGreen : event.isAlert ? kNeonRed : materialAccent(colorIndex);
-    final icon   = event.isRefill ? Icons.shopping_basket : event.isAlert ? Icons.warning_amber_rounded : Icons.restaurant;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = event.isRefill
+        ? kFigmaSage
+        : event.isAlert
+            ? kFigmaDanger
+            : kFigmaTerracotta;
+    final icon = event.isRefill
+        ? Icons.shopping_basket_outlined
+        : event.isAlert
+            ? Icons.warning_amber_rounded
+            : Icons.restaurant_outlined;
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: 4.h),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36.w, height: 36.w,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(color: accent.withValues(alpha: 0.3)),
+      padding: EdgeInsets.symmetric(vertical: 5.h),
+      child: FigmaCard(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40.w,
+              height: 40.w,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(color: accent.withValues(alpha: 0.2)),
+              ),
+              child: Icon(icon, color: accent, size: 18.sp),
             ),
-            child: Icon(icon, color: accent, size: 18.sp),
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  event.title.isNotEmpty ? event.title : event.material,
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.sp),
-                ),
-                if (event.detail.isNotEmpty)
-                  Text(event.detail,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      maxLines: 2),
-                SizedBox(height: 2.h),
-                Row(children: [
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    formatWeight(event.amountGrams),
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: accent,
-                      fontWeight: FontWeight.w700,
+                    event.title.isNotEmpty ? event.title : event.material,
+                    style: GoogleFonts.workSans(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14.sp,
+                      color: isDark ? kFigmaWhite : kFigmaCharcoal,
                     ),
                   ),
-                  SizedBox(width: 8.w),
-                  Text(
-                    formatTimestamp(event.happenedAt.millisecondsSinceEpoch.toString()),
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                ]),
-              ],
+                  if (event.detail.isNotEmpty) ...[
+                    SizedBox(height: 2.h),
+                    Text(
+                      event.detail,
+                      style: GoogleFonts.workSans(
+                        color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                        fontSize: 12.sp,
+                      ),
+                      maxLines: 2,
+                    ),
+                  ],
+                  SizedBox(height: 6.h),
+                  Row(children: [
+                    Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(20.r),
+                      ),
+                      child: Text(
+                        formatWeight(event.amountGrams),
+                        style: GoogleFonts.workSans(
+                          fontSize: 11.sp,
+                          color: accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 8.w),
+                    Text(
+                      formatTimestamp(
+                          event.happenedAt.millisecondsSinceEpoch.toString()),
+                      style: GoogleFonts.workSans(
+                        color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                        fontSize: 11.sp,
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    ).animate().fade(duration: 300.ms).slideY(begin: 0.1);
+          ],
+        ),
+      ).animate().fade(duration: 280.ms).slideY(begin: 0.08),
+    );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Shopping List Tile
+// ShoppingTile — urgency dot + pill badge using Figma danger/gold/sage
 // ─────────────────────────────────────────────────────────────────────────────
 
 class ShoppingTile extends StatelessWidget {
@@ -484,42 +608,72 @@ class ShoppingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isCritical = item.urgency == 'Critical';
-    final isLow      = item.urgency == 'Low';
-    final color      = isCritical ? kStockCritical : isLow ? kStockLow : kHealthGood;
+    final isLow = item.urgency == 'Low';
+    final color = isCritical
+        ? kFigmaDanger
+        : isLow
+            ? kFigmaGold
+            : kFigmaSage;
+    final urgencyLabel = isCritical
+        ? 'CRITICAL'
+        : isLow
+            ? 'LOW'
+            : 'OK';
 
-    return GlassCard(
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-      borderColor: color.withValues(alpha: 0.25),
-      child: Row(
-        children: [
-          Container(
-            width: 10.w, height: 10.w,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final pct = item.targetGrams > 0
+        ? (item.currentGrams / item.targetGrams).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: FigmaCard(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(item.material,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(
-                  '${formatWeight(item.currentGrams)} / ${formatWeight(item.targetGrams)} target',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                Container(
+                  width: 10.w,
+                  height: 10.w,
+                  decoration:
+                      BoxDecoration(color: color, shape: BoxShape.circle),
                 ),
+                SizedBox(width: 12.w),
+                Expanded(
+                  child: Text(
+                    item.material,
+                    style: GoogleFonts.workSans(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14.sp,
+                      color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    ),
+                  ),
+                ),
+                FigmaBadge(label: urgencyLabel, color: color),
               ],
             ),
-          ),
-          NeonBadge(label: item.urgency, color: color),
-        ],
+            SizedBox(height: 10.h),
+            KProgressBar(fraction: pct, color: color, height: 5, radius: 3),
+            SizedBox(height: 6.h),
+            Text(
+              '${formatWeight(item.currentGrams)} of ${formatWeight(item.targetGrams)} target',
+              style: GoogleFonts.workSans(
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                fontSize: 11.sp,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Notification Tile
+// NotifTile — warm icon circle + body typography
 // ─────────────────────────────────────────────────────────────────────────────
 
 class NotifTile extends StatelessWidget {
@@ -530,24 +684,66 @@ class NotifTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, color) = switch (notif.type) {
-      KNotifType.alert   => (Icons.warning_amber_rounded, kNeonRed),
-      KNotifType.warning => (Icons.info_outline_rounded,  kNeonAmber),
-      KNotifType.success => (Icons.check_circle_outline,  kNeonGreen),
-      _                  => (Icons.notifications_outlined, kNeonCyan),
-    };
-
-    return ListTile(
-      dense: true,
-      leading: Icon(icon, color: color, size: 20.sp),
-      title: Text(notif.title.isEmpty ? notif.body : notif.title,
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.sp)),
-      subtitle: notif.title.isEmpty
-          ? null
-          : Text(notif.body, style: TextStyle(fontSize: 12.sp)),
-      trailing: IconButton(
-        icon: Icon(Icons.close, size: 16.sp),
-        onPressed: onDismiss,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: FigmaCard(
+        padding: EdgeInsets.all(14.w),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40.w,
+              height: 40.w,
+              decoration: BoxDecoration(
+                color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                borderRadius: BorderRadius.circular(12.r),
+              ),
+              child: Icon(
+                Icons.notifications_none_rounded,
+                color: kFigmaTerracotta,
+                size: 20.sp,
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    notif.title.isEmpty ? notif.body : notif.title,
+                    style: GoogleFonts.workSans(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.sp,
+                      color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    ),
+                  ),
+                  if (notif.title.isNotEmpty) ...[
+                    SizedBox(height: 3.h),
+                    Text(
+                      notif.body,
+                      style: GoogleFonts.workSans(
+                        fontSize: 12.sp,
+                        color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            GestureDetector(
+              onTap: onDismiss,
+              child: Padding(
+                padding: EdgeInsets.all(4.w),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 16.sp,
+                  color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
