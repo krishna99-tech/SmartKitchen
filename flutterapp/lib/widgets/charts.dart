@@ -232,10 +232,7 @@ class WeightSparkLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (sensorIndex < 0) {
-      return SizedBox(
-        height: 60.h,
-        child: Center(child: Text('Sensor not assigned', style: TextStyle(color: kFigmaCharcoalSoft, fontSize: 12.sp))),
-      );
+      return Center(child: Text('Sensor not assigned', style: TextStyle(color: kFigmaCharcoalSoft, fontSize: 12.sp)));
     }
 
     final filtered = points
@@ -243,38 +240,72 @@ class WeightSparkLine extends StatelessWidget {
         .toList();
         
     if (filtered.length < 2) {
-      return SizedBox(
-        height: 60.h,
-        child: Center(child: Text('Not enough data for trend', style: TextStyle(color: kFigmaCharcoalSoft, fontSize: 12.sp))),
-      );
+      return Center(child: Text('Not enough data for trend', style: TextStyle(color: kFigmaCharcoalSoft, fontSize: 12.sp)));
     }
 
-    final spots = filtered.asMap().entries.map((e) {
-      return FlSpot(e.key.toDouble(), e.value.values[sensorIndex]!);
+    final sorted = List<KTimePoint>.from(filtered)..sort((a, b) => a.time.compareTo(b.time));
+    final spots = sorted.map((p) {
+      return FlSpot(p.time.millisecondsSinceEpoch.toDouble(), p.values[sensorIndex]!);
     }).toList();
 
-    return SizedBox(
-      height: 60.h,
-      child: LineChart(
-        LineChartData(
-          gridData: const FlGridData(show: false),
-          titlesData: const FlTitlesData(show: false),
-          borderData: FlBorderData(show: false),
-          lineBarsData: [
-            LineChartBarData(
-              spots: spots,
-              isCurved: true,
-              color: color,
-              barWidth: 2.w,
-              dotData: const FlDotData(show: false),
-              belowBarData: BarAreaData(
-                show: true,
-                color: color.withValues(alpha: 0.15),
-              ),
+    double minX = spots.first.x;
+    double maxX = spots.last.x;
+    if (minX == maxX) {
+      minX -= 60000; // subtract a minute if they are perfectly identical
+      maxX += 60000;
+    }
+
+    return LineChart(
+      LineChartData(
+        minX: minX,
+        maxX: maxX,
+        gridData: const FlGridData(show: false),
+        titlesData: FlTitlesData(
+          show: true,
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 22,
+              getTitlesWidget: (value, meta) {
+                final dt = DateTime.fromMillisecondsSinceEpoch(value.toInt());
+                const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+                final text = days[dt.weekday - 1];
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: Text(text, style: TextStyle(color: kFigmaCharcoalSoft, fontSize: 10.sp)),
+                );
+              },
             ),
-          ],
-          lineTouchData: const LineTouchData(enabled: false),
+          ),
         ),
+        borderData: FlBorderData(show: false),
+        lineBarsData: [
+          LineChartBarData(
+            spots: spots,
+            isCurved: true,
+            curveSmoothness: 0.35,
+            color: color,
+            barWidth: 2.w,
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, percent, barData, index) =>
+                FlDotCirclePainter(
+                  radius: 4,
+                  color: color,
+                  strokeWidth: 2,
+                  strokeColor: kFigmaWhite,
+                ),
+            ),
+            belowBarData: BarAreaData(
+              show: true,
+              color: color.withValues(alpha: 0.15),
+            ),
+          ),
+        ],
+        lineTouchData: const LineTouchData(enabled: false),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../widgets/pairing_widget.dart';
@@ -37,62 +38,154 @@ class _HealthTabState extends State<HealthTab> {
       );
     }
 
+    final dateToUse = _selectedDate ?? DateTime.now();
+    final headerTitle = _selectedDate != null 
+        ? 'Health Monitor - ${shortDateWithDay(_selectedDate!)}'
+        : 'Health Monitor';
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(_selectedDate != null 
-            ? 'Health Monitor - ${shortDateWithDay(_selectedDate!)}'
-            : 'Health Monitor',
-            style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).textTheme.bodyLarge?.color)),
-        actions: [
-          if (_selectedDate != null)
-            IconButton(
-              icon: Icon(Icons.clear, size: 20.sp, color: Theme.of(context).iconTheme.color),
-              tooltip: 'Clear date filter',
-              onPressed: () {
-                setState(() => _selectedDate = null);
-                store.loadConsumption(_range);
-              },
-            ),
-          IconButton(
-            icon: Icon(
-              _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
-              color: _selectedDate != null ? kFigmaTerracotta : Theme.of(context).iconTheme.color,
-            ),
-            tooltip: 'Pick a date',
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: _selectedDate ?? DateTime.now(),
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now(),
-              );
-              if (picked != null) {
-                setState(() => _selectedDate = picked);
-                store.loadConsumption(_range, date: picked.toIso8601String());
-              }
-            },
-          ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () => store.loadConsumption(_range, date: _selectedDate?.toIso8601String()),
-        color: kFigmaTerracotta,
+        color: kFigmaSage,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         child: ListView(
-          padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
+          padding: EdgeInsets.zero,
           children: [
-            _RangePicker(
-              selected: _range,
-              onChanged: (r) {
-                setState(() => _range = r);
-                store.loadConsumption(r, date: _selectedDate?.toIso8601String());
-              },
+            // Immersive Sage Header
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).padding.top + 16.h,
+                bottom: 64.h,
+                left: 24.w,
+                right: 24.w,
+              ),
+              decoration: BoxDecoration(
+                color: kFigmaSage,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(32.r),
+                  bottomRight: Radius.circular(32.r),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: kFigmaSage.withValues(alpha: 0.25),
+                    blurRadius: 16, offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top Row (Title + Actions)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          headerTitle,
+                          style: GoogleFonts.fraunces(
+                            fontSize: 20.sp,
+                            fontWeight: FontWeight.w700,
+                            color: kFigmaWhite,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          if (_selectedDate != null)
+                            GestureDetector(
+                              onTap: () {
+                                setState(() => _selectedDate = null);
+                                store.loadConsumption(_range);
+                              },
+                              child: Container(
+                                padding: EdgeInsets.all(6.w),
+                                decoration: BoxDecoration(color: kFigmaWhite.withValues(alpha: 0.2), shape: BoxShape.circle),
+                                child: Icon(Icons.clear, size: 18.sp, color: kFigmaWhite),
+                              ),
+                            ),
+                          if (_selectedDate != null) SizedBox(width: 8.w),
+                          GestureDetector(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _selectedDate ?? DateTime.now(),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime.now(),
+                              );
+                              if (picked != null) {
+                                setState(() => _selectedDate = picked);
+                                store.loadConsumption(_range, date: picked.toIso8601String());
+                              }
+                            },
+                            child: Container(
+                              padding: EdgeInsets.all(8.w),
+                              decoration: BoxDecoration(
+                                color: _selectedDate != null ? kFigmaWhite : kFigmaWhite.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                              child: Icon(
+                                _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
+                                size: 20.sp,
+                                color: _selectedDate != null ? kFigmaSage : kFigmaWhite,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  
+                  // Massive Day Hero Text (if range is 'day')
+                  if (_range == 'day') ...[
+                    SizedBox(height: 24.h),
+                    Text(
+                      DateFormat('EEEE').format(dateToUse),
+                      style: GoogleFonts.fraunces(
+                        fontSize: 48.sp,
+                        fontWeight: FontWeight.w800,
+                        color: kFigmaWhite,
+                        letterSpacing: -1.5,
+                        height: 1.0,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            SizedBox(height: 16.h),
-            ..._buildContent(context, store),
+            
+            // Overlapping Cards Container
+            Transform.translate(
+              offset: Offset(0, -32.h),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(32.r),
+                    topRight: Radius.circular(32.r),
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 24.h),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _RangePicker(
+                        selected: _range,
+                        onChanged: (r) {
+                          setState(() => _range = r);
+                          store.loadConsumption(r, date: _selectedDate?.toIso8601String());
+                        },
+                      ),
+                      SizedBox(height: 20.h),
+                      ..._buildContent(context, store),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -101,23 +194,6 @@ class _HealthTabState extends State<HealthTab> {
 
   List<Widget> _buildContent(BuildContext context, KitchenStore store) {
     final widgets = <Widget>[];
-
-    // ── Big Day Name (if day range) ────────────────────────────────────────
-    if (_range == 'day') {
-      final dateToUse = _selectedDate ?? DateTime.now();
-      widgets.add(Padding(
-        padding: EdgeInsets.only(bottom: 16.h),
-        child: Text(
-          DateFormat('EEEE').format(dateToUse),
-          style: TextStyle(
-            fontSize: 42.sp,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1.0,
-            color: Theme.of(context).textTheme.bodyLarge?.color,
-          ),
-        ),
-      ));
-    }
 
     // ── Quick Stats Metrics ───────────────────────────────────────────────
     final inventory = store.inventoryAsync is AsyncData<List<KMaterialStock>> 
@@ -344,6 +420,7 @@ class _HealthCard extends StatelessWidget {
     const accents = [kFigmaTerracotta, kFigmaSage, kFigmaGold, kFigmaTerraDeep];
     final accent = accents[index % accents.length];
     final visuals = _HealthVisuals.from(stock, context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
       onTap: () {
@@ -351,7 +428,7 @@ class _HealthCard extends StatelessWidget {
           context,
           MaterialPageRoute(
             builder: (_) => MaterialAnalysisScreen(
-              stock: stock,
+              initialStock: stock,
               sensorIndex: sensorIndex,
             ),
           ),
@@ -364,42 +441,36 @@ class _HealthCard extends StatelessWidget {
           children: [
             // ── Header ─────────────────────────────────────────────────────────
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding: EdgeInsets.all(10.w),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.favorite_rounded, color: accent, size: 20.sp),
-                ),
-                SizedBox(width: 12.w),
                 Expanded(
-                  child: Text(
-                    stock.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18.sp,
-                      letterSpacing: -0.5,
-                      color: Theme.of(context).textTheme.bodyLarge?.color,
-                    ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(10.w),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: Icon(Icons.monitor_heart_rounded, color: accent, size: 22.sp),
+                      ),
+                      SizedBox(width: 14.w),
+                      Expanded(
+                        child: Text(
+                          stock.name,
+                          style: GoogleFonts.fraunces(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 22.sp,
+                            letterSpacing: -0.5,
+                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                  decoration: BoxDecoration(
-                    color: visuals.statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  child: Text(
-                    visuals.statusLabel,
-                    style: TextStyle(
-                      color: visuals.statusColor,
-                      fontSize: 10.sp,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                FigmaBadge(label: visuals.statusLabel, color: visuals.statusColor),
               ],
             ),
             SizedBox(height: 20.h),
@@ -407,57 +478,75 @@ class _HealthCard extends StatelessWidget {
             // ── Health Limits ──────────────────────────────────────────────────
             if (stock.weeklyLimitGrams > 0) ...[
               Container(
-                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+                padding: EdgeInsets.all(16.w),
                 decoration: BoxDecoration(
-                  color: visuals.statusColor.withValues(alpha: 0.08),
+                  color: visuals.statusColor.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(20.r),
                   border: Border.all(color: visuals.statusColor.withValues(alpha: 0.15)),
                 ),
                 child: Row(
                   children: [
                     LiquidBowl(
-                      fraction: stock.healthFraction,
+                      fraction: visuals.usageRatio,
                       color: visuals.statusColor,
                       size: 80.w,
                     ),
-                    SizedBox(width: 16.w),
+                    SizedBox(width: 20.w),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          Text(
+                            '${range == 'day' ? 'DAILY' : range == 'week' ? 'WEEKLY' : 'MONTHLY'} INTAKE',
+                            style: GoogleFonts.workSans(
+                              fontSize: 10.sp,
+                              fontWeight: FontWeight.w700,
+                              color: visuals.statusColor,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          SizedBox(height: 4.h),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
                             children: [
                               Text(
-                                '${range == 'day' ? 'Daily' : range == 'week' ? 'Weekly' : 'Monthly'} used',
-                                style: TextStyle(
-                                  fontSize: 13.sp,
-                                  fontWeight: FontWeight.w600,
-                                  color: Theme.of(context).textTheme.bodySmall?.color,
+                                formatWeight(stock.usedThisWeekGrams, compact: true),
+                                style: GoogleFonts.fraunces(
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                                  fontSize: 26.sp,
+                                  letterSpacing: -1,
                                 ),
                               ),
                               Text(
-                                '${formatWeight(stock.usedThisWeekGrams)} / ${formatWeight(stock.weeklyLimitGrams)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: visuals.statusColor,
+                                ' / ${formatWeight(stock.weeklyLimitGrams, compact: true)}',
+                                style: GoogleFonts.workSans(
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
                                   fontSize: 14.sp,
                                 ),
                               ),
                             ],
                           ),
                           SizedBox(height: 8.h),
-                          Text(
-                            stock.weeklyLimitBreached
-                                ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams)}!'
-                                : visuals.isNearLimit
-                                    ? 'Careful! You are almost at your limit.'
-                                    : 'Great job! You are on track. ${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams)} remaining.',
-                            style: TextStyle(
-                              fontSize: 12.sp,
-                              color: visuals.statusColor,
-                              fontWeight: FontWeight.w700,
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                            decoration: BoxDecoration(
+                              color: visuals.statusColor.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8.r),
+                            ),
+                            child: Text(
+                              stock.weeklyLimitBreached
+                                  ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams, compact: true)}!'
+                                  : visuals.isNearLimit
+                                      ? 'Careful! Almost at limit.'
+                                      : 'On track. ${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams, compact: true)} left.',
+                              style: GoogleFonts.workSans(
+                                fontSize: 11.sp,
+                                color: visuals.statusColor,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
@@ -466,12 +555,11 @@ class _HealthCard extends StatelessWidget {
                   ],
                 ),
               ),
-
             ] else ...[
               Container(
                 padding: EdgeInsets.all(16.w),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.dark ? kFigmaCharcoalSoft : kFigmaCream2,
+                  color: isDark ? kFigmaCharcoalSoft : kFigmaCream2,
                   borderRadius: BorderRadius.circular(20.r),
                 ),
                 child: Row(
@@ -481,7 +569,7 @@ class _HealthCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'No weekly health limit set for this material.',
-                        style: TextStyle(
+                        style: GoogleFonts.workSans(
                           fontSize: 13.sp,
                           color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
@@ -490,19 +578,26 @@ class _HealthCard extends StatelessWidget {
                   ],
                 ),
               ),
-
             ],
 
             SizedBox(height: 20.h),
 
             // ── Mini Stats Footer ─────────────────────────────────────────────
-            Row(
-              children: [
-                _MiniStat(label: 'Today', value: formatWeight(stock.usedTodayGrams), color: accent),
-                _MiniStat(label: 'Yesterday', value: formatWeight(stock.usedYesterdayGrams), color: accent),
-                if (range != 'day')
-                  _MiniStat(label: 'This Week', value: formatWeight(stock.usedThisWeekGrams), color: accent),
-              ],
+            Container(
+              padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 16.w),
+              decoration: BoxDecoration(
+                color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                borderRadius: BorderRadius.circular(14.r),
+                border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+              ),
+              child: Row(
+                children: [
+                  _MiniStat(label: 'TODAY', value: formatWeight(stock.usedTodayGrams, compact: true), color: accent),
+                  _MiniStat(label: 'YESTERDAY', value: formatWeight(stock.usedYesterdayGrams, compact: true), color: accent),
+                  if (range != 'day')
+                    _MiniStat(label: 'THIS WEEK', value: formatWeight(stock.usedThisWeekGrams, compact: true), color: accent),
+                ],
+              ),
             ),
           ],
         ),
@@ -522,10 +617,25 @@ class _MiniStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodySmall?.color)),
+          Text(
+            label, 
+            style: GoogleFonts.workSans(
+              fontSize: 10.sp, 
+              fontWeight: FontWeight.w700, 
+              color: Theme.of(context).textTheme.bodySmall?.color,
+              letterSpacing: 0.5,
+            ),
+          ),
           SizedBox(height: 4.h),
-          Text(value,
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp, color: color)),
+          Text(
+            value,
+            style: GoogleFonts.fraunces(
+              fontWeight: FontWeight.w800, 
+              fontSize: 18.sp, 
+              color: color,
+              letterSpacing: -0.5,
+            ),
+          ),
         ],
       ),
     );

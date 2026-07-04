@@ -56,6 +56,11 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   app_links: ^7.2.0
+
+  # Local BLE provisioner package
+  kitchenos_ble_provisioner:
+    path: ../wifible
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
