@@ -212,7 +212,7 @@ class _HomeTabState extends State<HomeTab> {
                 const Spacer(),
                 if (device != null)
                   IconButton(
-                    icon: Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
+                    icon: const Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
                     onPressed: () => showModalBottomSheet(
                       context: context,
                       isScrollControlled: true,
@@ -224,7 +224,7 @@ class _HomeTabState extends State<HomeTab> {
                   alignment: Alignment.center,
                   children: [
                     IconButton(
-                      icon: Icon(Icons.notifications_none_rounded, color: kFigmaWhite),
+                      icon: const Icon(Icons.notifications_none_rounded, color: kFigmaWhite),
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(

@@ -454,6 +454,34 @@ class KitchenStore extends ChangeNotifier {
     final device = activeDevice;
     if (device == null) throw Exception('No active device');
 
+    // Trigger notification and optimistically update state immediately
+    if (_inventory case AsyncData(value: final list)) {
+      try {
+        final stock = list.firstWhere((s) => s.name == materialName);
+        final wasBreached = stock.weeklyLimitGrams > 0 && stock.usedThisWeekGrams > stock.weeklyLimitGrams;
+        final isBreachedNow = newLimit > 0 && stock.usedThisWeekGrams > newLimit;
+        
+        if (!wasBreached && isBreachedNow) {
+          _notify('$materialName weekly health limit exceeded!', 'warning', title: '⚠️ Health Alert', showPush: true);
+        }
+
+        // Optimistic UI update
+        final updatedList = list.map((s) {
+          if (s.name == materialName) {
+            return s.copyWith(
+              weeklyLimitGrams: newLimit,
+              weeklyLimitBreached: isBreachedNow,
+            );
+          }
+          return s;
+        }).toList();
+        _inventory = AsyncData(updatedList);
+        notifyListeners();
+      } catch (_) {
+        // Stock not found, skip manual notification
+      }
+    }
+
     final updatedSensors = device.sensors.map((s) {
       if (s.materialName == materialName) {
         return s.copyWith(weeklyHealthLimit: newLimit);
@@ -468,6 +496,7 @@ class KitchenStore extends ChangeNotifier {
     await Future.wait([
       _loadDevices(),
       _loadInventory(),
+      _loadConsumption('week'),
     ]);
   }
 

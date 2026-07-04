@@ -8,7 +8,6 @@ import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/kitchen_widgets.dart';
-import '../../widgets/figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// ACTIVITY TAB — timeline of consumption/refill events from the ESP32
@@ -329,19 +328,10 @@ class _ActivityTabState extends State<ActivityTab> {
 
           // Events in this date group
           final dayEvents = entry.value;
-          widgets.add(Padding(
-            padding: EdgeInsets.only(left: 4.w, right: 4.w, bottom: 8.h),
-            child: Column(
-              children: dayEvents.asMap().entries.map((e) {
-                final isLast = e.key == dayEvents.length - 1;
-                return Column(
-                  children: [
-                    EventTile(event: e.value, colorIndex: e.key),
-                    if (!isLast) SizedBox(height: 6.h),
-                  ],
-                );
-              }).toList(),
-            ),
+          widgets.add(Column(
+            children: dayEvents.asMap().entries.map((e) {
+              return EventTile(event: e.value, colorIndex: e.key);
+            }).toList(),
           ));
           widgets.add(SizedBox(height: 12.h));
         }

@@ -6,6 +6,7 @@ import '../widgets/pairing_widget.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
+import 'package:kitchenos_ble_provisioner/screens/wifi_provision_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -100,13 +101,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 onPageChanged: (i) {
                   setState(() => _currentPage = i);
-                  if (i == 2) {
-                    Future.delayed(const Duration(seconds: 3), () {
-                      if (mounted && _currentPage == 2) {
-                        _nextPage();
-                      }
-                    });
-                  }
                 },
                 children: [
                   _buildWelcomeStep(),
@@ -337,21 +331,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               )),
           const Spacer(),
           Center(
-            child: Column(
-              children: [
-                const CircularProgressIndicator(
-                  color: kFigmaTerracotta,
-                  strokeWidth: 3,
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Searching for devices...',
-                  style: GoogleFonts.workSans(
-                    fontSize: 14,
-                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+            child: FigmaPrimaryButton(
+              text: 'Set Up via Bluetooth',
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const WifiProvisionScreen(),
                   ),
-                ),
-              ],
+                );
+                if (mounted) {
+                  _nextPage();
+                }
+              },
+              icon: Icons.bluetooth_rounded,
             ),
           ),
           const Spacer(),

@@ -66,11 +66,11 @@ class _ProfileTabState extends State<ProfileTab> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: kFigmaCharcoal, // Always dark for a premium "Member Card" feel
+              color: isDark ? kFigmaCharcoal : kFigmaWhite, 
               borderRadius: BorderRadius.circular(24),
               boxShadow: [
                 BoxShadow(
-                  color: kFigmaCharcoal.withValues(alpha: 0.3),
+                  color: (isDark ? kFigmaCharcoal : kFigmaCharcoalSoft).withValues(alpha: 0.1),
                   blurRadius: 20,
                   offset: const Offset(0, 10),
                 ),
@@ -88,7 +88,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       decoration: BoxDecoration(
                         color: kFigmaTerracotta,
                         shape: BoxShape.circle,
-                        border: Border.all(color: kFigmaWhite.withValues(alpha: 0.15), width: 3),
+                        border: Border.all(color: (isDark ? kFigmaWhite : kFigmaWhite).withValues(alpha: 0.15), width: 3),
                         boxShadow: [
                           BoxShadow(
                             color: kFigmaTerracotta.withValues(alpha: 0.4),
@@ -122,7 +122,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                   style: GoogleFonts.fraunces(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w700,
-                                    color: kFigmaWhite,
+                                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
                                     letterSpacing: -0.3,
                                   ),
                                   maxLines: 1,
@@ -134,11 +134,11 @@ class _ProfileTabState extends State<ProfileTab> {
                                 child: Container(
                                   padding: const EdgeInsets.all(6),
                                   decoration: BoxDecoration(
-                                    color: kFigmaWhite.withValues(alpha: 0.1),
+                                    color: (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.1),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.edit_rounded,
-                                      size: 16, color: kFigmaWhite),
+                                  child: Icon(Icons.edit_rounded,
+                                      size: 16, color: isDark ? kFigmaWhite : kFigmaCharcoal),
                                 ),
                               ),
                             ],
@@ -148,7 +148,7 @@ class _ProfileTabState extends State<ProfileTab> {
                             email.isNotEmpty ? email : 'Member',
                             style: GoogleFonts.workSans(
                               fontSize: 13,
-                              color: kFigmaCream2.withValues(alpha: 0.7),
+                              color: (isDark ? kFigmaCream2 : kFigmaCharcoalSoft).withValues(alpha: 0.7),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -180,15 +180,15 @@ class _ProfileTabState extends State<ProfileTab> {
                 
                 const SizedBox(height: 24),
 
-                // Stats row (Dark Theme styling inherently)
+                // Stats row
                 Container(
                   padding: const EdgeInsets.symmetric(
                       vertical: 16, horizontal: 16),
                   decoration: BoxDecoration(
-                    color: kFigmaWhite.withValues(alpha: 0.05),
+                    color: (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                        color: kFigmaWhite.withValues(alpha: 0.1)),
+                        color: isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaLine),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -196,17 +196,17 @@ class _ProfileTabState extends State<ProfileTab> {
                       _buildStat(
                         '${store.activeDevice != null ? 1 : 0}',
                         'Devices',
-                        kFigmaWhite,
-                        true,
+                        isDark ? kFigmaWhite : kFigmaCharcoal,
+                        isDark,
                       ),
                       Container(
                           width: 1, height: 36,
-                          color: kFigmaWhite.withValues(alpha: 0.1)),
+                          color: (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.1)),
                       _buildStat(
                         'Active',
                         'Status',
                         kFigmaSage,
-                        true,
+                        isDark,
                       ),
                     ],
                   ),
@@ -281,7 +281,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   subtitle: 'Name, email, and security',
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Personal Information is coming soon...')));
+                  },
                 ),
                 Divider(
                     height: 1,
@@ -293,7 +295,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   subtitle: 'Manage family access',
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Household Members is coming soon...')));
+                  },
                 ),
                 Divider(
                     height: 1,
@@ -305,7 +309,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   subtitle: 'KitchenOS Pro plan',
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Subscription management is coming soon...')));
+                  },
                 ),
               ],
             ),
@@ -338,7 +344,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   subtitle: 'English (US)',
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Language settings are coming soon...')));
+                  },
                 ),
 
                 Divider(
@@ -367,7 +375,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   subtitle: 'Manage your data permissions',
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Privacy & Data settings are coming soon...')));
+                  },
                 ),
                 Divider(
                     height: 1,
@@ -379,7 +389,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   subtitle: 'FAQ and contact us',
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Help & Support is coming soon...')));
+                  },
                 ),
               ],
             ),
@@ -421,72 +433,204 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   void _confirmSignOut(BuildContext context, KitchenStore store) {
-    showDialog(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text('Sign Out',
-            style: GoogleFonts.fraunces(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: kFigmaCharcoal)),
-        content: Text(
-          'Are you sure you want to sign out?',
-          style: GoogleFonts.workSans(fontSize: 14),
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkBg : kFigmaWhite,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Cancel',
-                style: GoogleFonts.workSans(
-                    color: kFigmaCharcoalSoft, fontWeight: FontWeight.w600)),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              store.signOut();
-            },
-            style: FilledButton.styleFrom(backgroundColor: kFigmaDanger),
-            child: Text('Sign Out',
-                style: GoogleFonts.workSans(
-                    color: kFigmaWhite, fontWeight: FontWeight.w700)),
-          ),
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sign Out',
+              style: GoogleFonts.fraunces(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Are you sure you want to sign out?',
+              style: GoogleFonts.workSans(
+                fontSize: 16,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+              ),
+            ),
+            const SizedBox(height: 32),
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => Navigator.pop(ctx),
+                    child: Container(
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaCream2,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Center(
+                        child: Text(
+                          'CANCEL',
+                          style: GoogleFonts.workSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      store.signOut();
+                    },
+                    child: Container(
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: kFigmaDanger,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: kFigmaDanger.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Text(
+                          'SIGN OUT',
+                          style: GoogleFonts.workSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: kFigmaWhite,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
       ),
     );
   }
 
   void _confirmUnpair(
       BuildContext context, KitchenStore store, String deviceId) {
-    showDialog(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text('Unpair Device',
-            style: GoogleFonts.fraunces(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: kFigmaCharcoal)),
-        content: Text(
-          'Are you sure you want to unpair this KitchenOS device?',
-          style: GoogleFonts.workSans(fontSize: 14),
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkBg : kFigmaWhite,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Cancel',
-                style: GoogleFonts.workSans(
-                    color: kFigmaCharcoalSoft, fontWeight: FontWeight.w600)),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              store.unpairDevice(deviceId);
-            },
-            style: FilledButton.styleFrom(backgroundColor: kFigmaDanger),
-            child: Text('Unpair',
-                style: GoogleFonts.workSans(
-                    color: kFigmaWhite, fontWeight: FontWeight.w700)),
-          ),
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Unpair Device',
+              style: GoogleFonts.fraunces(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Are you sure you want to unpair this KitchenOS device?',
+              style: GoogleFonts.workSans(
+                fontSize: 16,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+              ),
+            ),
+            const SizedBox(height: 32),
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => Navigator.pop(ctx),
+                    child: Container(
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaCream2,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Center(
+                        child: Text(
+                          'CANCEL',
+                          style: GoogleFonts.workSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      store.unpairDevice(deviceId);
+                    },
+                    child: Container(
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: kFigmaDanger,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: kFigmaDanger.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Text(
+                          'UNPAIR',
+                          style: GoogleFonts.workSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: kFigmaWhite,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
       ),
     );
   }
@@ -494,58 +638,114 @@ class _ProfileTabState extends State<ProfileTab> {
   void _editUserName(
       BuildContext context, KitchenStore store, String currentName) {
     final controller = TextEditingController(text: currentName);
-    showDialog(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Edit Name',
-            style: GoogleFonts.fraunces(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: kFigmaCharcoal)),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(
-            hintText: 'Your display name',
-            hintStyle: GoogleFonts.workSans(color: kFigmaCharcoalSoft),
-            filled: true,
-            fillColor: kFigmaCream2,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: kFigmaLine),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  const BorderSide(color: kFigmaTerracotta, width: 1.5),
-            ),
-          ),
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: EdgeInsets.only(
+          top: 24,
+          left: 24,
+          right: 24,
+          bottom: 24 + MediaQuery.of(ctx).viewInsets.bottom,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: GoogleFonts.workSans(
-                    color: kFigmaCharcoalSoft, fontWeight: FontWeight.w600)),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final newName = controller.text.trim();
-              if (newName.isNotEmpty && newName != currentName) {
-                Navigator.pop(ctx);
-                await store.auth.updateName(newName);
-              } else {
-                Navigator.pop(ctx);
-              }
-            },
-            style: FilledButton.styleFrom(
-                backgroundColor: kFigmaTerracotta),
-            child: Text('Save',
-                style: GoogleFonts.workSans(
-                    color: kFigmaWhite, fontWeight: FontWeight.w700)),
-          ),
-        ],
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkBg : kFigmaWhite,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Edit Name',
+                  style: GoogleFonts.fraunces(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.close_rounded, color: isDark ? kFigmaWhite : kFigmaCharcoal),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              controller: controller,
+              style: GoogleFonts.workSans(
+                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Your display name',
+                hintStyle: GoogleFonts.workSans(color: kFigmaCharcoalSoft),
+                filled: true,
+                fillColor: isDark ? kFigmaWhite.withValues(alpha: 0.05) : kFigmaCream2,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaLine),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaLine),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: kFigmaTerracotta, width: 2),
+                ),
+              ),
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: 32),
+            GestureDetector(
+              onTap: () async {
+                final newName = controller.text.trim();
+                if (newName.isNotEmpty && newName != currentName) {
+                  Navigator.pop(ctx);
+                  await store.auth.updateName(newName);
+                } else {
+                  Navigator.pop(ctx);
+                }
+              },
+              child: Container(
+                height: 56,
+                decoration: BoxDecoration(
+                  color: kFigmaTerracotta,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: kFigmaTerracotta.withValues(alpha: 0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: Text(
+                    'SAVE NAME',
+                    style: GoogleFonts.workSans(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: kFigmaWhite,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
 import '../models/kitchen_models.dart';
@@ -45,33 +46,33 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       body: Stack(
         children: [
           SafeArea(
+            top: !widget.isEmbedded,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header
-                Padding(
-                  padding: EdgeInsets.only(left: 16.w, right: 16.w, top: 20.h, bottom: 10.h),
-                  child: Row(
-                    children: [
-                      if (!widget.isEmbedded) ...[
+                // Header (Hide when embedded in Inventory Tab)
+                if (!widget.isEmbedded)
+                  Padding(
+                    padding: EdgeInsets.only(left: 16.w, right: 16.w, top: 20.h, bottom: 10.h),
+                    child: Row(
+                      children: [
                         IconButton(
                           icon: Icon(Icons.arrow_back_rounded, color: isDark ? Colors.white : kTextPrimLight, size: 24.sp),
                           onPressed: () => Navigator.pop(context),
                         ),
                         SizedBox(width: 8.w),
-                      ],
-                      Text(
-                        'Shopping List',
-                        style: TextStyle(
-                          fontSize: 24.sp,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : kTextPrimLight,
-                          letterSpacing: -0.5,
+                        Text(
+                          'Shopping List',
+                          style: TextStyle(
+                            fontSize: 24.sp,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : kTextPrimLight,
+                            letterSpacing: -0.5,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
                 
                 // List
                 Expanded(
@@ -80,7 +81,12 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                     : items.isEmpty
                       ? _buildEmptyState(isDark)
                       : ListView.builder(
-                          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
+                          padding: EdgeInsets.only(
+                            top: widget.isEmbedded ? 210.h : 10.h, 
+                            bottom: 100.h, 
+                            left: 20.w, 
+                            right: 20.w
+                          ),
                           itemCount: items.length,
                           itemBuilder: (context, index) {
                             return _buildShoppingItem(items[index], isDark);
@@ -159,19 +165,19 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
         padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
           color: isChecked
-              ? (isDark ? kFigmaCharcoalSoft : kFigmaCream2)
-              : Theme.of(context).cardColor,
+              ? (isDark ? kFigmaDarkElevated : kFigmaCream2)
+              : (isDark ? kFigmaDarkCard : kFigmaWhite),
           borderRadius: BorderRadius.circular(20.r),
           border: Border.all(
             color: isChecked
                 ? Colors.transparent
-                : (isDark ? Colors.white10 : kFigmaLine),
+                : (isDark ? kFigmaDarkLine : kFigmaLine),
           ),
           boxShadow: isChecked ? [] : [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-              blurRadius: 10.r,
-              offset: Offset(0, 4.h),
+              blurRadius: 16.r,
+              offset: Offset(0, 8.h),
             )
           ],
         ),
@@ -180,8 +186,8 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
             // Checkbox
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: 26.w,
-              height: 26.w,
+              width: 28.w,
+              height: 28.w,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isChecked ? kFigmaTerracotta : Colors.transparent,
@@ -191,7 +197,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                 ),
               ),
               child: isChecked
-                  ? Icon(Icons.check_rounded, size: 16.sp, color: kFigmaWhite)
+                  ? Icon(Icons.check_rounded, size: 18.sp, color: kFigmaWhite)
                   : null,
             ),
             SizedBox(width: 16.w),
@@ -203,12 +209,13 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                 children: [
                   AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 200),
-                    style: TextStyle(
-                      fontSize: 16.sp,
+                    style: GoogleFonts.fraunces(
+                      fontSize: 18.sp,
                       fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
                       color: isChecked 
                           ? (isDark ? Colors.white30 : Colors.black38) 
-                          : (isDark ? Colors.white : kTextPrimLight),
+                          : (isDark ? kFigmaWhite : kFigmaCharcoal),
                       decoration: isChecked ? TextDecoration.lineThrough : null,
                     ),
                     child: Text(item.material),
@@ -216,14 +223,14 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                   SizedBox(height: 4.h),
                   AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 200),
-                    style: TextStyle(
-                      fontSize: 12.sp,
+                    style: GoogleFonts.workSans(
+                      fontSize: 13.sp,
                       fontWeight: FontWeight.w500,
                       color: isChecked 
                           ? (isDark ? Colors.white24 : Colors.black26) 
-                          : (isDark ? kTextSecDark : kTextSecLight),
+                          : (isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft),
                     ),
-                    child: Text('Need: ${formatWeight(toBuyGrams)}  •  Have: ${formatWeight(item.currentGrams)}'),
+                    child: Text('Need: ${formatWeight(toBuyGrams, compact: true)} • Have: ${formatWeight(item.currentGrams, compact: true)}'),
                   ),
                 ],
               ),
@@ -232,18 +239,19 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
             // Urgency Badge
             if (!isChecked)
               Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
                 decoration: BoxDecoration(
                   color: item.urgency == 'Critical' 
-                      ? kFigmaDanger.withValues(alpha: 0.15)
-                      : kFigmaSage.withValues(alpha: 0.15),
+                      ? kFigmaDanger.withValues(alpha: 0.1)
+                      : kFigmaSage.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12.r),
                 ),
                 child: Text(
-                  item.urgency,
-                  style: TextStyle(
+                  item.urgency.toUpperCase(),
+                  style: GoogleFonts.workSans(
                     fontSize: 10.sp,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
                     color: item.urgency == 'Critical' ? kFigmaDanger : kFigmaSage,
                   ),
                 ),
