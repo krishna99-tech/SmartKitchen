@@ -5,6 +5,7 @@ import '../../providers/kitchen_store.dart';
 import '../../core/theme/colors.dart';
 import '../../widgets/figma_components.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../wifi_provision_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -324,6 +325,24 @@ class _ProfileTabState extends State<ProfileTab> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
+                FigmaSettingsRow(
+                  icon: Icons.wifi_rounded,
+                  iconColor: kAppleBlue,
+                  title: 'Wi-Fi Configuration',
+                  subtitle: 'Update smart scale network',
+                  trailing: Icon(Icons.chevron_right_rounded,
+                      color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const WifiProvisionScreen(),
+                      ),
+                    );
+                  },
+                ),
+                Divider(
+                    height: 1,
+                    color: isDark ? kFigmaDarkLine : kFigmaLine),
                 FigmaSettingsRow(
                   icon: Icons.notifications_none_rounded,
                   iconColor: kFigmaGold,

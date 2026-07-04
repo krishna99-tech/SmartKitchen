@@ -633,11 +633,18 @@ class KApiClient {
         (msg) {
           try {
             final data = jsonDecode(msg as String) as Map<String, dynamic>;
-            if (data.containsKey('values') || data.containsKey('currentWeightGrams')) {
+            if (data.containsKey('values') || data.containsKey('currentWeightGrams') || data.containsKey('m0')) {
               // Map the backend event payload to KLiveReading format
               List<double?> mappedWeights = [];
               if (data.containsKey('values')) {
                 mappedWeights = (data['values'] as List?)?.map((e) => (e as num?)?.toDouble()).toList() ?? [];
+              } else if (data.containsKey('m0')) {
+                // Read sequentially m0, m1, m2...
+                int i = 0;
+                while (data.containsKey('m$i')) {
+                  mappedWeights.add((data['m$i'] as num?)?.toDouble());
+                  i++;
+                }
               } else if (data.containsKey('currentWeightGrams')) {
                 // If it's the Lambda broadcast format, we just put it at index 0 for now
                 mappedWeights = [(data['currentWeightGrams'] as num).toDouble()];

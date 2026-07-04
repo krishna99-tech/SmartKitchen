@@ -65,6 +65,12 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
         );
         // Refresh devices AFTER returning from TareSyncScreen to properly unmount this screen
         store.refreshDevices();
+
+        // If this screen was pushed (e.g. from the settings menu) rather than being the root of the tab,
+        // we must manually pop it so the user isn't stuck here.
+        if (mounted && (ModalRoute.of(context)?.isFirst ?? true) == false) {
+          Navigator.pop(context);
+        }
       }
     }
   }
@@ -74,8 +80,12 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('Configure Device',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.sp, color: Theme.of(context).textTheme.headlineLarge?.color ?? kFigmaCharcoal)),
+        title: Text('Configure ${widget.device.id}',
+            style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 18.sp,
+                color: Theme.of(context).textTheme.headlineLarge?.color ??
+                    kFigmaCharcoal)),
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: kFigmaCharcoal),
@@ -91,7 +101,7 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Set Up Your Scale',
+                    'Set Up ${widget.device.id}',
                     style: TextStyle(
                       fontSize: 20.sp,
                       fontWeight: FontWeight.w800,
@@ -110,7 +120,6 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
               ),
             ),
             SizedBox(height: 24.h),
-
             ...List.generate(_sensors.length, (i) {
               final accent = figmaMaterialAccent(i);
               return Padding(
@@ -125,9 +134,7 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
                 ),
               );
             }),
-
             SizedBox(height: 8.h),
-
             SizedBox(
               width: double.infinity,
               child: FigmaPrimaryButton(
@@ -167,7 +174,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
   @override
   void initState() {
     super.initState();
-    _nameCtrl  = TextEditingController(text: widget.sensor.materialName);
+    _nameCtrl = TextEditingController(text: widget.sensor.materialName);
     _limitCtrl = TextEditingController(
         text: widget.sensor.weeklyHealthLimit > 0
             ? widget.sensor.weeklyHealthLimit.toStringAsFixed(0)
@@ -191,6 +198,12 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? Colors.white : kFigmaCharcoal;
+    final hintColor = isDark ? Colors.white54 : kFigmaCharcoalSoft;
+    final fillColor = isDark ? kFigmaDarkElevated : kFigmaCream2;
+    final borderColor = isDark ? kFigmaDarkLine : kFigmaLine;
+
     return FigmaCard(
       padding: EdgeInsets.all(16.w),
       child: Column(
@@ -198,7 +211,8 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
         children: [
           Row(children: [
             Container(
-              width: 32.w, height: 32.w,
+              width: 32.w,
+              height: 32.w,
               decoration: BoxDecoration(
                 color: widget.accent.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8.r),
@@ -207,13 +221,18 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
                 child: Text(
                   '${widget.index + 1}',
                   style: TextStyle(
-                      color: widget.accent, fontWeight: FontWeight.w800, fontSize: 14.sp),
+                      color: widget.accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.sp),
                 ),
               ),
             ),
             SizedBox(width: 10.w),
             Text('Sensor ${widget.index + 1}',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp, color: kFigmaCharcoal)),
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.sp,
+                    color: textColor)),
           ]),
           SizedBox(height: 16.h),
 
@@ -221,19 +240,23 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
           TextField(
             controller: _nameCtrl,
             onChanged: (_) => _notify(),
+            style: TextStyle(color: textColor),
             decoration: InputDecoration(
               labelText: 'Material Name',
               hintText: 'e.g. Salt, Sugar, Flour',
-              prefixIcon: Icon(Icons.label_outline, color: widget.accent, size: 20.sp),
+              labelStyle: TextStyle(color: hintColor),
+              hintStyle: TextStyle(color: hintColor),
+              prefixIcon:
+                  Icon(Icons.label_outline, color: widget.accent, size: 20.sp),
               filled: true,
-              fillColor: kFigmaCream2,
+              fillColor: fillColor,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.r),
-                borderSide: const BorderSide(color: kFigmaLine),
+                borderSide: BorderSide(color: borderColor),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.r),
-                borderSide: const BorderSide(color: kFigmaLine),
+                borderSide: BorderSide(color: borderColor),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.r),
@@ -248,20 +271,25 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
             controller: _limitCtrl,
             onChanged: (_) => _notify(),
             keyboardType: TextInputType.number,
+            style: TextStyle(color: textColor),
             decoration: InputDecoration(
-              labelText: 'Weekly Health Limit (grams) — optional',
+              labelText: 'Weekly Health Limit (grams) ?" optional',
               hintText: 'Leave blank for no limit',
-              prefixIcon: Icon(Icons.favorite_outline, color: kFigmaSage, size: 20.sp),
+              labelStyle: TextStyle(color: hintColor),
+              hintStyle: TextStyle(color: hintColor),
+              prefixIcon:
+                  Icon(Icons.favorite_outline, color: kFigmaSage, size: 20.sp),
               suffixText: 'g/week',
+              suffixStyle: TextStyle(color: hintColor),
               filled: true,
-              fillColor: kFigmaCream2,
+              fillColor: fillColor,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.r),
-                borderSide: const BorderSide(color: kFigmaLine),
+                borderSide: BorderSide(color: borderColor),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.r),
-                borderSide: const BorderSide(color: kFigmaLine),
+                borderSide: BorderSide(color: borderColor),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.r),
@@ -273,7 +301,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
           SizedBox(height: 12.h),
           Row(
             children: [
-              Icon(Icons.info_outline, size: 14.sp, color: kFigmaCharcoalSoft),
+              Icon(Icons.info_outline, size: 14.sp, color: hintColor),
               SizedBox(width: 6.w),
               Expanded(
                 child: Text(
@@ -281,7 +309,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
                   'You\'ll get alerts when you approach or exceed it.',
                   style: TextStyle(
                     fontSize: 11.sp,
-                    color: kFigmaCharcoalSoft,
+                    color: hintColor,
                   ),
                 ),
               ),

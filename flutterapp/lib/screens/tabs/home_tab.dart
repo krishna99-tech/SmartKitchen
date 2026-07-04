@@ -50,7 +50,7 @@ class _HomeTabState extends State<HomeTab> {
 
     // No device → pairing screen / onboarding
     if (store.devicesAsync case AsyncData(value: final list)) {
-      if (list.isEmpty) return const OnboardingScreen();
+      if (list.isEmpty && !store.onboardingBypassed) return const OnboardingScreen();
       if (device != null && device.needsSetup) {
         return DeviceSetupScreen(device: device);
       }
@@ -391,7 +391,22 @@ class _HomeTabState extends State<HomeTab> {
         ));
 
       case _:
-        {}
+        if (device == null) {
+          widgets.add(EmptyState(
+            icon: Icons.qr_code_scanner_rounded,
+            title: 'No device paired',
+            subtitle: 'Pair a smart scale to start tracking your kitchen inventory.',
+            onAction: () => showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => const QrPairingSheet(),
+            ),
+            actionLabel: 'Scan QR & Pair',
+            onSecondaryAction: _refresh,
+            secondaryActionLabel: 'Refresh',
+          ));
+        }
     }
 
     return [

@@ -141,6 +141,7 @@ SemaphoreHandle_t displayMutex;
 QueueHandle_t eventQueue;
 
 struct UpdateMessage {
+  uint8_t sensorIndex;
   float weight;
   time_t timestamp;
   bool isTare;
@@ -156,7 +157,9 @@ struct UpdateMessage {
 // ============================================================
 
 char materialName[32] = "Sensor";
+char materialNames[6][32]; // Added for multi-sensor support
 float dailyLimit = 25.0;
+float dailyLimits[6]; // Added for multi-sensor support
 float currentWeight = 0.0;
 float lastStableWeight = 0.0;
 float tareOffset = 0.0;
@@ -286,20 +289,7 @@ void drawTareComplete() {
   display.println("Syncing...");
 }
 
-void drawEvent(float delta) {
-  display.setCursor(0, 0);
-  if (delta > 0) {
-    display.setTextSize(2);
-    display.println("USED");
-    display.setCursor(0, 24);
-    display.print("-"); display.print(delta, 0); display.println(" g");
-  } else {
-    display.setTextSize(2);
-    display.println("REFILLED");
-    display.setCursor(0, 24);
-    display.print("+"); display.print(abs(delta), 0); display.println(" g");
-  }
-}
+
 
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr) {
   display.setTextSize(1);
@@ -350,6 +340,16 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     String name = doc["d0_name"] | "Sensor";
     name.toCharArray(materialName, 32);
     dailyLimit = doc["d0_limit"] | 25.0;
+    
+    // Parse configurations for all 6 sensors
+    for (int i=0; i<6; i++) {
+      String kName = "d" + String(i) + "_name";
+      String kLimit = "d" + String(i) + "_limit";
+      String sn = doc[kName] | ("Sensor " + String(i));
+      sn.toCharArray(materialNames[i], 32);
+      dailyLimits[i] = doc[kLimit] | 0.0;
+    }
+
     isPaired = true;
     saveConfigToSPIFFS();
     saveStateToEEPROM();
@@ -505,6 +505,28 @@ void TaskNetwork(void* pvParameters) {
       } else {
         mqttClient.loop();
         
+        // --- LIVE WEIGHT PUBLISHING LOOP ---
+        static unsigned long lastLivePublish = 0;
+        if (millis() - lastLivePublish >= 250) {
+           lastLivePublish = millis();
+           xSemaphoreTake(stateMutex, portMAX_DELAY);
+           // Publish live weights for all configured sensors
+           StaticJsonDocument<256> liveDoc;
+           liveDoc["m0"] = currentWeight; // Base logic for 1st sensor
+           
+           // For a full multi-sensor board, you would populate m1..m5 here:
+           // liveDoc["m1"] = sensor1Weight;
+           // liveDoc["m2"] = sensor2Weight;
+           // etc...
+           
+           char liveBuf[256];
+           serializeJson(liveDoc, liveBuf);
+           char liveTopic[100];
+           buildTopic(liveTopic, sizeof(liveTopic), "live");
+           mqttClient.publish(liveTopic, liveBuf);
+           xSemaphoreGive(stateMutex);
+        }
+        
         // Process any outgoing telemetry events in the queue.
         //
         // IMPORTANT: we PEEK first, publish, and only RECEIVE (i.e. remove
@@ -525,7 +547,7 @@ void TaskNetwork(void* pvParameters) {
 
           StaticJsonDocument<200> doc;
           doc["device"] = DEVICE_ID;
-          doc["name"] = nameBuf;
+          doc["sensorIndex"] = msg.sensorIndex; // Include which sensor triggered the event
           doc["weight"] = msg.weight;
           doc["seq"] = msg.seq; // lets the backend dedupe a retried/replayed publish
 

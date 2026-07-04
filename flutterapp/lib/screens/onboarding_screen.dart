@@ -6,7 +6,7 @@ import '../widgets/pairing_widget.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import '../providers/kitchen_store.dart';
-import 'package:kitchenos_ble_provisioner/screens/wifi_provision_screen.dart';
+import 'wifi_provision_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -25,7 +25,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _pageController.nextPage(
           duration: const Duration(milliseconds: 350), curve: Curves.easeInOut);
     } else {
-      Navigator.of(context).pushReplacementNamed('/');
+      context.read<KitchenStore>().bypassOnboarding();
     }
   }
 
@@ -104,8 +104,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
                 children: [
                   _buildWelcomeStep(),
-                  _buildConnectStep(),
                   _buildWifiStep(),
+                  _buildConnectStep(),
                   _buildSuccessStep(),
                 ],
               ),
@@ -325,28 +325,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 letterSpacing: -0.5,
               )),
           const SizedBox(height: 8),
-          Text('Connecting your scale to your network.',
+          Text('Connect your smart scale securely via Bluetooth.',
               style: GoogleFonts.workSans(
                 fontSize: 15, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
               )),
           const Spacer(),
-          Center(
-            child: FigmaPrimaryButton(
-              text: 'Set Up via Bluetooth',
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const WifiProvisionScreen(),
-                  ),
-                );
-                if (mounted) {
-                  _nextPage();
-                }
-              },
-              icon: Icons.bluetooth_rounded,
-            ),
+          FigmaPrimaryButton(
+            text: 'Set up Wi-Fi via Bluetooth',
+            onPressed: () async {
+              final result = await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const WifiProvisionScreen(),
+                ),
+              );
+              if (result == true) {
+                _nextPage();
+              }
+            },
+            icon: Icons.bluetooth_rounded,
           ),
-          const Spacer(),
+          const SizedBox(height: 12),
           Center(
             child: TextButton(
               onPressed: _nextPage,

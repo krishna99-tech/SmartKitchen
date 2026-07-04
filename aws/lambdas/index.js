@@ -174,7 +174,19 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Duplicate event ignored" };
         }
 
-        const sensorConfig = labels[0] || {};
+        // Detect sensor index from event
+        let sIdx = 0;
+        if (event.sensorIndex !== undefined) {
+            sIdx = parseInt(event.sensorIndex);
+        } else if (event.sensor !== undefined) {
+            let sStr = String(event.sensor);
+            if (sStr.startsWith('m')) sStr = sStr.substring(1);
+            sIdx = parseInt(sStr) || 0;
+        } else if (event.index !== undefined) {
+            sIdx = parseInt(event.index);
+        }
+
+        const sensorConfig = labels[sIdx] || {};
         const material = event.name || event.material || sensorConfig.name || sensorConfig.materialName;
         const weeklyLimit = sensorConfig.weeklyLimit || sensorConfig.weeklyHealthLimit || 0;
         const configuredCapacity = sensorConfig.capacity || sensorConfig.containerCapacity || 0;

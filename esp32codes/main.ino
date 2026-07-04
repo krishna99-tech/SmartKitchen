@@ -138,9 +138,12 @@ SemaphoreHandle_t displayMutex;
 QueueHandle_t eventQueue;
 
 struct UpdateMessage {
+  uint8_t sensorIndex;
   float weight;
   time_t timestamp;
   bool isTare;
+  bool isBootSync;
+  uint32_t seq;
 };
 
 // ============================================================
@@ -148,12 +151,15 @@ struct UpdateMessage {
 // ============================================================
 
 char materialName[32] = "Sensor";
+char materialNames[6][32]; // For multi-sensor
 float dailyLimit = 25.0;
+float dailyLimits[6]; // For multi-sensor
 float currentWeight = 0.0;
 float lastStableWeight = 0.0;
 float tareOffset = 0.0;
 bool isPaired = false;
 bool isTared = false;
+uint32_t seqCounter = 0;
 
 // OLED Data from Cloud
 float oledLastConsumedWeight = 0.0;
@@ -259,6 +265,12 @@ void drawTareComplete() {
 }
 
 
+uint32_t nextSeq() {
+  seqCounter++;
+  saveStateToEEPROM();
+  return seqCounter;
+}
+
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr) {
   display.setTextSize(1);
   display.setCursor(0, 0);
@@ -309,6 +321,16 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     String name = doc["d0_name"] | "Sensor";
     name.toCharArray(materialName, 32);
     dailyLimit = doc["d0_limit"] | 25.0;
+    
+    // Parse up to 6 sensors for multi-sensor support
+    for (int i=0; i<6; i++) {
+      String keyName = "d" + String(i) + "_name";
+      String keyLimit = "d" + String(i) + "_limit";
+      String sn = doc[keyName] | ("Sensor " + String(i));
+      sn.toCharArray(materialNames[i], 32);
+      dailyLimits[i] = doc[keyLimit] | 0.0;
+    }
+
     isPaired = true;
     saveConfigToSPIFFS();
     saveStateToEEPROM();
@@ -469,6 +491,28 @@ void TaskNetwork(void* pvParameters) {
       } else {
         mqttClient.loop();
         
+        // --- LIVE WEIGHT PUBLISHING LOOP ---
+        static unsigned long lastLivePublish = 0;
+        if (millis() - lastLivePublish >= 250) {
+           lastLivePublish = millis();
+           xSemaphoreTake(stateMutex, portMAX_DELAY);
+           // Publish live weights for all configured sensors
+           StaticJsonDocument<256> liveDoc;
+           liveDoc["m0"] = currentWeight; // Base logic for 1st sensor
+           
+           // For a full multi-sensor board, you would populate m1..m5 here:
+           // liveDoc["m1"] = sensor1Weight;
+           // liveDoc["m2"] = sensor2Weight;
+           // etc...
+           
+           char liveBuf[256];
+           serializeJson(liveDoc, liveBuf);
+           char liveTopic[100];
+           sprintf(liveTopic, "kitchen/live/%s", DEVICE_ID);
+           mqttClient.publish(liveTopic, liveBuf);
+           xSemaphoreGive(stateMutex);
+        }
+        
         // Process any outgoing telemetry events in the queue
         UpdateMessage msg;
         while (xQueueReceive(eventQueue, &msg, 0) == pdPASS) {
@@ -478,8 +522,9 @@ void TaskNetwork(void* pvParameters) {
 
           StaticJsonDocument<200> doc;
           doc["device"] = DEVICE_ID;
-          doc["name"] = nameBuf;
+          doc["sensorIndex"] = msg.sensorIndex; // Identify which sensor triggered the event
           doc["weight"] = msg.weight;
+          doc["seq"] = msg.seq;
           
           long ts = (long)msg.timestamp;
           if (ts < 1600000000) { // If time was not synced when event was queued
@@ -490,6 +535,8 @@ void TaskNetwork(void* pvParameters) {
           
           if (msg.isTare) {
             doc["event"] = "tare";
+          } else if (msg.isBootSync) {
+            doc["event"] = "boot_sync";
           }
 
           char jsonBuffer[256];
@@ -515,6 +562,7 @@ void TaskSensor(void* pvParameters) {
   
   float unstableMin = 9999.0;
   float unstableMax = -9999.0;
+  float weightBeforeUnstable = 0.0;
 
   while (true) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
@@ -556,29 +604,79 @@ void TaskSensor(void* pvParameters) {
     if (stableNow && !scaleIsStable) {
       stableTimestamp = millis();
       eventSentForCurrentStability = false;
+    } else if (!stableNow && scaleIsStable) {
+      weightBeforeUnstable = currentWeight;
     }
 
-    if (stableNow && !eventSentForCurrentStability && (millis() - stableTimestamp > DEBOUNCE_TIME)) {
-      eventSentForCurrentStability = true;
-      
-      if (currentWeight < -15.0) {
-        // Container was removed from scale. Do nothing yet!
-        unstableMin = 9999.0;
-        unstableMax = -9999.0;
-      } else {
+    // Periodically sync slow drift to backend without triggering false events
+    if (stableNow && scaleIsStable && (millis() - stableTimestamp > 60000)) { // Every 1 minute of stability
+      if (currentWeight >= 5.0) {
         float actualWeight = currentWeight < 0 ? 0 : currentWeight;
-        float delta = lastStableWeight - actualWeight;
-        
-        if (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA) {
+        float totalDelta = lastStableWeight - actualWeight;
+        if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
           UpdateMessage msg;
+          msg.sensorIndex = 0;
           msg.weight = actualWeight;
           time_t now;
           time(&now);
           msg.timestamp = now;
           msg.isTare = false;
+          msg.isBootSync = true; // Sync silently
           
           lastStableWeight = actualWeight;
-          saveStateToEEPROM();
+          msg.seq = nextSeq();
+          xQueueSend(eventQueue, &msg, portMAX_DELAY);
+        }
+      }
+      stableTimestamp = millis(); // Reset timer
+    }
+
+    if (stableNow && !eventSentForCurrentStability && (millis() - stableTimestamp > DEBOUNCE_TIME)) {
+      eventSentForCurrentStability = true;
+      
+      // User prefers taring the scale empty. When the container is removed, the weight drops to ~0g.
+      // Therefore, any weight below 5.0g means the scale is empty (container is off).
+      if (currentWeight < 5.0) {
+        // Container was removed from scale. Do nothing yet!
+        unstableMin = 9999.0;
+        unstableMax = -9999.0;
+      } else {
+        float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+        float totalDelta = lastStableWeight - actualWeight;
+        float bumpDelta = weightBeforeUnstable - actualWeight;
+        
+        if (abs(bumpDelta) < MIN_EVENT_DELTA) {
+          // Weight didn't change much during the unstable period (likely just a bump).
+          // If there is accumulated drift, sync it silently to the backend.
+          if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
+            UpdateMessage msg;
+            msg.sensorIndex = 0;
+            msg.weight = actualWeight;
+            time_t now;
+            time(&now);
+            msg.timestamp = now;
+            msg.isTare = false;
+            msg.isBootSync = true; // Sync silently
+            
+            lastStableWeight = actualWeight;
+            msg.seq = nextSeq(); 
+            xQueueSend(eventQueue, &msg, portMAX_DELAY);
+          } else {
+            lastStableWeight = actualWeight; // Small drift, just update locally
+          }
+        } else if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
+          // Real consumption or refill event
+          UpdateMessage msg;
+          msg.sensorIndex = 0;
+          msg.weight = actualWeight;
+          time_t now;
+          time(&now);
+          msg.timestamp = now;
+          msg.isTare = false;
+          msg.isBootSync = false;
+          
+          lastStableWeight = actualWeight;
+          msg.seq = nextSeq(); // also persists lastStableWeight via saveStateToEEPROM()
           
           // Send to Network Task
           xQueueSend(eventQueue, &msg, portMAX_DELAY);
@@ -773,19 +871,24 @@ void setup() {
 
   if (isPaired && isTared && currentWeight >= -5.0) {
     float actualWeight = currentWeight < 0 ? 0 : currentWeight;
-    float delta = lastStableWeight - actualWeight;
-    
-    if (lastStableWeight == 0.0 || (abs(delta) > MIN_EVENT_DELTA && abs(delta) < MAX_REASONABLE_DELTA)) {
-      lastStableWeight = actualWeight;
-      saveStateToEEPROM();
-    }
-    
-    // Always send an initial boot telemetry event to update cloud & fetch OLED data
+
+    // NOTE: we intentionally do NOT compare actualWeight against
+    // lastStableWeight here and do NOT update lastStableWeight on boot.
+    // Doing so previously made a brownout/reboot indistinguishable from a
+    // real consumption/refill event on the backend, since both produced an
+    // identical event with isTare=false. A boot is not an inventory event �
+    // it's a state report. lastStableWeight (the system's source of truth
+    // for "what was the scale reading the last time something real
+    // happened") is only ever updated by the debounced sensor-task path or
+    // an explicit tare, never by simply waking up.
     UpdateMessage msg;
+    msg.sensorIndex = 0;
     msg.weight = actualWeight;
     time_t now; time(&now);
     msg.timestamp = now;
     msg.isTare = false;
+    msg.isBootSync = true;
+    msg.seq = nextSeq();
     xQueueSend(eventQueue, &msg, portMAX_DELAY);
   } else if (lastStableWeight == 0.0 && currentWeight >= -5.0) {
     float actualWeight = currentWeight < 0 ? 0 : currentWeight;
