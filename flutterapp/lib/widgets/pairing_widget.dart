@@ -20,9 +20,13 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
   ({String deviceId, int sensorCount}) _parseQr(String raw) {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
+      final rawCount = j['dataCount'] ?? j['sensorCount'];
+      final count = rawCount is num
+          ? rawCount.toInt()
+          : (rawCount is String ? int.tryParse(rawCount) : null) ?? 1;
       return (
         deviceId: j['deviceId'] as String? ?? raw,
-        sensorCount: (j['dataCount'] as num?)?.toInt() ?? 1,
+        sensorCount: count,
       );
     } catch (_) {
       return (deviceId: raw, sensorCount: 1);

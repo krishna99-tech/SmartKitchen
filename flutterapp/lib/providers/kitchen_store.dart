@@ -58,6 +58,13 @@ class KitchenStore extends ChangeNotifier {
   KUserSettings _userSettings = const KUserSettings();
   KUserSettings get userSettings => _userSettings;
 
+  bool _onboardingBypassed = false;
+  bool get onboardingBypassed => _onboardingBypassed;
+  void bypassOnboarding() {
+    _onboardingBypassed = true;
+    notifyListeners();
+  }
+
   // ── Device ────────────────────────────────────────────────────────────────
   Async<List<KDevice>> _devices = const AsyncIdle();
   String? _activeDeviceId;
@@ -353,13 +360,22 @@ class KitchenStore extends ChangeNotifier {
     notifyListeners();
     try {
       final list = await api.fetchDevices();
-      _devices = AsyncData(list);
-      if (list.isNotEmpty) {
+      final adjustedList = list.map((d) {
+        int sc = d.sensorCount;
+        if (_pairedSensorCounts.containsKey(d.id) && d.sensors.isEmpty) {
+          sc = _pairedSensorCounts[d.id]!;
+        } else if (d.sensors.isNotEmpty && sc < d.sensors.length) {
+          sc = d.sensors.length;
+        }
+        return d.copyWith(sensorCount: sc);
+      }).toList();
+      _devices = AsyncData(adjustedList);
+      if (adjustedList.isNotEmpty) {
         // restore last active device
         final saved = await _storage.read(key: 'active_device');
-        _activeDeviceId = (saved != null && list.any((d) => d.id == saved))
+        _activeDeviceId = (saved != null && adjustedList.any((d) => d.id == saved))
             ? saved
-            : list.first.id;
+            : adjustedList.first.id;
         await _onDeviceSelected();
       }
     } catch (e) {
@@ -404,7 +420,12 @@ class KitchenStore extends ChangeNotifier {
     _shopping     = const AsyncLoading();
   }
 
+  // Temporary cache for sensor counts of newly paired devices
+  final Map<String, int> _pairedSensorCounts = {};
+
   Future<void> pairDevice(String deviceId, int sensorCount) async {
+    _pairedSensorCounts[deviceId] = sensorCount;
+    _activeDeviceId = deviceId;
     _notify('Pairing device...', 'info');
     try {
       final ok = await api.pairDevice(deviceId, sensorCount);

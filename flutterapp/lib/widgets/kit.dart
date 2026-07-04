@@ -547,6 +547,8 @@ class EmptyState extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onAction;
   final String? actionLabel;
+  final VoidCallback? onSecondaryAction;
+  final String? secondaryActionLabel;
 
   const EmptyState({
     super.key,
@@ -555,6 +557,8 @@ class EmptyState extends StatelessWidget {
     required this.subtitle,
     this.onAction,
     this.actionLabel,
+    this.onSecondaryAction,
+    this.secondaryActionLabel,
   });
 
   @override
@@ -604,6 +608,13 @@ class EmptyState extends StatelessWidget {
               FigmaPrimaryButton(
                 onPressed: onAction!,
                 text: actionLabel ?? 'Retry',
+              ),
+            ],
+            if (onSecondaryAction != null) ...[
+              SizedBox(height: 12.h),
+              FigmaSecondaryButton(
+                onPressed: onSecondaryAction!,
+                text: secondaryActionLabel ?? 'Cancel',
               ),
             ],
           ],

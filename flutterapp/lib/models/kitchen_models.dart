@@ -28,19 +28,44 @@ class KDevice {
 
   bool get needsSetup => isPaired && !isConfigured;
 
-  factory KDevice.fromJson(Map<String, dynamic> j) => KDevice(
-        id: (j['deviceId'] ?? j['id']) as String? ?? '',
-        name: j['name'] as String? ?? 'My Scale',
-        isPaired: j.containsKey('isPaired')
-            ? (((j['isPaired'] as num?)?.toInt() ?? 0) == 1)
-            : true,
-        isConfigured: (j['configured'] ?? j['isConfigured']) as bool? ?? false,
-        sensorCount: (j['dataCount'] ?? j['sensorCount'] as num?)?.toInt() ?? 1,
-        sensors: ((j['labels'] ?? j['sensors']) as List?)
-                ?.map((e) => KSensorConfig.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-      );
+  factory KDevice.fromJson(Map<String, dynamic> j) {
+    final rawCount = j['dataCount'] ?? j['sensorCount'];
+    final count = rawCount is num
+        ? rawCount.toInt()
+        : (rawCount is String ? int.tryParse(rawCount) : null) ?? 1;
+
+    return KDevice(
+      id: (j['deviceId'] ?? j['id']) as String? ?? '',
+      name: j['name'] as String? ?? 'My Scale',
+      isPaired: j.containsKey('isPaired')
+          ? (((j['isPaired'] as num?)?.toInt() ?? 0) == 1)
+          : true,
+      isConfigured: (j['configured'] ?? j['isConfigured']) as bool? ?? false,
+      sensorCount: count,
+      sensors: ((j['labels'] ?? j['sensors']) as List?)
+              ?.map((e) => KSensorConfig.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+    );
+  }
+
+  KDevice copyWith({
+    String? id,
+    String? name,
+    bool? isPaired,
+    bool? isConfigured,
+    int? sensorCount,
+    List<KSensorConfig>? sensors,
+  }) {
+    return KDevice(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      isPaired: isPaired ?? this.isPaired,
+      isConfigured: isConfigured ?? this.isConfigured,
+      sensorCount: sensorCount ?? this.sensorCount,
+      sensors: sensors ?? this.sensors,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'deviceId': id,
