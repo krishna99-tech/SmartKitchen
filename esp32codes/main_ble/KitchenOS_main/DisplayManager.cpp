@@ -212,7 +212,6 @@ void drawBleProvision() {
   tft.print("Connect via BLE:");
   tft.setTextColor(COLOR_ACCENT);
   tft.setCursor(10, 140);
-  tft.print("KitchenOS-");
   tft.print(DEVICE_ID.c_str());
 }
 

@@ -7,10 +7,18 @@
 #include "NetworkManager.h"
 #include "ButtonManager.h"
 #include "BleProvisioning.h"
+#include <WiFi.h>
 #include <Wire.h>
 
 void setup() {
   Serial.begin(115200);
+
+  // Generate reliable unique DEVICE_ID from hardware MAC
+  uint64_t chipid = ESP.getEfuseMac(); 
+  char macStr[13];
+  snprintf(macStr, sizeof(macStr), "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
+  DEVICE_ID = "KitchenOS-" + String(macStr);
+  Serial.println("DEVICE_ID configured as: " + DEVICE_ID);
 
   // Initialize TFT
   tft.begin();

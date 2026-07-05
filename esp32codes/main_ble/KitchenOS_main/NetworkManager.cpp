@@ -5,12 +5,23 @@
 #include "StorageManager.h"
 #include "BleProvisioning.h"
 #include <WiFi.h>
-#include <Preferences.h>
+#include "FleetProvisioning.h"
 #include <ArduinoJson.h>
+#include <Preferences.h>
 
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
-  String message = String((char*)payload).substring(0, length);
-  Serial.printf("Command: %s\n", message.c_str());
+  char* payloadStr = new char[length + 1];
+  memcpy(payloadStr, payload, length);
+  payloadStr[length] = '\0';
+  String message = String(payloadStr);
+  delete[] payloadStr;
+  Serial.printf("Received topic: %s\n", topic);
+
+  if (!hasPermanentCerts()) {
+    if (handleProvisioningCallback(String(topic), message)) {
+      return;
+    }
+  }
 
   StaticJsonDocument<512> doc;
   if (deserializeJson(doc, message)) return;
@@ -175,20 +186,40 @@ void TaskNetwork(void* pvParameters) {
         Serial.println("\nTime synced!");
 
         wifiClient.setCACert(AWS_ROOT_CA);
-        wifiClient.setCertificate(DEVICE_CERT);
-        wifiClient.setPrivateKey(DEVICE_KEY);
+        
+        static String permCert, permKey;
+        if (hasPermanentCerts()) {
+          Serial.println("Loading permanent certificates from SPIFFS...");
+          loadPermanentCerts(permCert, permKey);
+          wifiClient.setCertificate(permCert.c_str());
+          wifiClient.setPrivateKey(permKey.c_str());
+        } else {
+          Serial.println("No permanent certs found! Connecting with Claim Certificate for Provisioning...");
+          // In a full blocking implementation, we would connect using CLAIM_CERT,
+          // subscribe to $aws/certificates/create/json/accepted, publish empty JSON,
+          // parse the response, save it via savePermanentCerts(), and reconnect.
+          
+          wifiClient.setCertificate(CLAIM_CERT);
+          wifiClient.setPrivateKey(CLAIM_KEY);
+        }
+        
         mqttClient.setServer(AWS_IOT_ENDPOINT, 8883);
         mqttClient.setCallback(mqttCallback);
+        mqttClient.setBufferSize(4096);
         
         timeSynced = true;
       }
 
       if (!mqttClient.connected()) {
         if (mqttClient.connect(DEVICE_ID.c_str())) {
-          char topicBuf[100];
-          sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID.c_str());
-          mqttClient.subscribe(topicBuf);
           Serial.println("MQTT Connected");
+          if (!hasPermanentCerts()) {
+            subscribeToProvisioningTopics(mqttClient);
+          } else {
+            char topicBuf[100];
+            sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID.c_str());
+            mqttClient.subscribe(topicBuf);
+          }
         } else {
           Serial.print("MQTT Connect failed, state=");
           Serial.print(mqttClient.state());
@@ -197,6 +228,12 @@ void TaskNetwork(void* pvParameters) {
         }
       } else {
         mqttClient.loop();
+        
+        if (!hasPermanentCerts()) {
+          performProvisioningStep(mqttClient);
+          vTaskDelay(pdMS_TO_TICKS(100));
+          continue; // Skip normal publishing logic during provisioning
+        }
         
         static unsigned long lastLivePublish = 0;
         if (millis() - lastLivePublish >= 250) {

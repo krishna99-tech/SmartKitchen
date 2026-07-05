@@ -146,7 +146,7 @@ void startProvisioning() {
   WiFi.disconnect(true, true);
 
   String advName = DEVICE_ID.length() > 0
-                   ? ("KitchenOS-" + DEVICE_ID)
+                   ? DEVICE_ID
                    : "KitchenOS-UNKNOWN";
 
   Serial.printf("[BLE-Prov] Starting â€” advertising as: %s\n", advName.c_str());
