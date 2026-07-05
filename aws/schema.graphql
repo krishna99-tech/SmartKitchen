@@ -31,6 +31,10 @@ type InventoryItem {
   lastConsumedGrams: Float
   lastConsumedAt: Float
   urgency: String
+  calories: Float
+  sodiumMg: Float
+  sugarGrams: Float
+  fatGrams: Float
   
   # Legacy fields for flutter app parsing
   material: String
@@ -54,6 +58,10 @@ type Activity {
   material: String
   title: String
   description: String
+  calories: Float
+  sodiumMg: Float
+  sugarGrams: Float
+  fatGrams: Float
 }
 
 type Prediction {
@@ -80,6 +88,10 @@ type HealthAggregate {
   totalRefilledGrams: Float
   weeklyLimitGrams: Float
   isBreached: Boolean
+  calories: Float
+  sodiumMg: Float
+  sugarGrams: Float
+  fatGrams: Float
 }
 
 type HealthHistory {
@@ -94,12 +106,6 @@ input LabelInput {
   containerCapacity: Float
   weeklyLimit: Float
   weeklyHealthLimit: Float
-}
-
-type ManualShoppingItem {
-  deviceId: ID!
-  itemName: String!
-  addedAt: String
 }
 
 type DeviceAlert {
@@ -121,7 +127,7 @@ type Query {
   getPredictions(deviceId: ID!): [Prediction]
   getInsights(deviceId: ID!): Insights
   getHealthMetrics(deviceId: ID!, range: String, dateStr: String): HealthMetrics
-  getManualShoppingList(deviceId: ID!): [ManualShoppingItem]
+
   getMaterialAnalytics(material: String!): [Activity]
 }
 
@@ -136,7 +142,7 @@ type Mutation {
     currentGrams: Float
   ): InventoryItem
 
-  addManualShoppingItem(deviceId: ID!, name: String!): ManualShoppingItem
+
   publishDeviceAlert(deviceId: ID!, message: String!): DeviceAlert
   publishShoppingListUpdate(deviceId: ID!): ShoppingListUpdate
 }

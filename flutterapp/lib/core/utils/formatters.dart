@@ -62,9 +62,9 @@ String yesterdayWithDay() {
 }
 
 /// Format weight value with unit
-String formatWeight(double g, {bool compact = false}) {
-  if (compact && g >= 1000) return '${(g / 1000).toStringAsFixed(1)}kg';
-  return '${g.toStringAsFixed(g >= 100 ? 0 : 1)}g';
+String formatWeight(double g, {bool compact = false, String unit = 'g'}) {
+  if (compact && g >= 1000 && unit == 'g') return '${(g / 1000).toStringAsFixed(1)}kg';
+  return '${g.toStringAsFixed(g >= 100 ? 0 : 1)}$unit';
 }
 
 /// Percentage string

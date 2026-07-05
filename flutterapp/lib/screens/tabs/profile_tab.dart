@@ -292,13 +292,33 @@ class _ProfileTabState extends State<ProfileTab> {
                 FigmaSettingsRow(
                   icon: Icons.family_restroom_rounded,
                   iconColor: kFigmaGold,
-                  title: 'Household Members',
-                  subtitle: 'Manage family access',
-                  trailing: Icon(Icons.chevron_right_rounded,
-                      color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Household Members is coming soon...')));
-                  },
+                  title: 'Household Size',
+                  subtitle: '${store.userSettings.householdSize} person(s)',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: Icon(Icons.remove_circle_outline, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                        onPressed: store.userSettings.householdSize > 1
+                            ? () => store.updateSettings(householdSize: store.userSettings.householdSize - 1)
+                            : null,
+                      ),
+                      Text(
+                        '${store.userSettings.householdSize}',
+                        style: GoogleFonts.workSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.add_circle_outline, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                        onPressed: store.userSettings.householdSize < 10
+                            ? () => store.updateSettings(householdSize: store.userSettings.householdSize + 1)
+                            : null,
+                      ),
+                    ],
+                  ),
                 ),
                 Divider(
                     height: 1,
@@ -347,11 +367,80 @@ class _ProfileTabState extends State<ProfileTab> {
                   icon: Icons.notifications_none_rounded,
                   iconColor: kFigmaGold,
                   title: 'Push Notifications',
-                  subtitle: 'Alerts and weekly summaries',
+                  subtitle: 'Master switch for all alerts',
                   trailing: FigmaToggle(
                     value: store.userSettings.pushEnabled,
                     onChanged: (v) => store.updateSettings(pushEnabled: v),
                   ),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.fastLinearToSlowEaseIn,
+                  child: !store.userSettings.pushEnabled
+                      ? const SizedBox.shrink()
+                      : Container(
+                          decoration: BoxDecoration(
+                            color: isDark ? kFigmaWhite.withValues(alpha: 0.03) : kFigmaCharcoal.withValues(alpha: 0.02),
+                          ),
+                          child: Column(
+                            children: [
+                              Divider(height: 1, color: isDark ? kFigmaDarkLine : kFigmaLine),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 16),
+                                child: FigmaSettingsRow(
+                                  icon: Icons.shopping_cart_checkout_rounded,
+                                  iconColor: kFigmaTerracotta,
+                                  title: 'Low Stock Auto-Cart',
+                                  subtitle: 'Simulate adding to grocery cart',
+                                  trailing: FigmaToggle(
+                                    value: store.userSettings.notificationPreferences['lowStock'] ?? true,
+                                    onChanged: (v) {
+                                      final prefs = Map<String, dynamic>.from(store.userSettings.notificationPreferences);
+                                      prefs['lowStock'] = v;
+                                      store.updateSettings(notificationPreferences: prefs);
+                                    },
+                                  ),
+                                ),
+                              ),
+                              Divider(height: 1, color: isDark ? kFigmaDarkLine : kFigmaLine, indent: 16),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 16),
+                                child: FigmaSettingsRow(
+                                  icon: Icons.eco_rounded,
+                                  iconColor: kFigmaSage,
+                                  title: 'Freshness Alerts',
+                                  subtitle: 'Warn when items sit for 30 days',
+                                  trailing: FigmaToggle(
+                                    value: store.userSettings.notificationPreferences['freshness'] ?? true,
+                                    onChanged: (v) {
+                                      final prefs = Map<String, dynamic>.from(store.userSettings.notificationPreferences);
+                                      prefs['freshness'] = v;
+                                      store.updateSettings(notificationPreferences: prefs);
+                                    },
+                                  ),
+                                ),
+                              ),
+                              Divider(height: 1, color: isDark ? kFigmaDarkLine : kFigmaLine, indent: 16),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 16),
+                                child: FigmaSettingsRow(
+                                  icon: Icons.analytics_rounded,
+                                  iconColor: kAppleBlue,
+                                  title: 'Weekly Reviews',
+                                  subtitle: 'Health and consumption digest',
+                                  trailing: FigmaToggle(
+                                    value: store.userSettings.notificationPreferences['weeklyReport'] ?? true,
+                                    onChanged: (v) {
+                                      final prefs = Map<String, dynamic>.from(store.userSettings.notificationPreferences);
+                                      prefs['weeklyReport'] = v;
+                                      store.updateSettings(notificationPreferences: prefs);
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                 ),
                 Divider(
                     height: 1,
@@ -768,4 +857,5 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
     );
   }
+
 }

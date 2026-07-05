@@ -56,7 +56,7 @@ void TaskSensor(void* pvParameters) {
     }
 
     if (stableNow && scaleIsStable && (millis() - stableTimestamp > 60000)) { 
-      if (currentWeight >= 5.0) {
+      if (currentWeight >= MIN_WEIGHT_THRESHOLD) {
         float actualWeight = currentWeight < 0 ? 0 : currentWeight;
         float totalDelta = lastStableWeight - actualWeight;
         if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
@@ -80,7 +80,7 @@ void TaskSensor(void* pvParameters) {
     if (stableNow && !eventSentForCurrentStability && (millis() - stableTimestamp > DEBOUNCE_TIME)) {
       eventSentForCurrentStability = true;
       
-      if (currentWeight < 5.0) {
+      if (currentWeight < MIN_WEIGHT_THRESHOLD) {
         // Container removed. Do nothing.
       } else {
         float actualWeight = currentWeight < 0 ? 0 : currentWeight;

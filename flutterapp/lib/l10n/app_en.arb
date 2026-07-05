@@ -15,5 +15,9 @@
   "pushNotifications": "Push Notifications",
   "@pushNotifications": {
     "description": "Push Notifications settings option"
+  },
+  "weeklyAnalysisError": "Detailed analysis is only available in Weekly view",
+  "@weeklyAnalysisError": {
+    "description": "Snackbar message when user clicks a material card outside of the weekly view"
   }
 }

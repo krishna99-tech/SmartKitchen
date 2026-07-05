@@ -12,6 +12,7 @@ import '../../widgets/kitchen_widgets.dart';
 import '../../widgets/figma_components.dart';
 import '../material_analysis_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import '../../l10n/app_localizations.dart';
 
 /// HEALTH TAB — dual system: weekly intake vs configured limits
 class HealthTab extends StatefulWidget {
@@ -224,10 +225,15 @@ class _HealthTabState extends State<HealthTab> {
           subtitle: 'Configure weekly limits on your materials to track health.',
         ));
       } else {
-        List<KMaterialStock> displayStocks = stocks.toList();
+        final hs = store.userSettings.householdSize > 0 ? store.userSettings.householdSize : 1;
+        List<KMaterialStock> displayStocks = stocks.map((stock) => stock.copyWith(
+          usedTodayGrams: stock.usedTodayGrams / hs,
+          usedYesterdayGrams: stock.usedYesterdayGrams / hs,
+          usedThisWeekGrams: stock.usedThisWeekGrams / hs,
+        )).toList();
 
         if (store.consumptionAsync case AsyncData(value: final summaries)) {
-          displayStocks = stocks.map((stock) {
+          displayStocks = displayStocks.map((stock) {
             final summary = summaries.firstWhere(
               (s) => s.material == stock.name, 
               orElse: () => KConsumptionSummary(material: stock.name, totalConsumedGrams: 0, weeklyLimitGrams: stock.weeklyLimitGrams, limitExceeded: false)
@@ -267,6 +273,7 @@ class _HealthTabState extends State<HealthTab> {
               range: _range,
               sensorIndex: sensorIndex,
               history: store.consumptionHistory,
+              householdSize: store.userSettings.householdSize,
             ), 
             SizedBox(height: 12.h)
           ]);
@@ -406,6 +413,7 @@ class _HealthCard extends StatelessWidget {
   final String range;
   final int sensorIndex;
   final List<KTimePoint> history;
+  final int householdSize;
 
   const _HealthCard({
     required this.stock, 
@@ -413,6 +421,7 @@ class _HealthCard extends StatelessWidget {
     required this.range,
     required this.sensorIndex,
     required this.history,
+    required this.householdSize,
   });
 
   @override
@@ -424,6 +433,16 @@ class _HealthCard extends StatelessWidget {
 
     return GestureDetector(
       onTap: () {
+        if (range != 'week') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(AppLocalizations.of(context)!.weeklyAnalysisError),
+              behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: 2),
+            ),
+          );
+          return;
+        }
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -497,7 +516,7 @@ class _HealthCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${range == 'day' ? 'DAILY' : range == 'week' ? 'WEEKLY' : 'MONTHLY'} INTAKE',
+                            '${range == 'day' ? 'DAILY' : range == 'week' ? 'WEEKLY' : 'MONTHLY'} INTAKE ${householdSize > 1 ? '(PER PERSON)' : ''}',
                             style: GoogleFonts.workSans(
                               fontSize: 10.sp,
                               fontWeight: FontWeight.w700,
@@ -581,6 +600,27 @@ class _HealthCard extends StatelessWidget {
             ],
 
             SizedBox(height: 20.h),
+
+            /*
+            if (stock.calories > 0 || stock.sodiumMg > 0 || stock.sugarGrams > 0 || stock.fatGrams > 0) ...[
+              Container(
+                padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 16.w),
+                decoration: BoxDecoration(
+                  color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                  borderRadius: BorderRadius.circular(14.r),
+                  border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+                ),
+                child: Row(
+                  children: [
+                    _MiniStat(label: 'CALORIES', value: formatWeight(stock.calories, compact: true, unit: 'kcal'), color: kFigmaGold),
+                    _MiniStat(label: 'SODIUM', value: formatWeight(stock.sodiumMg, compact: true, unit: 'mg'), color: kAppleBlue),
+                    _MiniStat(label: 'SUGAR', value: formatWeight(stock.sugarGrams, compact: true, unit: 'g'), color: kFigmaTerracotta),
+                    _MiniStat(label: 'FAT', value: formatWeight(stock.fatGrams, compact: true, unit: 'g'), color: kFigmaSage),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12.h),
+            */
 
             // ── Mini Stats Footer ─────────────────────────────────────────────
             Container(

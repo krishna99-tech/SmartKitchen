@@ -17,13 +17,17 @@ const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 
 const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens"; // still needed for sending pushes in index.js
+const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
+
+const { getNutrition } = require('./nutrition');
+const { getHealthMetrics, getActivityTimeline, getPredictions, getInsights } = require('./analytics');
 
 /**
  * UNIFIED LAMBDA HANDLER
  * Handles BOTH API Gateway requests AND IoT Core MQTT events
  */
 exports.handler = async (event, context) => {
-    console.log("Received Event:", JSON.stringify(event));
+    // console.log("Received Event:", JSON.stringify(event));
 
     // ROUTER: If the event has an HTTP Method, it came from API Gateway (REST)
     if (event.httpMethod) {
@@ -54,28 +58,33 @@ async function handleAppSyncRequest(event) {
     // In Cognito user pools, the user ID is in identity.sub
     const userId = event.identity ? event.identity.sub : null;
 
+    const respond = (statusCode, body) => ({
+        statusCode,
+        body: JSON.stringify(body)
+    });
+
     try {
         if (fieldName === 'getInventoryStatus') {
             // AppSync expects the raw object/array, not a stringified JSON body
             const res = await getInventoryStatus(args.deviceId);
             return JSON.parse(res.body);
         } else if (fieldName === 'getActivityTimeline') {
-            const res = await getActivityTimeline(args.deviceId);
+            const res = await getActivityTimeline(args.deviceId, { docClient, respond, ACTIVITY_TABLE });
             return JSON.parse(res.body);
         } else if (fieldName === 'getDevices') {
             const res = await getDevices(userId);
             return JSON.parse(res.body);
         } else if (fieldName === 'getHealthMetrics') {
-            const res = await getHealthMetrics(args.deviceId, args.range || 'week', args.dateStr || null);
+            const res = await getHealthMetrics(args.deviceId, args.range || 'week', args.dateStr || null, userId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE, USER_SETTINGS_TABLE });
             return JSON.parse(res.body);
         } else if (fieldName === 'getShoppingList') {
             const res = await getShoppingList(args.deviceId);
             return JSON.parse(res.body);
         } else if (fieldName === 'getPredictions') {
-            const res = await getPredictions(args.deviceId);
+            const res = await getPredictions(args.deviceId, { docClient, respond, INVENTORY_TABLE });
             return JSON.parse(res.body);
         } else if (fieldName === 'getInsights') {
-            const res = await getInsights(args.deviceId);
+            const res = await getInsights(args.deviceId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE });
             return JSON.parse(res.body);
         } else if (fieldName === 'pairDevice') {
             const res = await pairDevice(args.deviceId, args.dataCount, userId);
@@ -142,6 +151,17 @@ async function handleAppSyncRequest(event) {
 async function handleIotEvent(event) {
     try {
         const deviceId = event.device || event.deviceId;
+
+        // Presence lifecycle event intercept
+        if (event.eventType === 'connected' || event.eventType === 'disconnected') {
+            await broadcastWebSocketMessage(deviceId, {
+                type: 'hardware_status',
+                status: event.eventType === 'connected' ? 'online' : 'offline',
+                timestamp: Date.now()
+            });
+            return { statusCode: 200, body: "Presence broadcasted" };
+        }
+
         const incomingWeight = event.weight;
 
         if (!deviceId || incomingWeight === undefined) {
@@ -259,7 +279,7 @@ async function handleIotEvent(event) {
                 } else if (isTare) {
                     type = 'tare';
                     amount = 0;
-                } else if (absoluteDelta >= 5.0) {
+                } else if (absoluteDelta >= 2.0) {
                     amount = Math.round(absoluteDelta * 10) / 10;
                     if (delta < 0) {
                         type = 'consumption';
@@ -598,9 +618,9 @@ async function handleApiRequest(event) {
         if (path.includes('/kitchenos/v1/health/metrics') && method === 'GET') {
             const range = (event.queryStringParameters && event.queryStringParameters.range) || 'week';
             const dateStr = (event.queryStringParameters && event.queryStringParameters.date) || null;
-            return await getHealthMetrics(deviceId, range, dateStr);
+            return await getHealthMetrics(deviceId, range, dateStr, userId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE, USER_SETTINGS_TABLE });
         }
-        if (path.includes('/kitchenos/v1/activity/timeline') && method === 'GET') return await getActivityTimeline(deviceId);
+        if (path.includes('/kitchenos/v1/activity/timeline') && method === 'GET') return await getActivityTimeline(deviceId, { docClient, respond, ACTIVITY_TABLE });
         if (path.includes('/kitchenos/v1/inventory/shopping-list') && method === 'GET') return await getShoppingList(deviceId);
         if (path.includes('/kitchenos/v1/devices/pair') && method === 'POST') {
             const body = JSON.parse(event.body || '{}');
@@ -614,8 +634,8 @@ async function handleApiRequest(event) {
             return await saveDeviceConfig(body.deviceId, body.labels);
         }
         if (path.includes('/kitchenos/v1/devices') && method === 'GET') return await getDevices(userId);
-        if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId);
-        if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId);
+        if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE });
+        if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId, { docClient, respond, INVENTORY_TABLE });
 
         return respond(404, { error: "Endpoint not found" });
     } catch (err) {
@@ -667,6 +687,8 @@ async function getInventoryStatus(deviceId) {
             }
         }
 
+        const nutrition = getNutrition(item.material, item.currentWeight || 0);
+
         return {
             deviceId: deviceId, // Required by AppSync schema (ID!)
             name: item.material, currentGrams: item.currentWeight || 0, capacityGrams: item.capacity || 1000,
@@ -674,6 +696,10 @@ async function getInventoryStatus(deviceId) {
             healthLimitGrams: item.weeklyLimit || 0, weeklyLimitBreached: item.weeklyLimitExceeded || false,
             lastConsumedGrams: item.lastConsumedAmount || null,
             lastConsumedAt: item.lastConsumedAt || null,
+            calories: nutrition.calories,
+            sodiumMg: nutrition.sodiumMg,
+            sugarGrams: nutrition.sugarGrams,
+            fatGrams: nutrition.fatGrams,
             // Legacy keys for REST compatibility and flutter app json parsing
             material: item.material,
             currentWeight: item.currentWeight || 0,
@@ -689,78 +715,7 @@ async function getInventoryStatus(deviceId) {
     }));
 }
 
-async function getHealthMetrics(deviceId, range, dateStr) {
-    const targetDate = dateStr ? new Date(dateStr) : new Date();
-    const tzOffset = 5.5 * 60 * 60 * 1000;
-    const targetIST = new Date(targetDate.getTime() + tzOffset);
-    targetIST.setUTCHours(0, 0, 0, 0);
 
-    let startTs, endTs;
-    if (range === 'day') {
-        startTs = targetIST.getTime() - tzOffset;
-        endTs = startTs + (24 * 60 * 60 * 1000) - 1;
-    } else {
-        // week range (Monday to Sunday)
-        const day = targetIST.getUTCDay();
-        const diff = targetIST.getUTCDate() - day + (day === 0 ? -6 : 1); 
-        const startOfWeekIST = new Date(targetIST);
-        startOfWeekIST.setUTCDate(diff);
-        startOfWeekIST.setUTCHours(0, 0, 0, 0);
-        
-        startTs = startOfWeekIST.getTime() - tzOffset;
-        endTs = startTs + (7 * 24 * 60 * 60 * 1000) - 1;
-    }
-
-    // 2. Query Activity
-    const actRes = await docClient.send(new QueryCommand({
-        TableName: ACTIVITY_TABLE,
-        KeyConditionExpression: "deviceId = :d AND #ts BETWEEN :start AND :end",
-        ExpressionAttributeNames: { "#ts": "timestamp" },
-        ExpressionAttributeValues: { ":d": deviceId, ":start": startTs, ":end": endTs }
-    }));
-    const activities = actRes.Items || [];
-
-    const consumedMap = {};
-    const refilledMap = {};
-    activities.forEach(act => {
-        if (act.type === 'consumption') {
-            consumedMap[act.material] = (consumedMap[act.material] || 0) + (act.amount || 0);
-        } else if (act.type === 'refill') {
-            refilledMap[act.material] = (refilledMap[act.material] || 0) + (act.amount || 0);
-        }
-    });
-
-    // 3. Query Inventory limits
-    const invRes = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
-    const inventory = invRes.Items || [];
-
-    const aggregates = inventory.map(i => {
-        const consumed = consumedMap[i.material] || 0;
-        const refilled = refilledMap[i.material] || 0;
-        const limit = i.weeklyLimit || 0;
-        return {
-            material: i.material,
-            consumedThisWeekGrams: consumed,
-            totalRefilledGrams: refilled,
-            weeklyLimitGrams: limit,
-            isBreached: limit > 0 && consumed > limit
-        };
-    });
-
-    return respond(200, {
-        aggregates: aggregates,
-        history: [{ timestamp: Date.now(), values: inventory.map(i => i.currentWeight) }]
-    });
-}
-
-async function getActivityTimeline(deviceId) {
-    const res = await docClient.send(new QueryCommand({ TableName: ACTIVITY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ScanIndexForward: false, Limit: 50 }));
-    return respond(200, (res.Items || []).map(i => ({
-        id: `${i.deviceId}_${i.timestamp}`, happenedAt: new Date(i.timestamp).toISOString(),
-        isConsumption: i.type === 'consumption', isRefill: i.type === 'refill',
-        amountGrams: i.amount || 0, material: i.material, title: i.title, description: i.description
-    })));
-}
 
 async function getShoppingList(deviceId) {
     const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
@@ -772,17 +727,7 @@ async function getShoppingList(deviceId) {
     }).filter(i => i.urgency !== 'OK'));
 }
 
-async function getPredictions(deviceId) {
-    const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
-    return respond(200, (res.Items || []).map(i => {
-        const dailyAvgGrams = (i.consumedThisWeek || 0) / 7 + 10;
-        return { material: i.material, dailyAvgGrams, daysRemaining: Math.max(0, Math.floor((i.currentWeight || 0) / dailyAvgGrams)) };
-    }));
-}
 
-async function getInsights(deviceId) {
-    return respond(200, { score: 85, healthFraction: 0.9, wasteFraction: 0.05, freshnessFraction: 0.95 });
-}
 
 async function pairDevice(deviceId, dataCount, userId) {
     const existing = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));

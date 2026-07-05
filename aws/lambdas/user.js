@@ -9,7 +9,7 @@ const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSe
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
 
 exports.handler = async (event, context) => {
-    console.log("Received User Event:", JSON.stringify(event));
+    // console.log("Received User Event:", JSON.stringify(event));
 
     const path = event.path || '';
     const method = event.httpMethod || 'GET';
@@ -100,7 +100,14 @@ async function getUserSettings(userId) {
         return respond(200, {
             userId,
             themeMode: 'system',
-            pushEnabled: true
+            pushEnabled: true,
+            householdSize: 1,
+            notificationPreferences: {
+                lowStock: true,
+                healthBreach: true,
+                freshness: true,
+                weeklyReport: true
+            }
         });
     }
 }
@@ -108,6 +115,13 @@ async function getUserSettings(userId) {
 async function updateUserSettings(userId, settings) {
     const themeMode = settings.themeMode || 'system';
     const pushEnabled = settings.pushEnabled !== undefined ? settings.pushEnabled : true;
+    const householdSize = settings.householdSize !== undefined ? settings.householdSize : 1;
+    const notificationPreferences = settings.notificationPreferences || {
+        lowStock: true,
+        healthBreach: true,
+        freshness: true,
+        weeklyReport: true
+    };
     
     await docClient.send(new PutCommand({
         TableName: USER_SETTINGS_TABLE,
@@ -115,6 +129,8 @@ async function updateUserSettings(userId, settings) {
             userId,
             themeMode,
             pushEnabled,
+            householdSize,
+            notificationPreferences,
             updatedAt: Date.now()
         }
     }));
