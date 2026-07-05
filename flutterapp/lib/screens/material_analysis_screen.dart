@@ -32,6 +32,14 @@ class MaterialAnalysisScreen extends StatelessWidget {
     final stock = store.inventoryAsync is AsyncData<List<KMaterialStock>> 
         ? (store.inventoryAsync as AsyncData<List<KMaterialStock>>).value.firstWhere((s) => s.name == initialStock.name, orElse: () => initialStock)
         : initialStock;
+        
+    // Calculate the alphabetical index of the material for the backend history array
+    int chartDataIndex = sensorIndex;
+    if (store.inventoryAsync case AsyncData(value: final invList)) {
+      final sortedList = List<KMaterialStock>.from(invList)..sort((a, b) => a.name.compareTo(b.name));
+      chartDataIndex = sortedList.indexWhere((s) => s.name == initialStock.name);
+      if (chartDataIndex == -1) chartDataIndex = sensorIndex;
+    }
     
     // Find events specifically for this material
     final allActivity = store.activityAsync is AsyncData<List<KEvent>> 
@@ -353,7 +361,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                           onPageChanged: (idx) => setInnerState(() => currentPage = idx),
                           children: [
                             Center(
-                              child: WeightSparkLine(points: history, sensorIndex: sensorIndex, color: accent),
+                              child: WeightSparkLine(points: history, sensorIndex: chartDataIndex, color: accent),
                             ),
                             HealthLimitsChart(stocks: [stock]),
                             ConsumptionBarChart(data: [

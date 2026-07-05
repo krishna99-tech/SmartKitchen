@@ -117,6 +117,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Push Notifications'**
   String get pushNotifications;
+
+  /// Snackbar message when user clicks a material card outside of the weekly view
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed analysis is only available in Weekly view'**
+  String get weeklyAnalysisError;
 }
 
 class _AppLocalizationsDelegate

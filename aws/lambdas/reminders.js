@@ -17,15 +17,18 @@ if (!admin.apps.length) {
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
 const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
+const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
 
 exports.handler = async (event, context) => {
-    console.log("Triggered Notifications/Reminders Lambda. Event:", JSON.stringify(event));
+    // console.log("Triggered Notifications/Reminders Lambda. Event:", JSON.stringify(event));
 
     try {
         if (event.type === 'alert') {
             return await handleAlert(event);
         } else if (event.type === 'weekly_review') {
             return await handleWeeklyReview(event);
+        } else if (event.type === 'freshness_check') {
+            return await handleFreshnessCheck(event);
         } else {
             return await handleDailyReminder(event);
         }
@@ -45,6 +48,23 @@ async function handleAlert(event) {
     }
 
     const ownerId = devRes.Item.ownerId;
+
+    const userRes = await docClient.send(new GetCommand({ TableName: USER_SETTINGS_TABLE, Key: { userId: ownerId } }));
+    const prefs = userRes.Item?.notificationPreferences || { lowStock: true, healthBreach: true, freshness: true, weeklyReport: true };
+
+    if (isLowStock && prefs.lowStock === false) {
+        console.log("Low stock alert muted by user.");
+        return { statusCode: 200, body: "Muted by user preferences" };
+    }
+    if (isHealthBreach && prefs.healthBreach === false) {
+        console.log("Health breach alert muted by user.");
+        return { statusCode: 200, body: "Muted by user preferences" };
+    }
+
+    if (isLowStock) {
+        await triggerAutoGrocery(ownerId, material);
+    }
+
     const res = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
     
     let userTokens = [];
@@ -89,6 +109,13 @@ async function handleAlert(event) {
         return { statusCode: 200, body: "Alert sent" };
     }
     return { statusCode: 404, body: "Token not found" };
+}
+
+async function triggerAutoGrocery(userId, material) {
+    // MOCK API CALL: This would integrate with Instacart, Amazon Fresh, or a generic shopping list API
+    console.log(`[AUTO-GROCERY] Attempting to add ${material} to digital cart for user ${userId}...`);
+    // Example: await axios.post('https://api.instacart.com/v3/cart', { items: [{ name: material, quantity: 1 }] });
+    console.log(`[AUTO-GROCERY] Success! ${material} added to simulated cart.`);
 }
 
 async function handleDailyReminder(event) {
@@ -188,6 +215,12 @@ async function handleWeeklyReview(event) {
         if (!devRes.Item || !devRes.Item.ownerId) continue;
         const ownerId = devRes.Item.ownerId;
 
+        // Get user preferences
+        const userRes = await docClient.send(new GetCommand({ TableName: USER_SETTINGS_TABLE, Key: { userId: ownerId } }));
+        const prefs = userRes.Item?.notificationPreferences || { weeklyReport: true };
+
+        if (prefs.weeklyReport === false) continue;
+
         // Get FCM Token
         const tokenRes = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
         
@@ -214,4 +247,52 @@ async function handleWeeklyReview(event) {
     }
 
     return { statusCode: 200, body: "Weekly reviews sent successfully." };
+}
+
+async function handleFreshnessCheck(event) {
+    const invRes = await docClient.send(new ScanCommand({ TableName: INVENTORY_TABLE }));
+    const inventory = invRes.Items || [];
+
+    const now = Date.now();
+    const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+    const staleItemsByDevice = {};
+    for (const item of inventory) {
+        if (!item.deviceId || !item.lastConsumedAt) continue;
+        if (now - item.lastConsumedAt > THIRTY_DAYS_MS) {
+            if (!staleItemsByDevice[item.deviceId]) staleItemsByDevice[item.deviceId] = [];
+            staleItemsByDevice[item.deviceId].push(item.material || item.materialName || 'Item');
+        }
+    }
+
+    for (const deviceId in staleItemsByDevice) {
+        const items = staleItemsByDevice[deviceId];
+        const devRes = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+        if (!devRes.Item || !devRes.Item.ownerId) continue;
+        const ownerId = devRes.Item.ownerId;
+
+        const userRes = await docClient.send(new GetCommand({ TableName: USER_SETTINGS_TABLE, Key: { userId: ownerId } }));
+        const prefs = userRes.Item?.notificationPreferences || { freshness: true };
+        if (prefs.freshness === false) continue;
+
+        const tokenRes = await docClient.send(new GetCommand({ TableName: FCM_TOKEN_TABLE, Key: { userId: ownerId } }));
+        let userTokens = [];
+        if (tokenRes.Item) {
+            if (tokenRes.Item.tokens) userTokens = Array.from(tokenRes.Item.tokens);
+            else if (tokenRes.Item.token) userTokens = [tokenRes.Item.token];
+        }
+
+        if (userTokens.length > 0) {
+            const message = {
+                notification: {
+                    title: "Freshness Alert 🍃",
+                    body: `It's been over 30 days since you used: ${items.join(', ')}. Check if they are still fresh!`
+                },
+                tokens: userTokens
+            };
+            await admin.messaging().sendEachForMulticast(message);
+            console.log(`Sent freshness alert for device ${deviceId} to ${userTokens.length} devices of user ${ownerId}`);
+        }
+    }
+    return { statusCode: 200, body: "Freshness checks complete." };
 }

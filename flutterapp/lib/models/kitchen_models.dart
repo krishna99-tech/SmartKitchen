@@ -134,6 +134,7 @@ class KLiveReading {
   final String? material;
   final double? amount;
   final double? currentWeightGrams;
+  final String? status;
 
   const KLiveReading({
     required this.deviceId,
@@ -143,6 +144,7 @@ class KLiveReading {
     this.material,
     this.amount,
     this.currentWeightGrams,
+    this.status,
   });
 
   bool get hasData => weights.any((w) => w != null && w >= 0);
@@ -182,6 +184,10 @@ class KMaterialStock {
   final String lastUpdated;
   final double? lastConsumedGrams;
   final int? lastConsumedAt;
+  final double calories;
+  final double sodiumMg;
+  final double sugarGrams;
+  final double fatGrams;
 
   const KMaterialStock({
     required this.name,
@@ -197,6 +203,10 @@ class KMaterialStock {
     this.lastUpdated = '',
     this.lastConsumedGrams,
     this.lastConsumedAt,
+    this.calories = 0,
+    this.sodiumMg = 0,
+    this.sugarGrams = 0,
+    this.fatGrams = 0,
   });
 
   KMaterialStock copyWith({
@@ -213,6 +223,10 @@ class KMaterialStock {
     String? lastUpdated,
     double? lastConsumedGrams,
     int? lastConsumedAt,
+    double? calories,
+    double? sodiumMg,
+    double? sugarGrams,
+    double? fatGrams,
   }) {
     return KMaterialStock(
       name: name ?? this.name,
@@ -228,6 +242,10 @@ class KMaterialStock {
       lastUpdated: lastUpdated ?? this.lastUpdated,
       lastConsumedGrams: lastConsumedGrams ?? this.lastConsumedGrams,
       lastConsumedAt: lastConsumedAt ?? this.lastConsumedAt,
+      calories: calories ?? this.calories,
+      sodiumMg: sodiumMg ?? this.sodiumMg,
+      sugarGrams: sugarGrams ?? this.sugarGrams,
+      fatGrams: fatGrams ?? this.fatGrams,
     );
   }
 
@@ -286,6 +304,10 @@ class KMaterialStock {
         lastUpdated: j['lastUpdated']?.toString() ?? '',
         lastConsumedGrams: (j['lastConsumedGrams'] as num?)?.toDouble(),
         lastConsumedAt: (j['lastConsumedAt'] as num?)?.toInt(),
+        calories: (j['calories'] as num?)?.toDouble() ?? 0,
+        sodiumMg: (j['sodiumMg'] as num?)?.toDouble() ?? 0,
+        sugarGrams: (j['sugarGrams'] as num?)?.toDouble() ?? 0,
+        fatGrams: (j['fatGrams'] as num?)?.toDouble() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -319,6 +341,10 @@ class KEvent {
   final DateTime happenedAt;
   final String title;
   final String detail;
+  final double calories;
+  final double sodiumMg;
+  final double sugarGrams;
+  final double fatGrams;
 
   const KEvent({
     required this.type,
@@ -327,6 +353,10 @@ class KEvent {
     required this.happenedAt,
     this.title = '',
     this.detail = '',
+    this.calories = 0,
+    this.sodiumMg = 0,
+    this.sugarGrams = 0,
+    this.fatGrams = 0,
   });
 
   bool get isConsumption => type == 'consumption';
@@ -366,6 +396,10 @@ class KEvent {
       happenedAt: dt,
       title: j['title']?.toString() ?? '',
       detail: j['description']?.toString() ?? '',
+      calories: (j['calories'] as num?)?.toDouble() ?? 0,
+      sodiumMg: (j['sodiumMg'] as num?)?.toDouble() ?? 0,
+      sugarGrams: (j['sugarGrams'] as num?)?.toDouble() ?? 0,
+      fatGrams: (j['fatGrams'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -383,6 +417,10 @@ class KConsumptionSummary {
   final double capacityGrams;
   final double weeklyLimitGrams;
   final bool limitExceeded;
+  final double calories;
+  final double sodiumMg;
+  final double sugarGrams;
+  final double fatGrams;
 
   const KConsumptionSummary({
     required this.material,
@@ -392,6 +430,10 @@ class KConsumptionSummary {
     this.capacityGrams = 0,
     this.weeklyLimitGrams = 0,
     this.limitExceeded = false,
+    this.calories = 0,
+    this.sodiumMg = 0,
+    this.sugarGrams = 0,
+    this.fatGrams = 0,
   });
 
   factory KConsumptionSummary.fromJson(Map<String, dynamic> j) =>
@@ -411,6 +453,10 @@ class KConsumptionSummary {
                 0,
         limitExceeded:
             (j['isBreached'] ?? j['limitExceeded']) as bool? ?? false,
+        calories: (j['calories'] as num?)?.toDouble() ?? 0,
+        sodiumMg: (j['sodiumMg'] as num?)?.toDouble() ?? 0,
+        sugarGrams: (j['sugarGrams'] as num?)?.toDouble() ?? 0,
+        fatGrams: (j['fatGrams'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -655,29 +701,51 @@ class KNotification {
 class KUserSettings {
   final String themeMode;
   final bool pushEnabled;
+  final int householdSize;
+  final Map<String, dynamic> notificationPreferences;
 
   const KUserSettings({
     this.themeMode = 'system',
     this.pushEnabled = true,
+    this.householdSize = 1,
+    this.notificationPreferences = const {
+      'lowStock': true,
+      'healthBreach': true,
+      'freshness': true,
+      'weeklyReport': true,
+    },
   });
 
   factory KUserSettings.fromJson(Map<String, dynamic> j) => KUserSettings(
         themeMode: j['themeMode'] as String? ?? 'system',
         pushEnabled: j['pushEnabled'] as bool? ?? true,
+        householdSize: (j['householdSize'] as num?)?.toInt() ?? 1,
+        notificationPreferences: j['notificationPreferences'] as Map<String, dynamic>? ?? {
+          'lowStock': true,
+          'healthBreach': true,
+          'freshness': true,
+          'weeklyReport': true,
+        },
       );
 
   Map<String, dynamic> toJson() => {
         'themeMode': themeMode,
         'pushEnabled': pushEnabled,
+        'householdSize': householdSize,
+        'notificationPreferences': notificationPreferences,
       };
 
   KUserSettings copyWith({
     String? themeMode,
     bool? pushEnabled,
+    int? householdSize,
+    Map<String, dynamic>? notificationPreferences,
   }) {
     return KUserSettings(
       themeMode: themeMode ?? this.themeMode,
       pushEnabled: pushEnabled ?? this.pushEnabled,
+      householdSize: householdSize ?? this.householdSize,
+      notificationPreferences: notificationPreferences ?? this.notificationPreferences,
     );
   }
 }

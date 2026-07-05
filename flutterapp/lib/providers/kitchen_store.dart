@@ -84,6 +84,9 @@ class KitchenStore extends ChangeNotifier {
   KLiveReading? _liveReading;
   KLiveReading? get liveReading => _liveReading;
   StreamSubscription<KLiveReading>? _liveReadingSub;
+  
+  bool _isHardwareOnline = false;
+  bool get isHardwareOnline => _isHardwareOnline;
 
   // ── Inventory (materials) ─────────────────────────────────────────────────
   Async<List<KMaterialStock>> _inventory = const AsyncIdle();
@@ -118,6 +121,12 @@ class KitchenStore extends ChangeNotifier {
     // Subscribe to live WebSocket readings
     _liveReadingSub = api.liveReadings.listen((reading) {
       _liveReading = reading;
+      
+      if (reading.type == 'hardware_status' && reading.status != null) {
+        _isHardwareOnline = reading.status == 'online';
+        notifyListeners();
+        return;
+      }
       notifyListeners();
       
       // Mutate inventory locally for all events (even small updates) to avoid polling
@@ -307,10 +316,18 @@ class KitchenStore extends ChangeNotifier {
     }
   }
 
-  Future<void> updateSettings({String? themeMode, bool? pushEnabled}) async {
+  Future<void> updateSettings({
+    String? themeMode, 
+    bool? pushEnabled, 
+    int? householdSize,
+    Map<String, dynamic>? notificationPreferences,
+  }) async {
+    final oldHouseholdSize = _userSettings.householdSize;
     final newSettings = _userSettings.copyWith(
       themeMode: themeMode,
       pushEnabled: pushEnabled,
+      householdSize: householdSize,
+      notificationPreferences: notificationPreferences,
     );
     _userSettings = newSettings;
     notifyListeners();
@@ -321,6 +338,11 @@ class KitchenStore extends ChangeNotifier {
       notifyListeners();
     }
     
+    if (householdSize != null && householdSize != oldHouseholdSize) {
+      // Background refresh so UI summaries (daily intake) update to new household division
+      _loadConsumption('week');
+    }
+
     try {
       await api.saveUserSettings(newSettings);
     } catch (e) {

@@ -128,7 +128,7 @@ void drawUsageCard(int x, int y, int w, int h, const char* name, float usedGrams
   
   // Value
   char valBuf[16];
-  sprintf(valBuf, "%.0fg", usedGrams);
+  sprintf(valBuf, "%.1fg", usedGrams);
   tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_BLACK);
   int vLen = strlen(valBuf);

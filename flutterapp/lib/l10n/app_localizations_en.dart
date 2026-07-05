@@ -19,4 +19,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushNotifications => 'Push Notifications';
+
+  @override
+  String get weeklyAnalysisError =>
+      'Detailed analysis is only available in Weekly view';
 }

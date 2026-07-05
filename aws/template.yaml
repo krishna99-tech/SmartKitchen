@@ -2,6 +2,17 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: KitchenOS Unified AWS Backend Infrastructure
 
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+    Description: Environment name (dev or prod)
+
+Conditions:
+  IsProd: !Equals [!Ref Environment, prod]
 Globals:
   Function:
     Timeout: 10
@@ -65,7 +76,7 @@ Resources:
   DeviceTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: KitchenOS_Devices
+      TableName: !If [IsProd, "KitchenOS_Devices_Prod", "KitchenOS_Devices"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: deviceId
@@ -86,7 +97,7 @@ Resources:
   InventoryTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: KitchenOS_Inventory
+      TableName: !If [IsProd, "KitchenOS_Inventory_Prod", "KitchenOS_Inventory"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: deviceId
@@ -102,7 +113,7 @@ Resources:
   ActivityTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: KitchenOS_Activity
+      TableName: !If [IsProd, "KitchenOS_Activity_Prod", "KitchenOS_Activity"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: deviceId
@@ -126,26 +137,10 @@ Resources:
           Projection:
             ProjectionType: ALL
 
-  ManualShoppingListTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: KitchenOS_ManualShoppingList
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: deviceId
-          AttributeType: S
-        - AttributeName: itemName
-          AttributeType: S
-      KeySchema:
-        - AttributeName: deviceId
-          KeyType: HASH
-        - AttributeName: itemName
-          KeyType: RANGE
-
   FcmTokenTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: KitchenOS_FcmTokens
+      TableName: !If [IsProd, "KitchenOS_FcmTokens_Prod", "KitchenOS_FcmTokens"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: userId
@@ -157,7 +152,7 @@ Resources:
   UserSettingsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: KitchenOS_UserSettings
+      TableName: !If [IsProd, "KitchenOS_UserSettings_Prod", "KitchenOS_UserSettings"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: userId
@@ -169,7 +164,7 @@ Resources:
   ConnectionsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: KitchenOS_Connections
+      TableName: !If [IsProd, "KitchenOS_Connections_Prod", "KitchenOS_Connections"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: connectionId
@@ -275,6 +270,11 @@ Resources:
             TableName: !Ref DeviceTable
         - DynamoDBReadPolicy:
             TableName: !Ref InventoryTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref UserSettingsTable
+      Environment:
+        Variables:
+          USER_SETTINGS_TABLE: !Ref UserSettingsTable
       Events:
         MorningReminder:
           Type: Schedule
@@ -297,6 +297,13 @@ Resources:
             Name: DinnerReminderSchedule
             Description: Trigger dinner reminders
             Input: '{"meal": "dinner"}'
+        FreshnessCheck:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 10 * * ? *)
+            Name: FreshnessCheckSchedule
+            Description: Trigger daily freshness check
+            Input: '{"type": "freshness_check"}'
         WeeklyReview:
           Type: Schedule
           Properties:
@@ -346,6 +353,25 @@ Resources:
       FunctionName: !Ref KitchenOSUnifiedFunction
       Principal: iot.amazonaws.com
       SourceArn: !GetAtt KitchenIotRule.Arn
+
+  KitchenPresenceRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: KitchenOS_Presence_Rule
+      TopicRulePayload:
+        RuleDisabled: false
+        Sql: "SELECT clientId() as deviceId, eventType FROM '$aws/events/presence/+/+'"
+        Actions:
+          - Lambda:
+              FunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn
+
+  KitchenOSUnifiedFunctionPresenceInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref KitchenOSUnifiedFunction
+      Principal: iot.amazonaws.com
+      SourceArn: !GetAtt KitchenPresenceRule.Arn
 
   # =========================================================
   # 4. WebSocket API
@@ -455,11 +481,7 @@ Resources:
                 Resource: 
                   - !GetAtt ActivityTable.Arn
                   - !Sub "${ActivityTable.Arn}/index/MaterialIndex"
-              - Effect: Allow
-                Action:
-                  - dynamodb:PutItem
-                  - dynamodb:Query
-                Resource: !GetAtt ManualShoppingListTable.Arn
+
 
   UnifiedLambdaDataSource:
     Type: AWS::AppSync::DataSource
@@ -470,17 +492,6 @@ Resources:
       ServiceRoleArn: !GetAtt KitchenAppSyncServiceRole.Arn
       LambdaConfig:
         LambdaFunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn
-
-  ManualShoppingListDataSource:
-    Type: AWS::AppSync::DataSource
-    Properties:
-      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
-      Name: ManualShoppingListDataSource
-      Type: AMAZON_DYNAMODB
-      ServiceRoleArn: !GetAtt KitchenAppSyncServiceRole.Arn
-      DynamoDBConfig:
-        TableName: !Ref ManualShoppingListTable
-        AwsRegion: !Ref AWS::Region
 
   ActivityTableDataSource:
     Type: AWS::AppSync::DataSource
@@ -596,47 +607,6 @@ Resources:
       TypeName: Mutation
       FieldName: publishShoppingListUpdate
       DataSourceName: !GetAtt UnifiedLambdaDataSource.Name
-
-  ResolverAddManualShoppingItem:
-    Type: AWS::AppSync::Resolver
-    Properties:
-      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
-      TypeName: Mutation
-      FieldName: addManualShoppingItem
-      DataSourceName: !GetAtt ManualShoppingListDataSource.Name
-      RequestMappingTemplate: |
-        {
-          "version": "2018-05-29",
-          "operation": "PutItem",
-          "key": {
-            "deviceId": $util.dynamodb.toDynamoDBJson($ctx.args.deviceId),
-            "itemName": $util.dynamodb.toDynamoDBJson($ctx.args.name)
-          },
-          "attributeValues": {
-            "addedAt": $util.dynamodb.toDynamoDBJson($util.time.nowISO8601())
-          }
-        }
-      ResponseMappingTemplate: "$util.toJson($ctx.result)"
-
-  ResolverGetManualShoppingList:
-    Type: AWS::AppSync::Resolver
-    Properties:
-      ApiId: !GetAtt KitchenAppSyncAPI.ApiId
-      TypeName: Query
-      FieldName: getManualShoppingList
-      DataSourceName: !GetAtt ManualShoppingListDataSource.Name
-      RequestMappingTemplate: |
-        {
-          "version": "2018-05-29",
-          "operation": "Query",
-          "query": {
-            "expression": "deviceId = :deviceId",
-            "expressionValues": {
-              ":deviceId": $util.dynamodb.toDynamoDBJson($ctx.args.deviceId)
-            }
-          }
-        }
-      ResponseMappingTemplate: "$util.toJson($ctx.result.items)"
 
   ResolverGetMaterialAnalytics:
     Type: AWS::AppSync::Resolver

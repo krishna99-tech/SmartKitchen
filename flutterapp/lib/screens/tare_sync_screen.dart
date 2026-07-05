@@ -24,9 +24,6 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
     // First tare the scale
     await store.tareDevice(widget.device.id);
     
-    // Then send a sync command to force an update
-    await store.api.sendDeviceCommand(widget.device.id, 'sync');
-    
     if (mounted) {
       setState(() => _syncing = false);
       Navigator.pop(context); // Return to home

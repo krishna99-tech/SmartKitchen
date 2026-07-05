@@ -239,8 +239,18 @@ class WeightSparkLine extends StatelessWidget {
         .where((p) => sensorIndex < p.values.length && p.values[sensorIndex] != null)
         .toList();
         
-    if (filtered.length < 2) {
+    if (filtered.isEmpty) {
       return Center(child: Text('Not enough data for trend', style: TextStyle(color: kFigmaCharcoalSoft, fontSize: 12.sp)));
+    }
+
+    if (filtered.length == 1) {
+      // Fake a past data point so we can draw a flat line (indicates steady state)
+      final p = filtered.first;
+      final pastPoint = KTimePoint(
+        time: p.time.subtract(const Duration(days: 1)),
+        values: p.values,
+      );
+      filtered.insert(0, pastPoint);
     }
 
     final sorted = List<KTimePoint>.from(filtered)..sort((a, b) => a.time.compareTo(b.time));

@@ -252,6 +252,10 @@ class KApiClient {
         weeklyLimitExceeded
         stockPercent
         weeklyPercent
+        # calories
+        # sodiumMg
+        # sugarGrams
+        # fatGrams
       }
     }''';
 
@@ -286,6 +290,10 @@ class KApiClient {
           totalRefilledGrams
           weeklyLimitGrams
           isBreached
+          # calories
+          # sodiumMg
+          # sugarGrams
+          # fatGrams
         }
         history {
           timestamp
@@ -331,6 +339,10 @@ class KApiClient {
         material
         title
         description
+        # calories
+        # sodiumMg
+        # sugarGrams
+        # fatGrams
       }
     }''';
 
@@ -423,50 +435,7 @@ class KApiClient {
     }
   }
 
-  Future<List<String>> fetchManualShoppingList(String deviceId) async {
-    const doc = '''query GetManualShoppingList(\$deviceId: ID!) {
-      getManualShoppingList(deviceId: \$deviceId) {
-        itemName
-      }
-    }''';
 
-    try {
-      final res = await Amplify.API.query(
-        request: GraphQLRequest<String>(
-          document: doc,
-          variables: {'deviceId': deviceId},
-        )
-      ).response;
-      if (res.data == null) return [];
-      final data = jsonDecode(res.data!)['getManualShoppingList'] as List?;
-      if (data == null) return [];
-      return data.map((e) => e['itemName'] as String).toList();
-    } catch (e) {
-      debugPrint('fetchManualShoppingList error: $e');
-      return [];
-    }
-  }
-
-  Future<bool> addManualShoppingItem(String deviceId, String name) async {
-    const doc = '''mutation AddManualShoppingItem(\$deviceId: ID!, \$name: String!) {
-      addManualShoppingItem(deviceId: \$deviceId, name: \$name) {
-        itemName
-      }
-    }''';
-
-    try {
-      final res = await Amplify.API.mutate(
-        request: GraphQLRequest<String>(
-          document: doc,
-          variables: {'deviceId': deviceId, 'name': name},
-        )
-      ).response;
-      return res.data != null;
-    } catch (e) {
-      debugPrint('addManualShoppingItem error: $e');
-      return false;
-    }
-  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // ACTIVITY FEED (AppSync)
@@ -484,6 +453,10 @@ class KApiClient {
         material
         title
         description
+        # calories
+        # sodiumMg
+        # sugarGrams
+        # fatGrams
       }
     }''';
 
@@ -657,6 +630,7 @@ class KApiClient {
                 type: data['type']?.toString(),
                 material: data['material']?.toString(),
                 amount: (data['amountGrams'] as num?)?.toDouble() ?? (data['amount'] as num?)?.toDouble(),
+                status: data['status']?.toString(),
               ));
               
               // If it's a consumption or refill, we can signal the store to refresh metrics

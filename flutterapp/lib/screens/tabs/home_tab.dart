@@ -162,12 +162,26 @@ class _HomeTabState extends State<HomeTab> {
                           list = v;
                         }
                         if (list.length <= 1) {
-                          return Text(device.id,
-                              style: GoogleFonts.workSans(
-                                fontSize: 10.sp,
-                                color: kFigmaWhite.withValues(alpha: 0.8),
-                                fontWeight: FontWeight.w500,
-                              ));
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6.w,
+                                height: 6.w,
+                                decoration: BoxDecoration(
+                                  color: store.isHardwareOnline ? kFigmaSage : kFigmaDanger,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              SizedBox(width: 4.w),
+                              Text(device.id,
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 10.sp,
+                                    color: kFigmaWhite.withValues(alpha: 0.8),
+                                    fontWeight: FontWeight.w500,
+                                  )),
+                            ],
+                          );
                         }
                         return PopupMenuButton<String>(
                           color: Theme.of(context).cardTheme.color,
@@ -194,6 +208,15 @@ class _HomeTabState extends State<HomeTab> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              Container(
+                                width: 6.w,
+                                height: 6.w,
+                                decoration: BoxDecoration(
+                                  color: store.isHardwareOnline ? kFigmaSage : kFigmaDanger,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              SizedBox(width: 4.w),
                               Text(device.id,
                                   style: GoogleFonts.workSans(
                                     fontSize: 10.sp,

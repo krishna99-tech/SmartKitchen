@@ -7,7 +7,7 @@ const docClient = DynamoDBDocumentClient.from(client);
 const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
 
 exports.handler = async (event, context) => {
-    console.log("Received WebSocket Event:", JSON.stringify(event));
+    // console.log("Received WebSocket Event:", JSON.stringify(event));
 
     if (!event.requestContext || !event.requestContext.connectionId) {
         return { statusCode: 400, body: "Not a WebSocket event" };

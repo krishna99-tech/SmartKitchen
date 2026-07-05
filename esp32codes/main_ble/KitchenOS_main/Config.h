@@ -27,10 +27,12 @@ const int ADDR_IS_TARED = 1;
 const int ADDR_TARE_OFFSET = 10;
 const int ADDR_LAST_STABLE_WEIGHT = 20;
 
-const float MIN_EVENT_DELTA = 3.0;
+const float MIN_EVENT_DELTA = 2.0;
 const float MAX_REASONABLE_DELTA = 2000.0;
-const float STABILITY_THRESHOLD = 3.0;
+const float STABILITY_THRESHOLD = 5.0;
 const int STABILITY_SAMPLES = 15;
+const float MIN_WEIGHT_THRESHOLD = 30.0;
+
 
 extern const char* AWS_ROOT_CA;
 extern const char* DEVICE_CERT;
