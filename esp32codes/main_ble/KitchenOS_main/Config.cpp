@@ -1,7 +1,7 @@
 #include "Config.h"
 
 const char* AWS_IOT_ENDPOINT = "YOUR_AWS_IOT_ENDPOINT.iot.REGION.amazonaws.com";
-String DEVICE_ID = "scale_02"; 
+String DEVICE_ID = ""; // Will be dynamically populated on boot 
 
 const char* TOPIC_DATA = "kitchen/%s/data";
 const char* TOPIC_COMMAND = "kitchen/%s/commands";
@@ -27,10 +27,15 @@ o/ufQJVtMVT8QtPHRh8jrdkPSHCa2XV4cdFyQzR1bldZwgJcJmApzyMZFo6IQ6XU
 rqXRfboQnoZsG4q5WTP468SQvvG5
 -----END CERTIFICATE-----)EOF";
 
-const char* DEVICE_CERT = R"EOF(-----BEGIN CERTIFICATE-----
+// Hardcoded DEVICE_CERT and DEVICE_KEY removed.
+// The device will now strictly rely on Fleet Provisioning (Claim Certs) to get its certificates!
+
+const char* PROVISIONING_TEMPLATE_NAME = "KitchenOSProvisioningTemplate";
+
+const char* CLAIM_CERT = R"EOF(-----BEGIN CERTIFICATE-----
 REDACTED_DEVICE_OR_CLAIM_CERT
 -----END CERTIFICATE-----)EOF";
 
-const char* DEVICE_KEY = R"EOF(-----BEGIN RSA PRIVATE KEY-----
+const char* CLAIM_KEY = R"EOF(-----BEGIN RSA PRIVATE KEY-----
 REDACTED_PRIVATE_KEY
 -----END RSA PRIVATE KEY-----)EOF";

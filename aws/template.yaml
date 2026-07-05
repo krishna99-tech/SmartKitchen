@@ -15,6 +15,9 @@ Conditions:
   IsProd: !Equals [!Ref Environment, prod]
 Globals:
   Function:
+    Tags:
+      Project: KitchenOS
+      Environment: !Ref Environment
     Timeout: 10
     MemorySize: 256
     Runtime: nodejs24.x
@@ -35,6 +38,8 @@ Resources:
   KitchenUserPool:
     Type: AWS::Cognito::UserPool
     Properties:
+      UserPoolTags:
+        Project: KitchenOS
       UserPoolName: KitchenOS_Users
       AutoVerifiedAttributes:
         - email
@@ -76,6 +81,11 @@ Resources:
   DeviceTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       TableName: !If [IsProd, "KitchenOS_Devices_Prod", "KitchenOS_Devices"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -97,6 +107,11 @@ Resources:
   InventoryTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       TableName: !If [IsProd, "KitchenOS_Inventory_Prod", "KitchenOS_Inventory"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -113,6 +128,11 @@ Resources:
   ActivityTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       TableName: !If [IsProd, "KitchenOS_Activity_Prod", "KitchenOS_Activity"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -140,6 +160,11 @@ Resources:
   FcmTokenTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       TableName: !If [IsProd, "KitchenOS_FcmTokens_Prod", "KitchenOS_FcmTokens"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -152,6 +177,11 @@ Resources:
   UserSettingsTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       TableName: !If [IsProd, "KitchenOS_UserSettings_Prod", "KitchenOS_UserSettings"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -164,6 +194,11 @@ Resources:
   ConnectionsTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       TableName: !If [IsProd, "KitchenOS_Connections_Prod", "KitchenOS_Connections"]
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -460,6 +495,11 @@ Resources:
   KitchenAppSyncServiceRole:
     Type: AWS::IAM::Role
     Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -629,6 +669,122 @@ Resources:
         }
       ResponseMappingTemplate: "$util.toJson($ctx.result.items)"
 
+  # =========================================================
+  # 5. AWS IoT Fleet Provisioning Resources
+  # =========================================================
+  SmartKitchenThingType:
+    Type: AWS::IoT::ThingType
+    Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
+      ThingTypeName: SmartKitchenContainer
+      ThingTypeProperties:
+        ThingTypeDescription: "Standard KitchenOS Smart Container"
+        SearchableAttributes:
+          - manufacturer
+          - max_weight
+
+  KitchenOSDevicePolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyName: KitchenOS_Device_Policy
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - "iot:Connect"
+              - "iot:Publish"
+              - "iot:Subscribe"
+              - "iot:Receive"
+            Resource: "*"
+
+  KitchenOSClaimPolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyName: KitchenOS_Claim_Policy
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - "iot:Connect"
+              - "iot:Publish"
+              - "iot:Subscribe"
+              - "iot:Receive"
+            Resource:
+              - !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/*"
+              - !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/certificates/create/*"
+              - !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/$aws/certificates/create/*"
+              - !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/provisioning-templates/*/provision/*"
+              - !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/$aws/provisioning-templates/*/provision/*"
+
+  ProvisioningRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: iot.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSIoTThingsRegistration
+
+  KitchenOSProvisioningTemplate:
+    Type: AWS::IoT::ProvisioningTemplate
+    Properties:
+      TemplateName: KitchenOSProvisioningTemplate
+      Description: "Provisioning template for KitchenOS devices"
+      ProvisioningRoleArn: !GetAtt ProvisioningRole.Arn
+      Enabled: true
+      TemplateBody: |
+        {
+          "Parameters": {
+            "SerialNumber": {
+              "Type": "String"
+            },
+            "AWS::IoT::Certificate::Id": {
+              "Type": "String"
+            }
+          },
+          "Resources": {
+            "thing": {
+              "Type": "AWS::IoT::Thing",
+              "Properties": {
+                "ThingName": {"Fn::Join": ["-", ["KitchenOS", {"Ref": "SerialNumber"}]]},
+                "ThingTypeName": "SmartKitchenContainer"
+              },
+              "OverrideSettings": {
+                "AttributePayload": "MERGE",
+                "ThingTypeName": "REPLACE",
+                "ThingGroups": "DO_NOTHING"
+              }
+            },
+            "certificate": {
+              "Type": "AWS::IoT::Certificate",
+              "Properties": {
+                "CertificateId": {"Ref": "AWS::IoT::Certificate::Id"},
+                "Status": "ACTIVE"
+              }
+            },
+            "policy": {
+              "Type": "AWS::IoT::Policy",
+              "Properties": {
+                "PolicyName": "KitchenOS_Device_Policy"
+              }
+            }
+          }
+        }
 
 Outputs:
   KitchenApiUrl:

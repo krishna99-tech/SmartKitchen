@@ -35,8 +35,10 @@ const float MIN_WEIGHT_THRESHOLD = 30.0;
 
 
 extern const char* AWS_ROOT_CA;
-extern const char* DEVICE_CERT;
-extern const char* DEVICE_KEY;
+
+extern const char* PROVISIONING_TEMPLATE_NAME;
+extern const char* CLAIM_CERT;
+extern const char* CLAIM_KEY;
 
 #endif
 const int ADDR_SEQ_COUNTER = 30;

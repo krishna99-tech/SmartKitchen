@@ -81,3 +81,35 @@ uint32_t nextSeq() {
   saveStateToEEPROM();
   return seqCounter;
 }
+
+bool hasPermanentCerts() {
+  return SPIFFS.exists("/device_cert.pem") && SPIFFS.exists("/device_key.pem");
+}
+
+void savePermanentCerts(const String& cert, const String& key) {
+  File certFile = SPIFFS.open("/device_cert.pem", FILE_WRITE);
+  if (certFile) {
+    certFile.print(cert);
+    certFile.close();
+  }
+  
+  File keyFile = SPIFFS.open("/device_key.pem", FILE_WRITE);
+  if (keyFile) {
+    keyFile.print(key);
+    keyFile.close();
+  }
+}
+
+void loadPermanentCerts(String& cert, String& key) {
+  File certFile = SPIFFS.open("/device_cert.pem", FILE_READ);
+  if (certFile) {
+    cert = certFile.readString();
+    certFile.close();
+  }
+  
+  File keyFile = SPIFFS.open("/device_key.pem", FILE_READ);
+  if (keyFile) {
+    key = keyFile.readString();
+    keyFile.close();
+  }
+}
