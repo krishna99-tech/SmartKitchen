@@ -30,7 +30,7 @@ const int ADDR_LAST_STABLE_WEIGHT = 20;
 const float MIN_EVENT_DELTA = 2.0;
 const float MAX_REASONABLE_DELTA = 2000.0;
 const float STABILITY_THRESHOLD = 5.0;
-const int STABILITY_SAMPLES = 15;
+const int STABILITY_SAMPLES = 8;
 const float MIN_WEIGHT_THRESHOLD = 30.0;
 
 

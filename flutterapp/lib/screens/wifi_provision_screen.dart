@@ -94,7 +94,7 @@ class _WifiProvisionScreenState extends State<WifiProvisionScreen>
           SnackBar(
             content: const Text(
                 'Bluetooth & location permissions are required.'),
-            action: SnackBarAction(
+            action: const SnackBarAction(
                 label: 'Settings', onPressed: openAppSettings),
             backgroundColor: (Theme.of(context).brightness == Brightness.dark ? kFigmaDarkCard : kFigmaWhite),
           ),

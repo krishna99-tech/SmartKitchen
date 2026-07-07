@@ -11,6 +11,8 @@ import 'tabs/activity_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'package:animations/animations.dart';
 
+import 'onboarding_screen.dart';
+
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -45,6 +47,13 @@ class _MainShellState extends State<MainShell> {
 
     final navBg = isDark ? kFigmaDarkCard : kFigmaWhite;
     final navBorder = isDark ? kFigmaDarkLine : kFigmaLine;
+
+    // Check if onboarding needs to be shown, hiding the bottom tab completely
+    if (store.devicesAsync case AsyncData(value: final list)) {
+      if (list.isEmpty && !store.onboardingBypassed) {
+        return const OnboardingScreen();
+      }
+    }
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

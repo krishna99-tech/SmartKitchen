@@ -4,16 +4,19 @@ const { IoTDataPlaneClient, PublishCommand } = require("@aws-sdk/client-iot-data
 const { ApiGatewayManagementApiClient, PostToConnectionCommand } = require("@aws-sdk/client-apigatewaymanagementapi");
 const { LambdaClient, InvokeCommand } = require("@aws-sdk/client-lambda");
 
-const client = new DynamoDBClient({});
-const docClient = DynamoDBDocumentClient.from(client);
+// Firebase Admin SDK moved to user.js
+
+const REGION = process.env.AWS_REGION || "ap-south-1";
+
+// Configure Clients
+const dynamoClient = new DynamoDBClient({ region: REGION });
+const docClient = DynamoDBDocumentClient.from(dynamoClient);
 const iotClient = new IoTDataPlaneClient({});
 const lambdaClient = new LambdaClient({});
 
 const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
 const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
 const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
-
-// Firebase Admin SDK moved to user.js
 
 const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens"; // still needed for sending pushes in index.js
@@ -252,8 +255,9 @@ async function handleIotEvent(event) {
 
             const isTare = event.event === 'tare';
 
-            // Detect if container was removed
-            if (!isTare && incomingWeight <= 30 && delta <= -50) {
+            // Detect if container was removed. The ESP32 now sends the true negative tare offset.
+            // We use -1.5 to support extremely lightweight containers (e.g. 2g plastic cups).
+            if (!isTare && incomingWeight <= -1.5) {
                 console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
                 return { statusCode: 200, body: "Container removed" };
             }
@@ -474,6 +478,18 @@ async function handleIotEvent(event) {
                 timestamp: finalTs
             };
             await broadcastWebSocketMessage(deviceId, wsPayload);
+        } else if (isBootSync) {
+            // Boot sync: no activity entry, but push inventory update to the app
+            // so it refreshes the current weight without showing a fake event.
+            const wsPayload = {
+                deviceId,
+                type: 'inventory_update',
+                material,
+                amountGrams: 0,
+                currentWeightGrams: updatedInventory.currentWeight,
+                timestamp: Date.now()
+            };
+            await broadcastWebSocketMessage(deviceId, wsPayload);
         }
 
         // Send MQTT back to device for OLED update regardless of event,
@@ -537,7 +553,7 @@ async function checkAndSendPushNotifications(deviceId, material, isLowStock, isH
 }
 
 async function broadcastWebSocketMessage(deviceId, payload) {
-    const wssEndpoint = process.env.WSS_ENDPOINT || "https://aogj67w0wc.execute-api.ap-south-1.amazonaws.com/production";
+    const wssEndpoint = process.env.WSS_ENDPOINT || "wss://nkdqojw9o8.execute-api.ap-south-1.amazonaws.com/production";
     const apiGwClient = new ApiGatewayManagementApiClient({ endpoint: wssEndpoint });
 
     let connections = [];

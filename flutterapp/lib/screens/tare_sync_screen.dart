@@ -50,7 +50,9 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               Container(
                 width: 120.w, height: 120.w,
                 decoration: BoxDecoration(
-                  color: kFigmaTerracotta.withValues(alpha: 0.1),
+                  color: Theme.of(context).brightness == Brightness.dark 
+                      ? kFigmaTerracotta.withValues(alpha: 0.2) 
+                      : kFigmaTerracotta.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(Icons.scale_rounded, size: 60.sp, color: kFigmaTerracotta),
@@ -58,13 +60,20 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               SizedBox(height: 32.h),
               Text(
                 'Empty Your Device',
-                style: TextStyle(fontSize: 24.sp, fontWeight: FontWeight.w800, color: kFigmaCharcoal),
+                style: TextStyle(
+                  fontSize: 24.sp, 
+                  fontWeight: FontWeight.w800, 
+                  color: Theme.of(context).brightness == Brightness.dark ? kFigmaWhite : kFigmaCharcoal
+                ),
               ),
               SizedBox(height: 16.h),
               Text(
                 'Please make sure your device is completely empty, or only has the empty container you want to use.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16.sp, color: kFigmaCharcoalSoft),
+                style: TextStyle(
+                  fontSize: 16.sp, 
+                  color: Theme.of(context).brightness == Brightness.dark ? kFigmaCream2 : kFigmaCharcoalSoft
+                ),
               ),
               SizedBox(height: 48.h),
               

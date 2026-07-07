@@ -6,6 +6,8 @@ import '../../core/theme/colors.dart';
 import '../../widgets/figma_components.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../wifi_provision_screen.dart';
+import '../premium_subscription_screen.dart';
+import '../personal_info_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -118,16 +120,58 @@ class _ProfileTabState extends State<ProfileTab> {
                           Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  name,
-                                  style: GoogleFonts.fraunces(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                                    letterSpacing: -0.3,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      style: GoogleFonts.fraunces(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                                        letterSpacing: -0.3,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    if (store.auth.isAdmin)
+                                      Container(
+                                        margin: const EdgeInsets.only(top: 4),
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: kFigmaTerracotta.withValues(alpha: 0.1),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.5)),
+                                        ),
+                                        child: Text(
+                                          'ADMIN',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: kFigmaTerracotta,
+                                            letterSpacing: 1,
+                                          ),
+                                        ),
+                                      )
+                                    else if (store.auth.isPremium)
+                                      Container(
+                                        margin: const EdgeInsets.only(top: 4),
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          gradient: const LinearGradient(colors: [Color(0xFFFFD700), Color(0xFFFDB931)]),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          'PREMIUM',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                            color: kFigmaCharcoal,
+                                            letterSpacing: 1,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                               GestureDetector(
@@ -156,23 +200,24 @@ class _ProfileTabState extends State<ProfileTab> {
                           ),
                           const SizedBox(height: 8),
                           // Premium badge
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: kFigmaGold.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: kFigmaGold.withValues(alpha: 0.3)),
-                            ),
-                            child: Text(
-                              'KITCHEN OS PRO',
-                              style: GoogleFonts.workSans(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: kFigmaGold,
-                                letterSpacing: 0.5,
+                          if (store.auth.isPremium)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: kFigmaGold.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: kFigmaGold.withValues(alpha: 0.3)),
+                              ),
+                              child: Text(
+                                'KITCHEN OS PRO',
+                                style: GoogleFonts.workSans(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: kFigmaGold,
+                                  letterSpacing: 0.5,
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -283,7 +328,19 @@ class _ProfileTabState extends State<ProfileTab> {
                   trailing: Icon(Icons.chevron_right_rounded,
                       color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Personal Information is coming soon...')));
+                    if (store.auth.isPremium || store.auth.isAdmin) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const PersonalInfoScreen(),
+                        ),
+                      );
+                    } else {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const PremiumSubscriptionScreen(),
+                        ),
+                      );
+                    }
                   },
                 ),
                 Divider(

@@ -10,7 +10,6 @@ import '../../widgets/kitchen_widgets.dart';
 import '../../widgets/figma_components.dart';
 import '../../widgets/pairing_widget.dart';
 import '../device_setup_screen.dart';
-import '../onboarding_screen.dart';
 import '../notifications_screen.dart';
 
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -48,9 +47,8 @@ class _HomeTabState extends State<HomeTab> {
     final store = context.watch<KitchenStore>();
     final device = store.activeDevice;
 
-    // No device → pairing screen / onboarding
-    if (store.devicesAsync case AsyncData(value: final list)) {
-      if (list.isEmpty && !store.onboardingBypassed) return const OnboardingScreen();
+    // Check if device needs setup
+    if (store.devicesAsync case AsyncData()) {
       if (device != null && device.needsSetup) {
         return DeviceSetupScreen(device: device);
       }
@@ -101,8 +99,6 @@ class _HomeTabState extends State<HomeTab> {
     final (salutation, timeIcon, timeColor) = _getTimeOfDayMeta();
     final greetingText =
         firstName.isNotEmpty ? '$salutation, $firstName' : salutation;
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final header = Container(
       width: double.infinity,
@@ -233,16 +229,15 @@ class _HomeTabState extends State<HomeTab> {
                   ],
                 ),
                 const Spacer(),
-                if (device != null)
-                  IconButton(
-                    icon: const Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
-                    onPressed: () => showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (_) => const QrPairingSheet(),
-                    ),
+                IconButton(
+                  icon: const Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
+                  onPressed: () => showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => const QrPairingSheet(),
                   ),
+                ),
                 Stack(
                   alignment: Alignment.center,
                   children: [
@@ -364,17 +359,32 @@ class _HomeTabState extends State<HomeTab> {
         ]);
 
       case AsyncData(value: final list) when list.isEmpty:
-        widgets.add(EmptyState(
-          icon: Icons.kitchen_outlined,
-          title: 'No materials tracked',
-          subtitle: 'Configure sensor labels on your device to start tracking.',
-          onAction: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => DeviceSetupScreen(device: store.activeDevice!),
-              )),
-          actionLabel: 'Configure',
-        ));
+        if (device == null) {
+          widgets.add(EmptyState(
+            icon: Icons.qr_code_scanner_rounded,
+            title: 'No device paired',
+            subtitle: 'Pair your KitchenOS device to start tracking.',
+            onAction: () => showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => const QrPairingSheet(),
+            ),
+            actionLabel: 'Pair Device',
+          ));
+        } else {
+          widgets.add(EmptyState(
+            icon: Icons.kitchen_outlined,
+            title: 'No materials tracked',
+            subtitle: 'Configure sensor labels on your device to start tracking.',
+            onAction: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DeviceSetupScreen(device: device),
+                )),
+            actionLabel: 'Configure',
+          ));
+        }
 
       case AsyncData(value: final list):
         final List<KPrediction> predictions;

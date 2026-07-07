@@ -57,7 +57,7 @@ class KApiClient {
     return _withRetry(() async {
       final h = await _headers(deviceId: deviceId);
       return _http
-          .post(Uri.parse('$_httpBase$path'),
+          .post(_buildUri(path, deviceId: deviceId),
               headers: h, body: jsonEncode(body))
           .timeout(const Duration(seconds: 15));
     });
@@ -68,7 +68,7 @@ class KApiClient {
     return _withRetry(() async {
       final h = await _headers(deviceId: deviceId);
       return _http
-          .put(Uri.parse('$_httpBase$path'),
+          .put(_buildUri(path, deviceId: deviceId),
               headers: h, body: jsonEncode(body))
           .timeout(const Duration(seconds: 15));
     });
@@ -79,7 +79,7 @@ class KApiClient {
     return _withRetry(() async {
       final h = await _headers(deviceId: deviceId);
       return _http
-          .delete(Uri.parse('$_httpBase$path'),
+          .delete(_buildUri(path, deviceId: deviceId),
               headers: h, body: jsonEncode(body))
           .timeout(const Duration(seconds: 15));
     });
@@ -92,7 +92,12 @@ class KApiClient {
       );
 
   Uri _buildUri(String path, {String? deviceId}) {
-    final base = '$_httpBase$path';
+    String base = _httpBase;
+    if (!base.endsWith('/') && !path.startsWith('/')) {
+      base = '$base/';
+    }
+    base = '$base$path';
+    
     if (deviceId == null) return Uri.parse(base);
     final sep = base.contains('?') ? '&' : '?';
     return Uri.parse('$base${sep}deviceId=$deviceId');
@@ -110,8 +115,6 @@ class KApiClient {
 
   // ══════════════════════════════════════════════════════════════════════════
   // DEVICE ENDPOINTS (AppSync)
-  // ══════════════════════════════════════════════════════════════════════════
-
   Future<List<KDevice>> fetchDevices() async {
     const doc = '''query {
       getDevices {
@@ -148,15 +151,23 @@ class KApiClient {
       final res = await Amplify.API.mutate(
         request: GraphQLRequest<String>(
           document: doc,
-          variables: {'deviceId': deviceId, 'dataCount': sensorCount},
-        )
+          variables: {
+            'deviceId': deviceId,
+            'dataCount': sensorCount,
+          },
+        ),
       ).response;
+
       if (res.errors.isNotEmpty) {
         throw Exception(res.errors.first.message);
       }
-      return res.data != null;
+      return true;
     } catch (e) {
       debugPrint('pairDevice error: $e');
+      final errorStr = e.toString();
+      if (errorStr.contains('SocketException') || errorStr.contains('Connection timed out')) {
+        throw Exception('Network error: Connection timed out. Please check your internet connection and try again.');
+      }
       rethrow;
     }
   }
@@ -602,6 +613,13 @@ class KApiClient {
   void _openWs(String deviceId) {
     try {
       _ws = WebSocketChannel.connect(Uri.parse(_wsUrl));
+      
+      // Catch async connection errors so they don't crash the entire app!
+      _ws!.ready.catchError((e) {
+        debugPrint('[WS] connection error (ready): $e');
+        _scheduleWsReconnect();
+      });
+
       _wsSub = _ws!.stream.listen(
         (msg) {
           try {
@@ -627,14 +645,15 @@ class KApiClient {
                 deviceId: deviceId,
                 receivedAt: DateTime.now(),
                 weights: mappedWeights,
+                currentWeightGrams: (data['currentWeightGrams'] as num?)?.toDouble(),
                 type: data['type']?.toString(),
                 material: data['material']?.toString(),
                 amount: (data['amountGrams'] as num?)?.toDouble() ?? (data['amount'] as num?)?.toDouble(),
                 status: data['status']?.toString(),
               ));
               
-              // If it's a consumption or refill, we can signal the store to refresh metrics
-              if (data['type'] == 'consumption' || data['type'] == 'refill') {
+              // Trigger store refresh for real events AND boot sync inventory updates
+              if (data['type'] == 'consumption' || data['type'] == 'refill' || data['type'] == 'inventory_update') {
                  // We need a way to notify the store. The easiest way is to add an event stream,
                  // or just pass a flag in KLiveReading!
               }
