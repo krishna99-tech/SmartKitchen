@@ -165,6 +165,13 @@ void TaskNetwork(void* pvParameters) {
 
     if (WiFi.status() != WL_CONNECTED) {
       if (millis() - lastWifiAttempt > 15000 || lastWifiAttempt == 0) {
+        // Reload credentials in case they changed during BLE provisioning
+        Preferences prefs;
+        prefs.begin("wifi", true);
+        ssid = prefs.getString("ssid", "");
+        pass = prefs.getString("pass", "");
+        prefs.end();
+
         if (ssid.length() > 0) {
           Serial.println("WiFi reconnecting using saved credentials...");
           WiFi.disconnect();
@@ -279,7 +286,9 @@ void TaskNetwork(void* pvParameters) {
           serializeJson(doc, jsonBuffer);
           char topicBuf[100];
           sprintf(topicBuf, TOPIC_DATA, DEVICE_ID.c_str());
-          mqttClient.publish(topicBuf, jsonBuffer);
+          bool ok = mqttClient.publish(topicBuf, jsonBuffer);
+          Serial.printf("[MQTT] Published weight=%.1f seq=%u isTare=%d ok=%d\n",
+                        msg.weight, msg.seq, (int)msg.isTare, (int)ok);
         }
       }
     }

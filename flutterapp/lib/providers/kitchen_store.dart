@@ -50,6 +50,10 @@ class KitchenStore extends ChangeNotifier {
   bool   get bootDone   => _bootDone;
   ThemeMode get themeMode => _themeMode;
   String get userName   => _userName;
+  set userName(String value) {
+    _userName = value;
+    notifyListeners();
+  }
   String get userEmail  => _userEmail;
 
   final _storage = const FlutterSecureStorage();
@@ -300,7 +304,7 @@ class KitchenStore extends ChangeNotifier {
     _shopping    = const AsyncIdle();
     _liveReading = null;
     _activeDeviceId = null;
-    notifyListeners();
+    await _storage.delete(key: 'active_device');
     await auth.signOut();
   }
 
@@ -448,22 +452,23 @@ class KitchenStore extends ChangeNotifier {
   Future<void> pairDevice(String deviceId, int sensorCount) async {
     _pairedSensorCounts[deviceId] = sensorCount;
     _activeDeviceId = deviceId;
-    _notify('Pairing device...', 'info');
+    _notify('Pairing device...', 'info', showPush: true);
     try {
       final ok = await api.pairDevice(deviceId, sensorCount);
       if (ok) {
-        _notify('Device paired! Configure sensors next.', 'success');
+        _notify('Device paired! Configure sensors next.', 'success', showPush: true);
         await _loadDevices();
         await switchDevice(deviceId);
       } else {
-        _notify('Pairing failed. Try again.', 'alert');
+        _notify('Pairing failed. Try again.', 'alert', showPush: true);
       }
     } catch (e) {
       String msg = e.toString();
       if (msg.startsWith('Exception: ')) {
         msg = msg.substring(11);
       }
-      _notify(msg, 'alert');
+      _notify(msg, 'alert', showPush: true);
+      rethrow;
     }
   }
 

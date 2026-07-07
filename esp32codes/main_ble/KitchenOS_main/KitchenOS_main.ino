@@ -52,23 +52,29 @@ void setup() {
   delay(500);
   currentWeight = scale.get_units(5);
 
-  if (isPaired && isTared && currentWeight >= -5.0) {
-    float actualWeight = currentWeight < 0 ? 0 : currentWeight;
+  // Align ESP32's lastStableWeight with the ACTUAL scale reading at boot.
+  // This prevents SensorManager from computing a wrong delta on its very
+  // first cycle (e.g. EEPROM says 0g but scale already has 350g on it).
+  lastStableWeight = currentWeight;
+  saveStateToEEPROM();
 
+  if (isPaired && isTared && currentWeight >= 0) {
+    // Container IS on the scale at boot — tell Lambda the current stock level
+    // so any drift since last power cycle is corrected.
     UpdateMessage msg;
     msg.sensorIndex = 0;
-    msg.weight = actualWeight;
+    msg.weight = currentWeight;   // true weight, no clamping
     time_t now; time(&now);
     msg.timestamp = now;
     msg.isTare = false;
     msg.isBootSync = true;
     msg.seq = nextSeq();
     xQueueSend(eventQueue, &msg, portMAX_DELAY);
-  } else if (lastStableWeight == 0.0 && currentWeight >= -5.0) {
-    float actualWeight = currentWeight < 0 ? 0 : currentWeight;
-    lastStableWeight = actualWeight;
-    saveStateToEEPROM();
   }
+  // If currentWeight < 0 the container is OFF the scale at boot.
+  // Skip the boot sync — Lambda keeps last known inventory weight.
+  // SensorManager will publish the negative reading naturally, and
+  // the Lambda will correctly ignore it as "Container removed".
 
   // Create Tasks (Pin Network to Core 0, others to Core 1)
   xTaskCreatePinnedToCore(TaskNetwork, "Network", 8192, NULL, 1, NULL, 0);

@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'dart:convert';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
+import '../screens/device_allocated_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// QR scanning bottom sheet for device pairing
@@ -16,6 +17,7 @@ class QrPairingSheet extends StatefulWidget {
 
 class _QrPairingSheetState extends State<QrPairingSheet> {
   bool _scanned = false;
+  bool _pairing = false;
 
   ({String deviceId, int sensorCount}) _parseQr(String raw) {
     try {
@@ -49,14 +51,34 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
           fit: StackFit.expand,
           children: [
             MobileScanner(
-              onDetect: (capture) {
+              onDetect: (capture) async {
                 if (_scanned) return;
                 final raw = capture.barcodes.firstOrNull?.rawValue;
                 if (raw == null) return;
                 _scanned = true;
                 final parsed = _parseQr(raw);
-                Navigator.pop(context);
-                store.pairDevice(parsed.deviceId, parsed.sensorCount);
+                
+                setState(() => _pairing = true);
+                try {
+                  await store.pairDevice(parsed.deviceId, parsed.sensorCount);
+                  if (context.mounted) Navigator.pop(context);
+                } catch (e) {
+                  debugPrint("PAIRING EXCEPTION: $e");
+                  if (context.mounted) {
+                    final nav = Navigator.of(context);
+                    debugPrint("NAVIGATOR OBTAINED");
+                    if (e.toString().contains('already allocated')) {
+                      debugPrint("NAVIGATING TO ALLOCATED SCREEN");
+                      nav.pop();
+                      nav.push(
+                        MaterialPageRoute(builder: (_) => const DeviceAllocatedScreen())
+                      );
+                    } else {
+                      debugPrint("POPPING SCANNER");
+                      nav.pop();
+                    }
+                  }
+                }
               },
             ),
 
@@ -71,6 +93,14 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
                 ),
               ),
             ),
+            
+            if (_pairing)
+              Container(
+                color: Colors.black.withValues(alpha: 0.6),
+                child: const Center(
+                  child: CircularProgressIndicator(color: kFigmaTerracotta),
+                ),
+              ),
 
             // Scanner bracket corners
             Center(

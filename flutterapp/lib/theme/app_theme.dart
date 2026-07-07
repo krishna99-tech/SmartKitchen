@@ -20,7 +20,7 @@ class AppColors {
 class AppTheme {
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.dark(
+        colorScheme: const ColorScheme.dark(
           surface: AppColors.background,
           primary: AppColors.primary,
           secondary: AppColors.accent,

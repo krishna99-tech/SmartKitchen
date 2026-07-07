@@ -694,7 +694,7 @@ class EventTile extends StatelessWidget {
   }
 
   String _dateOnly(DateTime dt) {
-    final months = const ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     return '${months[dt.month-1]} ${dt.day}';
   }
 }
@@ -756,7 +756,7 @@ class ShoppingTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                Spacer(),
+                const Spacer(),
                 Text(
                   item.material,
                   style: GoogleFonts.fraunces(
@@ -836,7 +836,7 @@ class NotifTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
     // Determine the glow/border color.
-    final color = kFigmaTerracotta;
+    const color = kFigmaTerracotta;
 
     return Padding(
       padding: EdgeInsets.only(bottom: 12.h, left: 8.w, right: 8.w),

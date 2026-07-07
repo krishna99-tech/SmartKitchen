@@ -124,8 +124,10 @@ void handleProvisioningTasks() {
     if (ok) {
       commitCredentials(pendingSSID, pendingPASS);
       notifyStatus("SUCCESS");
-      delay(2000);   // give BLE stack time to flush the notification before rebooting
-      ESP.restart();
+      delay(2000);   // give BLE stack time to flush the notification
+      
+      // Stop provisioning to transition smoothly back to main loop
+      stopProvisioning();
     } else {
       notifyStatus("FAILED:CONNECT_TIMEOUT");
       if (hadOldCreds) {
@@ -184,6 +186,7 @@ void stopProvisioning() {
   bleServer          = nullptr;
   statusChar         = nullptr;
   provisioningActive = false;
+  setUIState(UI_NORMAL, 0); // Restore normal screen since we skip reboot
   Serial.println("[BLE-Prov] Stopped.");
 }
 

@@ -17,9 +17,23 @@ exports.handler = async (event, context) => {
     if (method === 'OPTIONS') return respond(200, {});
 
     try {
-        const userId = extractUserId(event);
-        if (!userId) {
+        const user = extractUser(event);
+        if (!user) {
             return respond(401, { error: "Unauthorized. Missing or invalid token." });
+        }
+        const userId = user.id;
+
+        if (path.includes('/kitchenos/v1/user/profile')) {
+            const hasAccess = user.groups.includes('Premium') || user.groups.includes('Admins');
+            if (!hasAccess) {
+                return respond(403, { error: "Forbidden. Premium subscription required to access personal information." });
+            }
+            if (method === 'GET') {
+                return respond(200, { message: "Profile access granted" });
+            }
+            if (method === 'PUT') {
+                return respond(200, { success: true });
+            }
         }
 
         if (path.includes('/kitchenos/v1/user/settings') && method === 'GET') {
@@ -71,7 +85,7 @@ exports.handler = async (event, context) => {
     }
 };
 
-function extractUserId(event) {
+function extractUser(event) {
     const authHeader = (event.headers && (event.headers.Authorization || event.headers.authorization)) || '';
     if (!authHeader) return null;
     const token = authHeader.replace('Bearer ', '');
@@ -81,7 +95,10 @@ function extractUserId(event) {
         const base64Str = parts[1].replace(/-/g, '+').replace(/_/g, '/');
         const payloadStr = Buffer.from(base64Str, 'base64').toString('utf8');
         const payload = JSON.parse(payloadStr);
-        return payload.sub; // Cognito user ID
+        return {
+            id: payload.sub,
+            groups: payload['cognito:groups'] || []
+        };
     } catch (err) {
         return null;
     }

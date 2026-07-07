@@ -45,6 +45,29 @@ Resources:
         - email
       UsernameAttributes:
         - email
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: "Welcome to KitchenOS! Your verification code"
+        EmailMessage: >
+          <html>
+          <body style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f3f4f6; padding: 40px 20px; margin: 0;">
+            <div style="max-width: 600px; margin: 0 auto; background: white; padding: 40px; border-radius: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+              <div style="text-align: center; margin-bottom: 30px;">
+                <h1 style="color: #10b981; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px;">KitchenOS</h1>
+                <p style="color: #6b7280; font-size: 14px; margin-top: 4px; font-weight: 500;">Smart Kitchen Intelligence</p>
+              </div>
+              <h2 style="color: #1f2937; font-size: 20px; margin-bottom: 16px;">Welcome aboard!</h2>
+              <p style="color: #4b5563; line-height: 1.6; margin-bottom: 24px;">You're just one step away from a smarter kitchen experience. To complete your registration and verify your email address, please use the secure code below:</p>
+              <div style="background-color: #ecfdf5; border: 2px dashed #34d399; border-radius: 12px; padding: 20px; text-align: center; margin: 30px 0;">
+                <h1 style="font-size: 36px; letter-spacing: 8px; color: #065f46; margin: 0; font-weight: 700;">{####}</h1>
+              </div>
+              <p style="color: #4b5563; line-height: 1.6; margin-bottom: 24px;">Enter this code in the KitchenOS app to activate your account. This code will expire shortly.</p>
+              <p style="color: #9ca3af; font-size: 14px; margin-bottom: 0;">If you didn't request this email, you can safely ignore it.</p>
+              <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 40px 0 20px 0;" />
+              <p style="color: #9ca3af; font-size: 12px; text-align: center; margin: 0;">&copy; 2026 KitchenOS. All rights reserved.</p>
+            </div>
+          </body>
+          </html>
 
   KitchenUserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -75,6 +98,23 @@ Resources:
       UserPoolId: !Ref KitchenUserPool
       # Creates a unique domain prefix: kitchenos-123456789012
       Domain: !Sub "kitchenos-${AWS::AccountId}"
+
+  # --- Cognito User Groups ---
+  AdminUserGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Admins
+      Description: "System administrators with elevated privileges"
+      UserPoolId: !Ref KitchenUserPool
+      Precedence: 1
+
+  PremiumUserGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Premium
+      Description: "Users with active premium subscriptions"
+      UserPoolId: !Ref KitchenUserPool
+      Precedence: 10
   # =========================================================
   # 1. DynamoDB Tables
   # =========================================================

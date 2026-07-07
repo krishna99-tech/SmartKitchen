@@ -438,7 +438,7 @@ class _HealthCard extends StatelessWidget {
             SnackBar(
               content: Text(AppLocalizations.of(context)!.weeklyAnalysisError),
               behavior: SnackBarBehavior.floating,
-              duration: Duration(seconds: 2),
+              duration: const Duration(seconds: 2),
             ),
           );
           return;

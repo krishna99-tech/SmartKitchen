@@ -182,11 +182,8 @@ void drawPairingConfirm(const char* name, float limit) {
   tft.setCursor(10, 90);
   tft.print("Name: "); tft.print(name);
   
-  tft.setCursor(10, 140);
-  tft.print("Limit: "); tft.print(limit, 0); tft.print("g");
-  
   tft.setTextColor(COLOR_ACCENT);
-  tft.setCursor(10, 200);
+  tft.setCursor(10, 140);
   tft.print("Tap CONFIRM in App");
 }
 

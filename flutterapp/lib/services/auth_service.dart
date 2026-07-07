@@ -37,14 +37,16 @@ class KAuthService extends ChangeNotifier {
 
   // ── Sign out ──────────────────────────────────────────────────────────────
   Future<void> signOut() async {
-    try {
-      await Amplify.Auth.signOut();
-    } catch (e) {
-      debugPrint('[Auth] signOut error: $e');
-    }
+    // Eagerly clear local state so the UI instantly navigates to login
     _signedIn = false;
     _idToken = null;
     notifyListeners();
+
+    try {
+      await Amplify.Auth.signOut(); // Removed globalSignOut which causes hanging
+    } catch (e) {
+      debugPrint('[Auth] signOut error: $e');
+    }
   }
 
   // ── Get fresh token (Amplify auto-refreshes natively) ───────────────────
@@ -94,6 +96,27 @@ class KAuthService extends ChangeNotifier {
       return {};
     }
   }
+
+  // ── Group Checking ──────────────────────────────────────────────────────────
+  List<String> get _userGroups {
+    if (_idToken == null) return [];
+    try {
+      final parts = _idToken!.split('.');
+      if (parts.length < 2) return [];
+      final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+      final data = jsonDecode(payload) as Map<String, dynamic>;
+      final groups = data['cognito:groups'];
+      if (groups is List) {
+        return groups.map((e) => e.toString()).toList();
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  bool get isAdmin => _userGroups.contains('Admins');
+  bool get isPremium => _userGroups.contains('Premium');
 
   // ── Update User Name ──────────────────────────────────────────────────────
   Future<bool> updateName(String newName) async {

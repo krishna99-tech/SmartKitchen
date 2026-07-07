@@ -32,7 +32,7 @@ extern float dailyLimit;
 extern float dailyLimits[6]; 
 extern float currentWeight;
 extern float lastStableWeight;
-extern float tareOffset;
+extern long tareOffset;
 extern bool isPaired;
 extern bool isTared;
 extern uint32_t seqCounter;
@@ -42,7 +42,7 @@ extern float lastConsumedWeights[6];
 extern char oledLastConsumedDay[10];
 extern char oledLastConsumedTime[10];
 
-extern float weightHistory[15];
+extern float weightHistory[8];
 extern int historyIndex;
 extern bool scaleIsStable;
 

@@ -7,7 +7,6 @@ import '../core/theme/colors.dart';
 import '../core/utils/formatters.dart';
 import '../widgets/kit.dart';
 import '../widgets/charts.dart';
-import '../widgets/figma_components.dart';
 import '../widgets/kitchen_widgets.dart'; // For EventTile
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -229,7 +228,7 @@ class MaterialAnalysisScreen extends StatelessWidget {
                             Icon(Icons.bolt_rounded, size: 14.sp, color: accent),
                             SizedBox(width: 4.w),
                             Text(
-                              '${fmtPct(stock.stockPercent)}',
+                              fmtPct(stock.stockPercent),
                               style: GoogleFonts.workSans(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 13.sp,
@@ -590,13 +589,13 @@ class _ManageStockSheetState extends State<_ManageStockSheet> {
               setState(() => _isSaving = true);
               try {
                 await widget.store.updateWeeklyLimit(widget.stock.name, _limitValue);
-                if (mounted) Navigator.pop(context);
+                if (!context.mounted) return;
+                Navigator.pop(context);
               } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to update limit')),
-                  );
-                }
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Failed to update limit')),
+                );
               } finally {
                 if (mounted) setState(() => _isSaving = false);
               }
@@ -616,7 +615,7 @@ class _ManageStockSheetState extends State<_ManageStockSheet> {
               ),
               child: Center(
                 child: _isSaving 
-                  ? SizedBox(height: 24.h, width: 24.h, child: CircularProgressIndicator(color: kFigmaWhite, strokeWidth: 2))
+                  ? SizedBox(height: 24.h, width: 24.h, child: const CircularProgressIndicator(color: kFigmaWhite, strokeWidth: 2))
                   : Text(
                       'SAVE LIMIT',
                       style: GoogleFonts.workSans(

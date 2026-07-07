@@ -154,8 +154,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     itemBuilder: (context, i) {
                       final n = notifs[i];
                       final isUnread = i < 2;
-                      // Mock category from index for visual demo
-                      final mockCat = _categories[i % _categories.length];
+                      // Use hash of ID for stable mock category so it doesn't change on delete
+                      final hash = n.id.hashCode.abs();
+                      final mockCat = _categories[(hash % (_categories.length - 1)) + 1]; // +1 to skip 'All'
                       final color = _notifColor(mockCat.label);
                       final icon = _notifIcon(mockCat.label);
 

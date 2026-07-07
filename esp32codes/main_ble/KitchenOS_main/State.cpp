@@ -16,7 +16,7 @@ float dailyLimit = 25.0;
 float dailyLimits[6]; 
 float currentWeight = 0.0;
 float lastStableWeight = 0.0;
-float tareOffset = 0.0;
+long tareOffset = 0;
 bool isPaired = false;
 bool isTared = false;
 uint32_t seqCounter = 0;
@@ -26,7 +26,7 @@ float lastConsumedWeights[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 char oledLastConsumedDay[10] = "--";
 char oledLastConsumedTime[10] = "--:--";
 
-float weightHistory[15];
+float weightHistory[8];
 int historyIndex = 0;
 bool scaleIsStable = false;
 
@@ -36,4 +36,4 @@ unsigned long uiStateTimeout = 0;
 bool displayOn = true;
 float lastWeight = 0;
 unsigned long lastActivityTime = 0;
-float calibration_factor = 308.5;
+float calibration_factor = 308.5;  // calibartion factor - can change based on the cell mounting.
