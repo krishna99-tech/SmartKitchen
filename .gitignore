@@ -4,3 +4,5 @@ aws/node_modules
 aws/.node_modules
 aws/package-lock.json
 wifible/
+esp32codes/main_ble/KitchenOS_main.zip
+esp32codes/main_ble/KitchenOS_main.bin

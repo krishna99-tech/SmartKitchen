@@ -10,7 +10,7 @@ extern const char* TOPIC_DATA;
 extern const char* TOPIC_COMMAND;
 
 const int LOADCELL_DT_PIN = 4;
-const int LOADCELL_SCK_PIN = 5;
+const int LOADCELL_SCK_PIN = 32;
 const int RESET_BTN_PIN = 0;
 
 // TFT SPI Pins
@@ -31,7 +31,7 @@ const float MIN_EVENT_DELTA = 2.0;
 const float MAX_REASONABLE_DELTA = 2000.0;
 const float STABILITY_THRESHOLD = 5.0;
 const int STABILITY_SAMPLES = 8;
-const float MIN_WEIGHT_THRESHOLD = 30.0;
+const float MIN_WEIGHT_THRESHOLD = 10.0;
 
 
 extern const char* AWS_ROOT_CA;
