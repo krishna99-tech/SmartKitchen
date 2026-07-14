@@ -255,9 +255,10 @@ async function handleIotEvent(event) {
 
             const isTare = event.event === 'tare';
 
-            // Detect if container was removed. The ESP32 now sends the true negative tare offset.
-            // We use -1.5 to support extremely lightweight containers (e.g. 2g plastic cups).
-            if (!isTare && incomingWeight <= -1.5) {
+            // Detect if container was removed.
+            // We use < 10.0 to match the ESP32 MIN_WEIGHT_THRESHOLD. If the weight drops
+            // below 10g, the container is off the scale. We ignore it to prevent fake consumptions.
+            if (!isTare && incomingWeight < 10.0) {
                 console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
                 return { statusCode: 200, body: "Container removed" };
             }

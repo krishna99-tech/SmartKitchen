@@ -36,4 +36,4 @@ unsigned long uiStateTimeout = 0;
 bool displayOn = true;
 float lastWeight = 0;
 unsigned long lastActivityTime = 0;
-float calibration_factor = 308.5;  // calibartion factor - can change based on the cell mounting.
+float calibration_factor = 197.85; // 308.5;  // calibartion factor - can change based on the cell mounting.
