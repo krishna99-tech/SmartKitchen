@@ -36,40 +36,47 @@ void setup() {
   stateMutex = xSemaphoreCreateMutex();
   displayMutex = xSemaphoreCreateMutex();
   eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
+  // New UI command queue for non‑blocking UI updates
+  displayQueue = xQueueCreate(8, sizeof(UiCommand));
 
   loadConfigFromSPIFFS();
   loadStateFromEEPROM();
 
-  scale.begin(LOADCELL_DT_PIN, LOADCELL_SCK_PIN);
-  scale.set_scale(calibration_factor); 
-  
-  if (isTared) {
-    scale.set_offset((long)tareOffset);
-  } else {
-    scale.tare();
+  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
+  multiScale.begin(dtPins, NUM_SCALES, LOADCELL_SCK_PIN);
+
+  for (int i = 0; i < NUM_SCALES; i++) {
+    multiScale.set_scale(i, calibration_factors[i]);
+    if (isTared[i]) {
+      multiScale.set_offset(i, (long)tareOffset[i]);
+    } else {
+      multiScale.tare(i);
+      // We don't save isTared[i] = true here because they MUST tare the empty container via the app!
+    }
   }
 
   delay(500);
-  currentWeight = scale.get_units(5);
-
-  // Align ESP32's lastStableWeight with the ACTUAL scale reading at boot.
-  // This prevents SensorManager from computing a wrong delta on its very
-  // first cycle (e.g. EEPROM says 0g but scale already has 350g on it).
-  lastStableWeight = currentWeight;
+  float bootWeights[NUM_SCALES];
+  multiScale.get_units(bootWeights, 5);
+  for (int i = 0; i < NUM_SCALES; i++) {
+    currentWeight[i] = bootWeights[i];
+    lastStableWeight[i] = bootWeights[i];
+    Serial.printf("[BOOT] Scale %d raw weight: %.1f, isTared: %d\n", i, bootWeights[i], isTared[i]);
+  }
   saveStateToEEPROM();
 
-  if (isPaired && isTared && currentWeight >= 0) {
-    // Container IS on the scale at boot — tell Lambda the current stock level
-    // so any drift since last power cycle is corrected.
-    UpdateMessage msg;
-    msg.sensorIndex = 0;
-    msg.weight = currentWeight;   // true weight, no clamping
-    time_t now; time(&now);
-    msg.timestamp = now;
-    msg.isTare = false;
-    msg.isBootSync = true;
-    msg.seq = nextSeq();
-    xQueueSend(eventQueue, &msg, portMAX_DELAY);
+  for (int i = 0; i < NUM_SCALES; i++) {
+    if (isPaired && isTared[i]) {
+      UpdateMessage msg;
+      msg.sensorIndex = i;
+      msg.weight = currentWeight[i];
+      time_t now; time(&now);
+      msg.timestamp = now;
+      msg.isTare = false;
+      msg.isBootSync = true;
+      msg.seq = nextSeq();
+      xQueueSend(eventQueue, &msg, portMAX_DELAY);
+    }
   }
   // If currentWeight < 0 the container is OFF the scale at boot.
   // Skip the boot sync — Lambda keeps last known inventory weight.

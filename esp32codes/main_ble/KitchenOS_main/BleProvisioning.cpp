@@ -6,7 +6,7 @@
 #include <WiFi.h>
 
 // ---- Config ----------------------------------------------------------------
-#define BUTTON_PIN        2      // active-low, wire button to GND this is for only for to updated the wifi creditionals
+#define BUTTON_PIN        27      // active-low, wire button to GND this is for only for to updated the wifi creditionals
 #define HOLD_MS           3000   // hold time to enter provisioning (ms)
 #define WIFI_TEST_TIMEOUT 15000  // ms to wait before declaring new-creds failure
 
@@ -182,7 +182,8 @@ void startProvisioning() {
 
 void stopProvisioning() {
   if (!provisioningActive) return;
-  BLEDevice::deinit(true);
+  // Passing 'false' prevents releasing memory, avoiding heap corruption crashes
+  BLEDevice::deinit(false);
   bleServer          = nullptr;
   statusChar         = nullptr;
   provisioningActive = false;
@@ -197,7 +198,7 @@ bool isProvisioning() {
 // ---- Called from KitchenOS_main.ino ----------------------------------------
 
 void setupProvisioning() {
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(BUTTON_PIN, INPUT);
   Serial.println("[BLE-Prov] Button GPIO ready.");
 }
 

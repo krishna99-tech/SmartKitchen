@@ -43,6 +43,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     }
 
     isPaired = true;
+    lastActivityTime = millis(); // Reset activity timer so screen doesn't instantly sleep
     saveConfigToSPIFFS();
     saveStateToEEPROM();
     xSemaphoreGive(stateMutex);
@@ -56,28 +57,37 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     char buf[256]; serializeJson(confirmDoc, buf);
     mqttClient.publish(topicBuf, buf);
   }
-  else if (action == "tare") {
+  else if (action.startsWith("tare")) {
+    int sIdx = 0;
+    if (action.length() > 5) {
+      sIdx = action.substring(5).toInt();
+    }
+    if (sIdx < 0 || sIdx >= NUM_SCALES) sIdx = 0;
+
     // Must take stateMutex during hardware communication to prevent race condition with SensorManager bit-banging!
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-    bool hx711_ok = scale.wait_ready_timeout(2000);
+    bool hx711_ok = multiScale.wait_ready_timeout(2000);
     if (hx711_ok) {
-      scale.tare();
-      tareOffset = scale.get_offset();
+      multiScale.tare(sIdx);
+      tareOffset[sIdx] = multiScale.get_offset(sIdx);
     }
     
-    currentWeight = 0.0;
-    lastStableWeight = 0.0;
-    oledLastConsumedWeight = 0.0;
-    strcpy(oledLastConsumedDay, "--");
-    strcpy(oledLastConsumedTime, "--:--");
-    for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[i] = 0.0;
-    historyIndex = 0;
-    isTared = true;
+    currentWeight[sIdx] = 0.0;
+    lastStableWeight[sIdx] = 0.0;
+    for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = 0.0;
+    historyIndex[sIdx] = 0;
+    isTared[sIdx] = true;
+    
+    String mName = materialNames[sIdx];
+    if (mName == "" || mName == "Sensor " + String(sIdx) || mName == "Sensor") {
+        mName = "Container " + String(sIdx + 1);
+    }
+    mName.toCharArray(lastTaredMaterial, 32);
     
     saveStateToEEPROM();
     
     UpdateMessage msg;
-    msg.sensorIndex = 0;
+    msg.sensorIndex = sIdx;
     msg.weight = 0.0;
     time_t now; time(&now);
     msg.timestamp = now;
@@ -96,6 +106,13 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID.c_str());
     char buf[256]; serializeJson(confirmDoc, buf);
     mqttClient.publish(topicBuf, buf);
+  }
+  else if (action == "alert") {
+    String msg = doc["message"] | "Cloud Alert!";
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    msg.toCharArray(cloudAlertMessage, 128);
+    xSemaphoreGive(stateMutex);
+    setUIState(UI_CLOUD_ALERT, 10000); // Show alert for 10 seconds
   }
   else if (action == "sync") {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -120,18 +137,17 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
         String day = doc["lastConsumedDay"] | "--";
         String timeStr = doc["lastConsumedTime"] | "--:--";
         
-        // Backward compatibility: If cloud sends old 'lastConsumedWeight', use it for slot 0
-        lastConsumedWeights[0] = doc["d0_consumed"] | (doc["lastConsumedWeight"] | 0.0);
-        
-        for (int i=1; i<6; i++) {
-          String keyName = "d" + String(i) + "_consumed";
-          lastConsumedWeights[i] = doc[keyName] | 0.0;
+        int sIdx = doc["sensorIndex"] | 0;
+        if (sIdx >= 0 && sIdx < 6) {
+          lastConsumedWeights[sIdx] = doc["lastConsumedWeight"] | 0.0;
         }
       
       day.toCharArray(oledLastConsumedDay, 10);
       timeStr.toCharArray(oledLastConsumedTime, 10);
-    if (!isPaired) {
+    const JsonVariant& labels = doc["labels"];
+    if (!labels.isNull() && labels.is<JsonArray>() && labels.size() > 0) {
       isPaired = true;
+      lastActivityTime = millis();
       saveConfigToSPIFFS();
     }
     xSemaphoreGive(stateMutex);
@@ -247,7 +263,9 @@ void TaskNetwork(void* pvParameters) {
            lastLivePublish = millis();
            xSemaphoreTake(stateMutex, portMAX_DELAY);
            StaticJsonDocument<256> liveDoc;
-           liveDoc["m0"] = currentWeight;
+           liveDoc["m0"] = currentWeight[0];
+           liveDoc["m1"] = currentWeight[1];
+           liveDoc["m2"] = currentWeight[2];
            
            char liveBuf[256];
            serializeJson(liveDoc, liveBuf);
@@ -287,8 +305,7 @@ void TaskNetwork(void* pvParameters) {
           char topicBuf[100];
           sprintf(topicBuf, TOPIC_DATA, DEVICE_ID.c_str());
           bool ok = mqttClient.publish(topicBuf, jsonBuffer);
-          Serial.printf("[MQTT] Published weight=%.1f seq=%u isTare=%d ok=%d\n",
-                        msg.weight, msg.seq, (int)msg.isTare, (int)ok);
+          Serial.printf("[MQTT] Published sensor=%d weight=%.1f seq=%u isTare=%d ok=%d\n", msg.sensorIndex, msg.weight, msg.seq, (int)msg.isTare, (int)ok);
         }
       }
     }

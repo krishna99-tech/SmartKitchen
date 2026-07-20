@@ -5,6 +5,7 @@ import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
 import '../widgets/figma_components.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'calibration_screen.dart';
 
 class TareSyncScreen extends StatefulWidget {
   final KDevice device;
@@ -17,16 +18,19 @@ class TareSyncScreen extends StatefulWidget {
 class _TareSyncScreenState extends State<TareSyncScreen> {
   bool _syncing = false;
 
-  Future<void> _handleSync() async {
+  Future<void> _handleSync(int index) async {
     setState(() => _syncing = true);
     final store = context.read<KitchenStore>();
     
     // First tare the scale
-    await store.tareDevice(widget.device.id);
+    await store.tareDevice(widget.device.id, index);
     
     if (mounted) {
       setState(() => _syncing = false);
-      Navigator.pop(context); // Return to home
+      // We don't automatically pop here in case there are multiple sensors to tare.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tare command sent!')),
+      );
     }
   }
 
@@ -42,7 +46,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
         automaticallyImplyLeading: false, // Force them to sync or skip manually
       ),
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: EdgeInsets.all(24.w),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -77,20 +81,48 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               ),
               SizedBox(height: 48.h),
               
-              SizedBox(
-                width: double.infinity,
-                child: FigmaPrimaryButton(
-                  onPressed: _syncing ? () {} : _handleSync,
-                  isLoading: _syncing,
-                  text: _syncing ? 'Syncing...' : 'Tare & Sync',
-                ),
-              ),
+              if (widget.device.sensors.isEmpty)
+                SizedBox(
+                  width: double.infinity,
+                  child: FigmaPrimaryButton(
+                    onPressed: _syncing ? () {} : () => _handleSync(0),
+                    isLoading: _syncing,
+                    text: _syncing ? 'Syncing...' : 'Tare & Sync',
+                  ),
+                )
+              else
+                ...widget.device.sensors.map((s) => Padding(
+                  padding: EdgeInsets.only(bottom: 16.h),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FigmaPrimaryButton(
+                      onPressed: _syncing ? () {} : () => _handleSync(s.index),
+                      isLoading: _syncing,
+                      text: _syncing ? 'Syncing...' : 'Tare ${s.materialName}',
+                    ),
+                  ),
+                )),
               
               SizedBox(height: 16.h),
               
               TextButton(
+                onPressed: _syncing
+                    ? null
+                    : () {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CalibrationScreen(device: widget.device),
+                          ),
+                        );
+                      },
+                child: const Text('Calibrate Scale',
+                    style: TextStyle(color: kFigmaTerracotta, fontWeight: FontWeight.bold)),
+              ),
+              
+              TextButton(
                 onPressed: _syncing ? null : () => Navigator.pop(context),
-                child: const Text('Skip for now', style: TextStyle(color: kFigmaCharcoalSoft)),
+                child: const Text('Finish / Skip', style: TextStyle(color: kFigmaCharcoalSoft)),
               ),
             ],
           ),

@@ -9,29 +9,36 @@ extern String DEVICE_ID;
 extern const char* TOPIC_DATA;
 extern const char* TOPIC_COMMAND;
 
-const int LOADCELL_DT_PIN = 4;
+#define NUM_SCALES 3
+// constexpr int NUM_SCALES = 3; // removed duplicate definition; macro is used throughout
+const int LOADCELL_DT1_PIN = 4;
+const int LOADCELL_DT2_PIN = 16;
+const int LOADCELL_DT3_PIN = 17;
 const int LOADCELL_SCK_PIN = 32;
-const int RESET_BTN_PIN = 0;
+const int RESET_BTN_PIN = 26;
 
 // TFT SPI Pins
 #define TFT_MOSI 23
 #define TFT_MISO 19
 #define TFT_SCK  18
-#define TFT_CS   14
+
+#define TFT_CS   25
 #define TFT_DC   22
-#define TFT_RST  12
+#define TFT_RST  21
 
-const int EEPROM_SIZE = 512;
-const int ADDR_IS_PAIRED = 0;
-const int ADDR_IS_TARED = 1;
-const int ADDR_TARE_OFFSET = 10;
-const int ADDR_LAST_STABLE_WEIGHT = 20;
+constexpr int EEPROM_SIZE = 512;
+constexpr int ADDR_IS_PAIRED = 0;
+constexpr int ADDR_IS_TARED = 1;
+constexpr int ADDR_TARE_OFFSET = 10;
+constexpr int ADDR_LAST_STABLE_WEIGHT = 20;
+constexpr int ADDR_CAL_FACTORS = 40; // 3 floats (12 bytes) start address for calibration factors
+constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 
-const float MIN_EVENT_DELTA = 2.0;
-const float MAX_REASONABLE_DELTA = 2000.0;
-const float STABILITY_THRESHOLD = 5.0;
-const int STABILITY_SAMPLES = 8;
-const float MIN_WEIGHT_THRESHOLD = 10.0;
+constexpr float MIN_EVENT_DELTA = 2.0;
+constexpr float MAX_REASONABLE_DELTA = 2000.0;
+constexpr float STABILITY_THRESHOLD = 5.0;
+constexpr int STABILITY_SAMPLES = 8;
+constexpr float MIN_WEIGHT_THRESHOLD = 10.0;
 
 
 extern const char* AWS_ROOT_CA;
@@ -40,5 +47,5 @@ extern const char* PROVISIONING_TEMPLATE_NAME;
 extern const char* CLAIM_CERT;
 extern const char* CLAIM_KEY;
 
+constexpr int ADDR_SEQ_COUNTER = 30;
 #endif
-const int ADDR_SEQ_COUNTER = 30;

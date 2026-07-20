@@ -548,12 +548,12 @@ class KitchenStore extends ChangeNotifier {
     ]);
   }
 
-  Future<void> tareDevice([String? deviceId]) async {
+  Future<void> tareDevice([String? deviceId, int sensorIndex = 0]) async {
     final id = deviceId ?? _activeDeviceId;
     if (id == null) return;
     _notify('Taring scale...', 'info');
     try {
-      final ok = await api.sendDeviceCommand(id, 'tare');
+      final ok = await api.sendDeviceCommand(id, 'tare_$sensorIndex');
       if (ok) {
         _notify('Scale tared successfully', 'success');
       } else {
@@ -561,6 +561,15 @@ class KitchenStore extends ChangeNotifier {
       }
     } catch (e) {
       _notify('Tare error: $e', 'alert');
+    }
+  }
+
+  Future<bool> calibrateDevice({required String deviceId, required String action}) async {
+    try {
+      return await api.sendDeviceCommand(deviceId, action);
+    } catch (e) {
+      debugPrint('calibrateDevice error: $e');
+      return false;
     }
   }
 

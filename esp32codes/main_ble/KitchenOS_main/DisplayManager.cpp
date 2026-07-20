@@ -1,4 +1,13 @@
 #include "DisplayManager.h"
+
+// Definition of the UI queues
+QueueHandle_t uiCommandQueue = NULL;
+QueueHandle_t displayQueue   = NULL;
+
+bool enqueueUiCommand(const UiCommand &cmd) {
+    if (uiCommandQueue == NULL) return false;
+    return xQueueSend(uiCommandQueue, &cmd, 0) == pdPASS;
+}
 #include "State.h"
 #include "Config.h"
 #include <WiFi.h>
@@ -11,7 +20,7 @@
 #include <Fonts/FreeSansBold18pt7b.h>
 #include <Fonts/FreeSansBold24pt7b.h>
 
-// Beautiful Colors (RGB565)
+// ---------- Color definitions (must be before any drawing functions) ----------
 #define COLOR_BG      0x012B // Very Dark Blue
 #define COLOR_HEADER  0x0315 // Bright Teal/Blue
 #define COLOR_FOOTER  0x010B // Darkest Blue
@@ -19,6 +28,71 @@
 #define COLOR_ACCENT  0xFD20 // Orange/Amber
 #define COLOR_SUCCESS 0x07E0 // Green
 #define COLOR_ERROR   0xF800 // Red
+
+// ---------- Forward declarations ----------
+void drawHeader(const char* title, const char* subtitle);
+void drawWiFiSymbol(bool connected, int x, int y);
+
+// ---------- New Calibration UI ----------
+
+void drawCalibrating(int scaleIdx, const char* step) {
+  // Full-screen dark background
+  tft.fillScreen(COLOR_BG);
+  // Header with scale number
+  char header[32];
+  snprintf(header, sizeof(header), "CALIBRATING SCALE %d", scaleIdx + 1);
+  drawHeader(header, NULL);
+
+  // Instruction text, centered
+  tft.setFont(&FreeSans12pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  int y = 120;
+  int len = strlen(step);
+  // Rough centering – assume ~10px per char for this font
+  int x = (320 - len * 9) / 2;
+  if (x < 10) x = 10;
+  tft.setCursor(x, y);
+  tft.print(step);
+
+  // Simple progress bar (step 1 of 3 as example)
+  int barW = 260;
+  int barH = 12;
+  int barX = (320 - barW) / 2;
+  int barY = 180;
+  tft.fillRoundRect(barX, barY, barW, barH, 6, tft.color565(50, 50, 70)); // background dark track
+  // Filled portion – we will animate later; for now show 33%
+  int fillW = barW / 3; // step 1 of 3
+  tft.fillRoundRect(barX, barY, fillW, barH, 6, COLOR_ACCENT);
+
+  // Wi‑Fi icon at top right (re‑used helper)
+  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
+}
+
+void drawCalibrationDone(int scaleIdx, float factor) {
+  tft.fillScreen(COLOR_BG);
+  drawHeader("CALIBRATION DONE", NULL);
+
+  // Show scale index and factor
+  char line[48];
+  snprintf(line, sizeof(line), "Scale %d factor = %.2f", scaleIdx + 1, factor);
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(COLOR_SUCCESS);
+  int y = 130;
+  int len = strlen(line);
+  int x = (320 - len * 12) / 2;
+  if (x < 10) x = 10;
+  tft.setCursor(x, y);
+  tft.print(line);
+  // Small check‑mark visual – draw a green tick
+  int tickX = 150, tickY = 180;
+  tft.drawLine(tickX, tickY, tickX + 10, tickY + 12, COLOR_SUCCESS);
+  tft.drawLine(tickX + 10, tickY + 12, tickX + 30, tickY - 8, COLOR_SUCCESS);
+
+  // Return after 5 s – UI logic will handle timeout
+  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
+}
+
+// (Color defines are above — no duplicates needed here)
 
 const uint16_t CARD_COLORS[6] = {
   tft.color565(210, 230, 255), // Salt
@@ -187,13 +261,14 @@ void drawPairingConfirm(const char* name, float limit) {
   tft.print("Tap CONFIRM in App");
 }
 
-void drawTareComplete() {
+void drawTareComplete(const char* mName) {
   tft.fillScreen(COLOR_BG);
   drawHeader("TARE COMPLETE", NULL);
   tft.setFont(&FreeSans12pt7b);
   tft.setTextColor(COLOR_SUCCESS);
   tft.setCursor(10, 90);
-  tft.print("Container zeroed!");
+  tft.print(mName);
+  tft.print(" zeroed!");
   
   tft.setTextColor(COLOR_TEXT);
   tft.setCursor(10, 140);
@@ -210,6 +285,27 @@ void drawBleProvision() {
   tft.setTextColor(COLOR_ACCENT);
   tft.setCursor(10, 140);
   tft.print(DEVICE_ID.c_str());
+}
+
+void drawCloudAlert(const char* message) {
+  tft.fillScreen(COLOR_BG);
+  drawHeader("CLOUD ALERT", NULL);
+  
+  tft.fillRoundRect(10, 60, 300, 140, 8, COLOR_ERROR); // Red alert box
+  tft.drawRoundRect(10, 60, 300, 140, 8, ILI9341_WHITE);
+  
+  tft.setFont(&FreeSans12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
+  
+  String msg = String(message);
+  int charsPerLine = 18; // Safe estimate for FreeSans12pt
+  int yPos = 100;
+  
+  for (unsigned int i = 0; i < msg.length(); i += charsPerLine) {
+    tft.setCursor(20, yPos);
+    tft.print(msg.substring(i, i + charsPerLine));
+    yPos += 25; // Line height
+  }
 }
 
 void drawDashboardGrid(char names[6][32], float weights[6], const char* dayStr, const char* timeStr) {
@@ -242,7 +338,7 @@ void TaskDisplay(void* pvParameters) {
   while (true) {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     bool paired = isPaired;
-    bool tared = isTared;
+    bool tared = true; // Placeholder: assume tared status
     
     char names[6][32];
     float weights[6];
@@ -302,10 +398,13 @@ void TaskDisplay(void* pvParameters) {
       if (uiChanged) drawPairingConfirm(nameBuf, limit);
     } 
     else if (ui == UI_TARE_COMPLETE) {
-      if (uiChanged) drawTareComplete();
+      if (uiChanged) drawTareComplete(lastTaredMaterial);
     }
     else if (ui == UI_BLE_PROVISION) {
       if (uiChanged) drawBleProvision();
+    }
+    else if (ui == UI_CLOUD_ALERT) {
+      if (uiChanged) drawCloudAlert(cloudAlertMessage);
     }
     else {
       if (!paired) {
