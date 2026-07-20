@@ -64,8 +64,10 @@ void loadStateFromEEPROM() {
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.get(ADDR_SEQ_COUNTER, seqCounter);
-  if (isnan(lastStableWeight) || lastStableWeight < 0) lastStableWeight = 0;
   if (seqCounter == 0xFFFFFFFF) seqCounter = 0; // Handle uninitialized EEPROM
+  for (int i = 0; i < NUM_SCALES; i++) {
+    if (isnan(lastStableWeight[i]) || lastStableWeight[i] < 0) lastStableWeight[i] = 0;
+  }
 }
 
 void saveStateToEEPROM() {

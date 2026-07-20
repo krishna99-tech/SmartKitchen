@@ -3,7 +3,7 @@
 
 WiFiClientSecure wifiClient;
 PubSubClient mqttClient(wifiClient);
-HX711 scale;
+MultiHX711 multiScale;
 Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
 
 SemaphoreHandle_t stateMutex;
@@ -14,11 +14,11 @@ char materialName[32] = "Sensor";
 char materialNames[6][32]; 
 float dailyLimit = 25.0;
 float dailyLimits[6]; 
-float currentWeight = 0.0;
-float lastStableWeight = 0.0;
-long tareOffset = 0;
+float currentWeight[NUM_SCALES] = {0.0, 0.0, 0.0};
+float lastStableWeight[NUM_SCALES] = {0.0, 0.0, 0.0};
+long tareOffset[NUM_SCALES] = {0, 0, 0};
 bool isPaired = false;
-bool isTared = false;
+bool isTared[NUM_SCALES] = {false, false, false};
 uint32_t seqCounter = 0;
 
 float oledLastConsumedWeight = 0.0;
@@ -26,14 +26,17 @@ float lastConsumedWeights[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 char oledLastConsumedDay[10] = "--";
 char oledLastConsumedTime[10] = "--:--";
 
-float weightHistory[8];
-int historyIndex = 0;
-bool scaleIsStable = false;
+float weightHistory[NUM_SCALES][8];
+int historyIndex[NUM_SCALES] = {0, 0, 0};
+bool scaleIsStable[NUM_SCALES] = {false, false, false};
+
+char lastTaredMaterial[32] = "Container";
+char cloudAlertMessage[128] = "";
 
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
 
 bool displayOn = true;
 float lastWeight = 0;
-unsigned long lastActivityTime = 0;
-float calibration_factor = 197.85; // 308.5;  // calibartion factor - can change based on the cell mounting.
+unsigned long lastActivityTime = 0; // Will be properly initialized in setup() or whenever an activity occurs
+float calibration_factors[NUM_SCALES] = {198.60, 201.90, 198.75}; // per‑scale factors

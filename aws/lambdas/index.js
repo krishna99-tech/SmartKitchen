@@ -103,11 +103,15 @@ async function handleAppSyncRequest(event) {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
             
             // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
-            if (args.action === 'tare') {
+            if (args.action.startsWith('tare')) {
+                let sIdx = 0;
+                if (args.action.length > 5) {
+                    sIdx = parseInt(args.action.substring(5)) || 0;
+                }
                 try {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
-                    if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
-                        const material = configResp.Item.labels[0].materialName || 'Unknown';
+                    if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > sIdx) {
+                        const material = configResp.Item.labels[sIdx].materialName || 'Unknown';
                         await handleIotEvent({
                             deviceId: args.deviceId,
                             event: 'tare',
@@ -129,6 +133,11 @@ async function handleAppSyncRequest(event) {
                 currentGrams: args.currentGrams
             };
         } else if (fieldName === 'publishDeviceAlert') {
+            // Push alert to the physical ESP32 device via MQTT
+            await sendMqtt(`kitchen/${args.deviceId}/commands`, {
+                action: 'alert',
+                message: args.message
+            });
             return {
                 deviceId: args.deviceId,
                 message: args.message,
@@ -511,6 +520,7 @@ async function handleIotEvent(event) {
 
         const oledPayload = {
             action: "update_dashboard",
+            sensorIndex: sIdx,
             materialName: material,
             currentWeight: updatedInventory.currentWeight,
             lastConsumedWeight: lastConsumedAmount,
@@ -802,10 +812,20 @@ async function saveDeviceConfig(deviceId, labels) {
     }
 
     const topic = `kitchen/${deviceId}/commands`;
-    const limit = labels.length > 0 ? (labels[0].weeklyLimit || labels[0].weeklyHealthLimit) : 25.0;
-    const name = labels.length > 0 ? (labels[0].name || labels[0].materialName) : "Sensor";
+    
+    // Build the MQTT payload dynamically based on the labels array
+    const mqttPayload = { action: "pair_confirm" };
+    
+    // Always provide d0 defaults just in case
+    mqttPayload.d0_name = "Sensor 0";
+    mqttPayload.d0_limit = 25.0;
 
-    await sendMqtt(topic, { action: "pair_confirm", d0_name: name, d0_limit: limit });
+    for (let i = 0; i < labels.length && i < 6; i++) {
+        mqttPayload[`d${i}_name`] = labels[i].name || labels[i].materialName || `Sensor ${i}`;
+        mqttPayload[`d${i}_limit`] = labels[i].weeklyLimit || labels[i].weeklyHealthLimit || 0.0;
+    }
+
+    await sendMqtt(topic, mqttPayload);
     return respond(200, { success: true });
 }
 
@@ -851,6 +871,7 @@ async function getDevices(userId) {
     }));
     return respond(200, (res.Items || []).map(i => ({
         id: i.deviceId, name: "Kitchen Scale", isConfigured: i.configured || false,
+        dataCount: i.dataCount || 1,
         sensors: (i.labels || []).map((l, idx) => ({ index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
     })));
 }

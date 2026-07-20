@@ -8,6 +8,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../wifi_provision_screen.dart';
 import '../premium_subscription_screen.dart';
 import '../personal_info_screen.dart';
+import '../calibration_screen.dart';
+import '../tare_sync_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -417,9 +419,41 @@ class _ProfileTabState extends State<ProfileTab> {
                     );
                   },
                 ),
-                Divider(
-                    height: 1,
-                    color: isDark ? kFigmaDarkLine : kFigmaLine),
+                Divider(height: 1, color: isDark ? kFigmaDarkLine : kFigmaLine),
+                if (store.activeDevice != null) ...[
+                  FigmaSettingsRow(
+                    icon: Icons.scale_rounded,
+                    iconColor: kFigmaSage,
+                    title: 'Tare Scales',
+                    subtitle: 'Zero out the load cells',
+                    trailing: Icon(Icons.chevron_right_rounded,
+                        color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => TareSyncScreen(device: store.activeDevice!),
+                        ),
+                      );
+                    },
+                  ),
+                  Divider(height: 1, color: isDark ? kFigmaDarkLine : kFigmaLine),
+                  FigmaSettingsRow(
+                    icon: Icons.tune_rounded,
+                    iconColor: kFigmaTerracotta,
+                    title: 'Scale Calibration',
+                    subtitle: 'Calibrate load cell sensors',
+                    trailing: Icon(Icons.chevron_right_rounded,
+                        color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => CalibrationScreen(device: store.activeDevice!),
+                        ),
+                      );
+                    },
+                  ),
+                  Divider(height: 1, color: isDark ? kFigmaDarkLine : kFigmaLine),
+                ],
                 FigmaSettingsRow(
                   icon: Icons.notifications_none_rounded,
                   iconColor: kFigmaGold,

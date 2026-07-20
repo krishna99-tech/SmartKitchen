@@ -1,11 +1,48 @@
 #ifndef DISPLAYMANAGER_H
 #define DISPLAYMANAGER_H
 #include "State.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
+struct DisplayData {
+    UIState state;
+    char name[32];
+    float weight;
+    float lastConsumed;
+    char day[10];
+    char timeStr[10];
+    char alertMessage[64];
+    float limit;
+};
+
+extern QueueHandle_t displayQueue;
+extern QueueHandle_t uiCommandQueue;
+
+enum UiCommandType {
+    UI_CMD_DRAW_DASHBOARD,
+    UI_CMD_DRAW_CALIBRATING,
+    UI_CMD_DRAW_CALIB_DONE,
+    UI_CMD_DRAW_CLOUD_ALERT,
+    UI_CMD_DRAW_PAIRING,
+    UI_CMD_DRAW_TARE_COMPLETE,
+    UI_CMD_DRAW_BLE_PROVISION
+};
+
+struct UiCommand {
+    UiCommandType type;
+    int   scaleIdx;    // for calibrating / done screens
+    float factor;      // calibration factor for DONE
+    char  message[64]; // for cloud alert
+};
+
+bool enqueueUiCommand(const UiCommand &cmd);
+
 void drawLogoFullScreen();
 void drawPairingMode();
 void drawPairingConfirm(const char* name, float limit);
-void drawTareComplete();
+void drawTareComplete(const char* mName);
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr);
+void drawCloudAlert(const char* message);
 void TaskDisplay(void* pvParameters);
 void drawWiFiSymbol(bool connected, int x, int y);
 void setUIState(UIState s, unsigned long durationMs = 0);

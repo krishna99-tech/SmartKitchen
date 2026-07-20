@@ -4,13 +4,14 @@
 #include <Arduino.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
-#include <HX711.h>
+#include "Config.h"
+#include "MultiHX711.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
 
 extern WiFiClientSecure wifiClient;
 extern PubSubClient mqttClient;
-extern HX711 scale;
+extern MultiHX711 multiScale;
 extern Adafruit_ILI9341 tft;
 
 extern SemaphoreHandle_t stateMutex;
@@ -30,11 +31,11 @@ extern char materialName[32];
 extern char materialNames[6][32]; 
 extern float dailyLimit;
 extern float dailyLimits[6]; 
-extern float currentWeight;
-extern float lastStableWeight;
-extern long tareOffset;
+extern float currentWeight[NUM_SCALES];
+extern float lastStableWeight[NUM_SCALES];
+extern long tareOffset[NUM_SCALES];
 extern bool isPaired;
-extern bool isTared;
+extern bool isTared[NUM_SCALES];
 extern uint32_t seqCounter;
 
 extern float oledLastConsumedWeight;
@@ -42,17 +43,24 @@ extern float lastConsumedWeights[6];
 extern char oledLastConsumedDay[10];
 extern char oledLastConsumedTime[10];
 
-extern float weightHistory[8];
-extern int historyIndex;
-extern bool scaleIsStable;
+extern float weightHistory[NUM_SCALES][8];
+extern int historyIndex[NUM_SCALES];
+extern bool scaleIsStable[NUM_SCALES];
 
-enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION };
+extern char lastTaredMaterial[32];
+extern char cloudAlertMessage[128];
+
+enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION,    UI_CLOUD_ALERT,
+    UI_CALIBRATING,
+    UI_CALIBRATION_DONE };
 extern UIState currentUIState;
 extern unsigned long uiStateTimeout;
 
 extern bool displayOn;
 extern float lastWeight;
 extern unsigned long lastActivityTime;
-extern float calibration_factor;
+extern float calibration_factors[NUM_SCALES]; // per‑scale factors
+extern int calibratingScaleIndex; // -1 = none, otherwise 0..NUM_SCALES‑1
+extern long calibration_raw_zero[NUM_SCALES]; // temporary zero reading during calibration
 
 #endif

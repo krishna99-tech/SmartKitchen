@@ -7,7 +7,7 @@
 #include <nvs_flash.h>
 
 void TaskButton(void* pvParameters) {
-  pinMode(RESET_BTN_PIN, INPUT_PULLUP);
+  pinMode(RESET_BTN_PIN, INPUT);
   unsigned long pressTime = 0;
   bool isPressed = false;
 
