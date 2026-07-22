@@ -548,12 +548,12 @@ class KitchenStore extends ChangeNotifier {
     ]);
   }
 
-  Future<void> tareDevice([String? deviceId, int sensorIndex = 0]) async {
+  Future<void> tareDevice([String? deviceId, String slotId = 'd0']) async {
     final id = deviceId ?? _activeDeviceId;
     if (id == null) return;
     _notify('Taring scale...', 'info');
     try {
-      final ok = await api.sendDeviceCommand(id, 'tare_$sensorIndex');
+      final ok = await api.sendDeviceCommand(id, 'tare_$slotId');
       if (ok) {
         _notify('Scale tared successfully', 'success');
       } else {

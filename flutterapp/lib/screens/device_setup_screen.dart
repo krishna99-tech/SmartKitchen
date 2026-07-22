@@ -57,10 +57,11 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
     if (mounted) {
       setState(() => _saving = false);
       if (ok) {
+        final updatedDevice = widget.device.copyWith(sensors: _sensors);
         await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => TareSyncScreen(device: widget.device),
+            builder: (_) => TareSyncScreen(device: updatedDevice),
           ),
         );
         // Refresh devices AFTER returning from TareSyncScreen to properly unmount this screen

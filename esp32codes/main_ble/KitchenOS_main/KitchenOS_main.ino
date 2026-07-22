@@ -21,13 +21,16 @@ void setup() {
   Serial.println("DEVICE_ID configured as: " + DEVICE_ID);
 
   // Initialize TFT
-  tft.begin();
+  tft.begin(24000000);  // 24 MHz SPI — lower than default 40 MHz for signal stability
   tft.setRotation(1); // Landscape (320x240)
   
   // Show logo for 3 seconds
   drawLogoFullScreen();
   delay(3000);
   tft.fillScreen(ILI9341_BLACK);
+
+  // Start sleep timer from now (prevents immediate blank-screen on boot)
+  lastActivityTime = millis();
 
   // Setup BLE provisioning Button
   setupProvisioning();
@@ -86,7 +89,7 @@ void setup() {
   // Create Tasks (Pin Network to Core 0, others to Core 1)
   xTaskCreatePinnedToCore(TaskNetwork, "Network", 8192, NULL, 1, NULL, 0);
   xTaskCreatePinnedToCore(TaskSensor,  "Sensor",  4096, NULL, 2, NULL, 1);
-  xTaskCreatePinnedToCore(TaskDisplay, "Display", 4096, NULL, 1, NULL, 1);
+  xTaskCreatePinnedToCore(TaskDisplay, "Display", 6144, NULL, 1, NULL, 1);
   xTaskCreatePinnedToCore(TaskButton,  "Button",  2048, NULL, 1, NULL, 1);
 }
 

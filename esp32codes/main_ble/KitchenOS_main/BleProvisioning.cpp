@@ -43,30 +43,8 @@ void notifyStatus(const String &msg) {
   Serial.printf("[BLE-Prov] notify -> %s\n", msg.c_str());
 }
 
-bool attemptWifiConnect(const String &ssid, const String &pass, unsigned long timeoutMs) {
-  Serial.printf("[BLE-Prov] attemptWifiConnect started. SSID: %s\n", ssid.c_str());
-  WiFi.disconnect(true, true);
-  delay(200);
-  
-  // LOWER TX POWER TO PREVENT USB BROWNOUT/DISCONNECTS!
-  // Running BLE + Wi-Fi simultaneously causes massive power spikes.
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-  
-  Serial.println("[BLE-Prov] Calling WiFi.begin...");
-  WiFi.begin(ssid.c_str(), pass.c_str());
-  
-  unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) {
-    delay(250);
-    yield(); // keep the RTOS watchdog happy
-    Serial.print(".");
-  }
-  Serial.println();
-  
-  bool success = (WiFi.status() == WL_CONNECTED);
-  Serial.printf("[BLE-Prov] attemptWifiConnect finished. Success: %d\n", success);
-  return success;
-}
+// Wi-Fi connection attempts are now safely handled by TaskNetwork 
+// to prevent BLE + Wi-Fi memory exhaustion panics.
 
 void commitCredentials(const String &ssid, const String &pass) {
   provPrefs.begin("wifi", false);
@@ -87,8 +65,12 @@ bool loadSavedCredentials(String &ssid, String &pass) {
 
 class SSIDCallback : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *c) override {
-    pendingSSID = String(c->getValue().c_str());
-    Serial.printf("[BLE-Prov] SSID received: %s\n", pendingSSID.c_str());
+    if (c->getLength() > 0) {
+      pendingSSID = String((char*)c->getData(), c->getLength());
+    } else {
+      pendingSSID = "";
+    }
+    Serial.printf("[BLE-Prov] SSID received: '%s'\n", pendingSSID.c_str());
   }
 };
 
@@ -96,8 +78,12 @@ bool wifiTestRequested = false;
 
 class PassCallback : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *c) override {
-    pendingPASS = String(c->getValue().c_str());
-    Serial.println("[BLE-Prov] Password received.");
+    if (c->getLength() > 0) {
+      pendingPASS = String((char*)c->getData(), c->getLength());
+    } else {
+      pendingPASS = "";
+    }
+    Serial.printf("[BLE-Prov] Password received (length: %d).\n", pendingPASS.length());
 
     if (pendingSSID.length() == 0) {
       notifyStatus("FAILED:NO_SSID");
@@ -115,29 +101,23 @@ void handleProvisioningTasks() {
   if (wifiTestRequested) {
     wifiTestRequested = false;
 
-    // Preserve old credentials before changing anything
-    String oldSSID, oldPASS;
-    bool hadOldCreds = loadSavedCredentials(oldSSID, oldPASS);
+    // 1. Save credentials immediately
+    commitCredentials(pendingSSID, pendingPASS);
 
-    bool ok = attemptWifiConnect(pendingSSID, pendingPASS, WIFI_TEST_TIMEOUT);
-
-    if (ok) {
-      commitCredentials(pendingSSID, pendingPASS);
-      notifyStatus("SUCCESS");
-      delay(2000);   // give BLE stack time to flush the notification
-      
-      // Stop provisioning to transition smoothly back to main loop
-      stopProvisioning();
-    } else {
-      notifyStatus("FAILED:CONNECT_TIMEOUT");
-      if (hadOldCreds) {
-        Serial.println("[BLE-Prov] Reverting to old credentials...");
-        attemptWifiConnect(oldSSID, oldPASS, WIFI_TEST_TIMEOUT);
-      }
-      pendingSSID = "";
-      pendingPASS = "";
-      // Stay in BLE mode â€” user can retry without rebooting
-    }
+    // 2. Notify the app SUCCESS.
+    notifyStatus("SUCCESS");
+    Serial.println("[BLE-Prov] Credentials saved. Shutting down BLE and handing over to TaskNetwork...");
+    
+    // 3. Give BLE stack time to flush the SUCCESS notification to the phone.
+    // The phone app ignores the subsequent BLE disconnection because it's already in success state!
+    delay(1500);
+    
+    // 4. Shut down BLE safely.
+    stopProvisioning();
+    
+    // Once stopProvisioning() finishes, provisioningActive becomes false.
+    // The TaskNetwork loop will automatically wake up, read the new credentials 
+    // from NVS, and connect to Wi-Fi at full power, all without restarting!
   }
 }
 
@@ -184,11 +164,15 @@ void stopProvisioning() {
   if (!provisioningActive) return;
   // Passing 'false' prevents releasing memory, avoiding heap corruption crashes
   BLEDevice::deinit(false);
+  
+  // Restore full Wi-Fi transmit power for normal operation
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  
   bleServer          = nullptr;
   statusChar         = nullptr;
   provisioningActive = false;
   setUIState(UI_NORMAL, 0); // Restore normal screen since we skip reboot
-  Serial.println("[BLE-Prov] Stopped.");
+  Serial.println("[BLE-Prov] Stopped. Full Wi-Fi power restored.");
 }
 
 bool isProvisioning() {

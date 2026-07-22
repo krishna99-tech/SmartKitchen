@@ -30,8 +30,10 @@ constexpr int EEPROM_SIZE = 512;
 constexpr int ADDR_IS_PAIRED = 0;
 constexpr int ADDR_IS_TARED = 1;
 constexpr int ADDR_TARE_OFFSET = 10;
-constexpr int ADDR_LAST_STABLE_WEIGHT = 20;
-constexpr int ADDR_CAL_FACTORS = 40; // 3 floats (12 bytes) start address for calibration factors
+constexpr int ADDR_LAST_STABLE_WEIGHT = 24;
+constexpr int ADDR_SEQ_COUNTER = 40;
+constexpr int ADDR_CAL_FACTORS = 50; 
+constexpr int ADDR_EEPROM_VERSION = 510;
 constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 
 constexpr float MIN_EVENT_DELTA = 2.0;
@@ -47,5 +49,5 @@ extern const char* PROVISIONING_TEMPLATE_NAME;
 extern const char* CLAIM_CERT;
 extern const char* CLAIM_KEY;
 
-constexpr int ADDR_SEQ_COUNTER = 30;
+
 #endif
