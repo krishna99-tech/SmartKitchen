@@ -28,27 +28,29 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
 
   String action = doc["action"] | "";
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // pair_confirm
+  // ─────────────────────────────────────────────────────────────────────────
   if (action == "pair_confirm") {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     String name = doc["d0_name"] | "Sensor";
     name.toCharArray(materialName, 32);
-    dailyLimit = doc["d0_limit"] | 25.0;
-    
-    for (int i=0; i<6; i++) {
+
+    // Store names for ALL 6 slots (limits ignored — backend-only)
+    for (int i = 0; i < 6; i++) {
       String keyName = "d" + String(i) + "_name";
-      String keyLimit = "d" + String(i) + "_limit";
       String sn = doc[keyName] | String("Sensor " + String(i));
       sn.toCharArray(materialNames[i], 32);
-      dailyLimits[i] = doc[keyLimit] | 0.0;
+      Serial.printf("[PAIR] Slot %d → '%s'\n", i, materialNames[i]);
     }
 
     isPaired = true;
-    lastActivityTime = millis(); // Reset activity timer so screen doesn't instantly sleep
+    lastActivityTime = millis();
     saveConfigToSPIFFS();
     saveStateToEEPROM();
     xSemaphoreGive(stateMutex);
 
-    setUIState(UI_PAIR_CONFIRM, 5000); 
+    setUIState(UI_PAIR_CONFIRM, 5000);
 
     StaticJsonDocument<200> confirmDoc;
     confirmDoc["status"] = "paired";
@@ -57,45 +59,50 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     char buf[256]; serializeJson(confirmDoc, buf);
     mqttClient.publish(topicBuf, buf);
   }
-  else if (action.startsWith("tare")) {
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // tare / tare0 / tare1 / tare2
+  // ─────────────────────────────────────────────────────────────────────────
+  else if (action.startsWith("tare_d")) {
     int sIdx = 0;
-    if (action.length() > 5) {
-      sIdx = action.substring(5).toInt();
+    if (action.length() > 6) {
+      sIdx = action.substring(6).toInt(); // Handles "tare_d2"
     }
     if (sIdx < 0 || sIdx >= NUM_SCALES) sIdx = 0;
 
-    // Must take stateMutex during hardware communication to prevent race condition with SensorManager bit-banging!
+    // Must take stateMutex during hardware communication to prevent race
+    // condition with SensorManager bit-banging on the same HX711 bus!
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     bool hx711_ok = multiScale.wait_ready_timeout(2000);
     if (hx711_ok) {
       multiScale.tare(sIdx);
       tareOffset[sIdx] = multiScale.get_offset(sIdx);
     }
-    
+
     currentWeight[sIdx] = 0.0;
     lastStableWeight[sIdx] = 0.0;
     for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = 0.0;
     historyIndex[sIdx] = 0;
     isTared[sIdx] = true;
-    
+
     String mName = materialNames[sIdx];
     if (mName == "" || mName == "Sensor " + String(sIdx) || mName == "Sensor") {
-        mName = "Container " + String(sIdx + 1);
+      mName = "Container " + String(sIdx + 1);
     }
     mName.toCharArray(lastTaredMaterial, 32);
-    
+
     saveStateToEEPROM();
-    
+
     UpdateMessage msg;
-    msg.sensorIndex = sIdx;
-    msg.weight = 0.0;
+    msg.sensorIndex  = sIdx;
+    msg.weight       = 0.0;
     time_t now; time(&now);
-    msg.timestamp = now;
-    msg.isTare = true;
-    msg.isBootSync = false;
-    msg.seq = nextSeq();
+    msg.timestamp    = now;
+    msg.isTare       = true;
+    msg.isBootSync   = false;
+    msg.seq          = nextSeq();
     xQueueSend(eventQueue, &msg, portMAX_DELAY);
-    
+
     xSemaphoreGive(stateMutex);
 
     setUIState(UI_TARE_COMPLETE, 5000);
@@ -107,13 +114,21 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     char buf[256]; serializeJson(confirmDoc, buf);
     mqttClient.publish(topicBuf, buf);
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // alert
+  // ─────────────────────────────────────────────────────────────────────────
   else if (action == "alert") {
     String msg = doc["message"] | "Cloud Alert!";
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     msg.toCharArray(cloudAlertMessage, 128);
     xSemaphoreGive(stateMutex);
-    setUIState(UI_CLOUD_ALERT, 10000); // Show alert for 10 seconds
+    setUIState(UI_CLOUD_ALERT, 10000);
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // sync
+  // ─────────────────────────────────────────────────────────────────────────
   else if (action == "sync") {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     saveConfigToSPIFFS();
@@ -129,31 +144,70 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     char buf[256]; serializeJson(confirmDoc, buf);
     mqttClient.publish(topicBuf, buf);
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // update_dashboard  (backend → ESP, one message per sensor after consumption)
+  // ─────────────────────────────────────────────────────────────────────────
   else if (action == "update_dashboard") {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-      String matName = doc["materialName"] | "Sensor";
-      matName.toCharArray(materialName, 32);
-        oledLastConsumedWeight = doc["lastConsumedWeight"] | 0.0;
-        String day = doc["lastConsumedDay"] | "--";
-        String timeStr = doc["lastConsumedTime"] | "--:--";
-        
-        int sIdx = doc["sensorIndex"] | 0;
-        if (sIdx >= 0 && sIdx < 6) {
-          lastConsumedWeights[sIdx] = doc["lastConsumedWeight"] | 0.0;
-        }
-      
-      day.toCharArray(oledLastConsumedDay, 10);
-      timeStr.toCharArray(oledLastConsumedTime, 10);
+
+    // The backend sends the material name in "materialName"
+    String matName = doc["materialName"] | "";
+    matName.toCharArray(materialName, 32);
+
+    float incomingConsumed = doc["lastConsumedWeight"] | 0.0;
+    oledLastConsumedWeight = incomingConsumed;
+
+    String day     = doc["lastConsumedDay"]  | "--";
+    String timeStr = doc["lastConsumedTime"] | "--:--";
+
+    // ── Resolve which display slot to update ─────────────────────────────
+    // Strategy 1 (preferred): match material name against configured names.
+    // Strategy 2 (fallback):  use the sensorIndex the backend provided.
+    // This makes the display correct even if the backend's sensorIndex and
+    // the ESP's physical pin order ever diverge.
+    int resolvedIdx = -1;
+    for (int i = 0; i < NUM_SCALES; ++i) {
+      if (strlen(materialNames[i]) > 0 &&
+          strcmp(materialNames[i], matName.c_str()) == 0) {
+        resolvedIdx = i;
+        break;
+      }
+    }
+
+    int sIdx = doc["sensorIndex"] | -1;
+
+    if (resolvedIdx >= 0) {
+      lastConsumedWeights[resolvedIdx] = incomingConsumed;
+      Serial.printf("[DASH] name-match  slot=%d name='%s' consumed=%.1fg\n",
+                    resolvedIdx, materialNames[resolvedIdx], incomingConsumed);
+    } else if (sIdx >= 0 && sIdx < NUM_SCALES) {
+      lastConsumedWeights[sIdx] = incomingConsumed;
+      Serial.printf("[DASH] idx-fallback slot=%d consumed=%.1fg\n",
+                    sIdx, incomingConsumed);
+    } else {
+      Serial.printf("[DASH] WARNING: cannot map materialName='%s' to any slot!\n",
+                    matName.c_str());
+    }
+
+    day.toCharArray(oledLastConsumedDay, 10);
+    timeStr.toCharArray(oledLastConsumedTime, 10);
+
+    // If the message also carries fresh labels, stay paired and refresh config
     const JsonVariant& labels = doc["labels"];
     if (!labels.isNull() && labels.is<JsonArray>() && labels.size() > 0) {
       isPaired = true;
       lastActivityTime = millis();
       saveConfigToSPIFFS();
     }
+
     xSemaphoreGive(stateMutex);
   }
 }
 
+// =============================================================================
+// TaskNetwork – WiFi + MQTT + event publishing
+// =============================================================================
 void TaskNetwork(void* pvParameters) {
   unsigned long lastWifiAttempt = 0;
   bool timeSynced = false;
@@ -191,7 +245,7 @@ void TaskNetwork(void* pvParameters) {
         if (ssid.length() > 0) {
           Serial.println("WiFi reconnecting using saved credentials...");
           WiFi.disconnect();
-          WiFi.begin(ssid.c_str(), pass.c_str()); 
+          WiFi.begin(ssid.c_str(), pass.c_str());
         }
         lastWifiAttempt = millis();
         timeSynced = false;
@@ -201,7 +255,7 @@ void TaskNetwork(void* pvParameters) {
         Serial.print("Syncing time via NTP");
         configTime(19800, 0, "pool.ntp.org", "time.nist.gov");
         time_t now = time(nullptr);
-        while (now < 1600000000) { 
+        while (now < 1600000000) {
           vTaskDelay(pdMS_TO_TICKS(500));
           Serial.print(".");
           now = time(nullptr);
@@ -209,7 +263,7 @@ void TaskNetwork(void* pvParameters) {
         Serial.println("\nTime synced!");
 
         wifiClient.setCACert(AWS_ROOT_CA);
-        
+
         static String permCert, permKey;
         if (hasPermanentCerts()) {
           Serial.println("Loading permanent certificates from SPIFFS...");
@@ -218,18 +272,14 @@ void TaskNetwork(void* pvParameters) {
           wifiClient.setPrivateKey(permKey.c_str());
         } else {
           Serial.println("No permanent certs found! Connecting with Claim Certificate for Provisioning...");
-          // In a full blocking implementation, we would connect using CLAIM_CERT,
-          // subscribe to $aws/certificates/create/json/accepted, publish empty JSON,
-          // parse the response, save it via savePermanentCerts(), and reconnect.
-          
           wifiClient.setCertificate(CLAIM_CERT);
           wifiClient.setPrivateKey(CLAIM_KEY);
         }
-        
+
         mqttClient.setServer(AWS_IOT_ENDPOINT, 8883);
         mqttClient.setCallback(mqttCallback);
         mqttClient.setBufferSize(4096);
-        
+
         timeSynced = true;
       }
 
@@ -251,61 +301,70 @@ void TaskNetwork(void* pvParameters) {
         }
       } else {
         mqttClient.loop();
-        
+
         if (!hasPermanentCerts()) {
           performProvisioningStep(mqttClient);
           vTaskDelay(pdMS_TO_TICKS(100));
           continue; // Skip normal publishing logic during provisioning
         }
-        
+
+        // ── Live weight broadcast (250 ms interval) ──────────────────────
         static unsigned long lastLivePublish = 0;
         if (millis() - lastLivePublish >= 250) {
-           lastLivePublish = millis();
-           xSemaphoreTake(stateMutex, portMAX_DELAY);
-           StaticJsonDocument<256> liveDoc;
-           liveDoc["m0"] = currentWeight[0];
-           liveDoc["m1"] = currentWeight[1];
-           liveDoc["m2"] = currentWeight[2];
-           
-           char liveBuf[256];
-           serializeJson(liveDoc, liveBuf);
-           char liveTopic[100];
-           sprintf(liveTopic, "kitchen/live/%s", DEVICE_ID.c_str());
-           mqttClient.publish(liveTopic, liveBuf);
-           xSemaphoreGive(stateMutex);
+          lastLivePublish = millis();
+          xSemaphoreTake(stateMutex, portMAX_DELAY);
+          StaticJsonDocument<256> liveDoc;
+          for (int i = 0; i < NUM_SCALES; i++) {
+            liveDoc["m" + String(i)] = currentWeight[i];
+          }
+          char liveBuf[256];
+          serializeJson(liveDoc, liveBuf);
+          char liveTopic[100];
+          sprintf(liveTopic, "kitchen/live/%s", DEVICE_ID.c_str());
+          mqttClient.publish(liveTopic, liveBuf);
+          xSemaphoreGive(stateMutex);
         }
-        
+
+        // ── Drain the event queue and publish each event ──────────────────
         UpdateMessage msg;
         while (xQueueReceive(eventQueue, &msg, 0) == pdPASS) {
+          // Include the configured material name for the sensor slot
           xSemaphoreTake(stateMutex, portMAX_DELAY);
-          char nameBuf[32]; strcpy(nameBuf, materialName);
+          char nameBuf[32];
+          if (msg.sensorIndex < NUM_SCALES && strlen(materialNames[msg.sensorIndex]) > 0) {
+            strcpy(nameBuf, materialNames[msg.sensorIndex]);
+          } else {
+            strcpy(nameBuf, materialName);  // legacy single-name fallback
+          }
           xSemaphoreGive(stateMutex);
 
-          StaticJsonDocument<200> doc;
-          doc["device"] = DEVICE_ID.c_str();
-          doc["sensorIndex"] = msg.sensorIndex;
-          doc["weight"] = msg.weight;
-          doc["seq"] = msg.seq;
-          
+          StaticJsonDocument<256> pub;
+          pub["device"]      = DEVICE_ID.c_str();
+          pub["sensor"]      = "d" + String(msg.sensorIndex);
+          pub["name"]        = nameBuf;   // <<< send name so backend can always resolve
+          pub["weight"]      = msg.weight;
+          pub["seq"]         = msg.seq;
+
           long ts = (long)msg.timestamp;
           if (ts < 1600000000) {
-            time_t now = time(nullptr);
-            ts = (long)now;
+            ts = (long)time(nullptr);
           }
-          doc["timestamp"] = ts;
-          
+          pub["timestamp"] = ts;
+
           if (msg.isTare) {
-            doc["event"] = "tare";
+            pub["event"] = "tare";
           } else if (msg.isBootSync) {
-            doc["event"] = "boot_sync";
+            pub["event"] = "boot_sync";
           }
 
           char jsonBuffer[256];
-          serializeJson(doc, jsonBuffer);
+          serializeJson(pub, jsonBuffer);
           char topicBuf[100];
           sprintf(topicBuf, TOPIC_DATA, DEVICE_ID.c_str());
           bool ok = mqttClient.publish(topicBuf, jsonBuffer);
-          Serial.printf("[MQTT] Published sensor=%d weight=%.1f seq=%u isTare=%d ok=%d\n", msg.sensorIndex, msg.weight, msg.seq, (int)msg.isTare, (int)ok);
+          Serial.printf("[MQTT] Published sensor=d%d name='%s' weight=%.1f seq=%u isTare=%d isBootSync=%d ok=%d\n",
+                        msg.sensorIndex, nameBuf, msg.weight, msg.seq,
+                        (int)msg.isTare, (int)msg.isBootSync, (int)ok);
         }
       }
     }

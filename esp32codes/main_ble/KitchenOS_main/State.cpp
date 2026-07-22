@@ -12,8 +12,7 @@ QueueHandle_t eventQueue;
 
 char materialName[32] = "Sensor";
 char materialNames[6][32]; 
-float dailyLimit = 25.0;
-float dailyLimits[6]; 
+// dailyLimit and dailyLimits removed — limits are managed by the backend only.
 float currentWeight[NUM_SCALES] = {0.0, 0.0, 0.0};
 float lastStableWeight[NUM_SCALES] = {0.0, 0.0, 0.0};
 long tareOffset[NUM_SCALES] = {0, 0, 0};
@@ -38,5 +37,5 @@ unsigned long uiStateTimeout = 0;
 
 bool displayOn = true;
 float lastWeight = 0;
-unsigned long lastActivityTime = 0; // Will be properly initialized in setup() or whenever an activity occurs
+unsigned long lastActivityTime = 0; // MUST be set to millis() in setup()
 float calibration_factors[NUM_SCALES] = {198.60, 201.90, 198.75}; // per‑scale factors

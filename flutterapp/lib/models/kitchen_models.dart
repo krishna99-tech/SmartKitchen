@@ -43,7 +43,14 @@ class KDevice {
       isConfigured: (j['configured'] ?? j['isConfigured']) as bool? ?? false,
       sensorCount: count,
       sensors: ((j['labels'] ?? j['sensors']) as List?)
-              ?.map((e) => KSensorConfig.fromJson(e as Map<String, dynamic>))
+              ?.asMap()
+              .entries
+              .map((e) {
+                final map = Map<String, dynamic>.from(e.value as Map);
+                // Inject the array index as a fallback if 'index' is missing
+                map['index'] = map['index'] ?? e.key;
+                return KSensorConfig.fromJson(map);
+              })
               .toList() ??
           [],
     );

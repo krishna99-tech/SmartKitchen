@@ -22,16 +22,14 @@ void loadConfigFromSPIFFS() {
   file.close();
   if (!error) {
     strcpy(materialName, doc["name"] | "Sensor");
-    dailyLimit = doc["limit"] | 25.0;
     isPaired = doc["paired"] | false;
-    
-    for (int i=0; i<6; i++) {
-      String kName = "d" + String(i) + "_name";
-      String kLimit = "d" + String(i) + "_limit";
+
+    for (int i = 0; i < 6; i++) {
+      String kName   = "d" + String(i) + "_name";
       String defName = "Sensor " + String(i);
       String parsedName = doc[kName] | defName;
       strcpy(materialNames[i], parsedName.c_str());
-      dailyLimits[i] = doc[kLimit] | 0.0;
+      // dailyLimits[i] removed — limits are backend-only
     }
   } else {
     strcpy(materialName, "Sensor");
@@ -43,15 +41,14 @@ void saveConfigToSPIFFS() {
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
   StaticJsonDocument<256> doc;
-  doc["name"] = materialName;
-  doc["limit"] = dailyLimit;
+  doc["name"]   = materialName;
   doc["paired"] = isPaired;
-    
-  for (int i=0; i<6; i++) {
+  // Limits removed from ESP32 storage — backend owns them
+
+  for (int i = 0; i < 6; i++) {
     String kName = "d" + String(i) + "_name";
-    String kLimit = "d" + String(i) + "_limit";
     doc[kName] = materialNames[i];
-    doc[kLimit] = dailyLimits[i];
+    // dailyLimits[i] removed
   }
     
   serializeJson(doc, file);
@@ -60,6 +57,27 @@ void saveConfigToSPIFFS() {
 
 void loadStateFromEEPROM() {
   EEPROM.begin(EEPROM_SIZE);
+
+  uint8_t version = 0;
+  EEPROM.get(ADDR_EEPROM_VERSION, version);
+
+  if (version != 0x02) {
+    // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
+    for (int i = 0; i < NUM_SCALES; i++) {
+      isTared[i] = false;
+      tareOffset[i] = 0;
+      lastStableWeight[i] = 0.0;
+    }
+    seqCounter = 0;
+    
+    // Save new layout and mark as version 2
+    version = 0x02;
+    EEPROM.put(ADDR_EEPROM_VERSION, version);
+    saveStateToEEPROM();
+    Serial.println("[STORAGE] EEPROM layout upgraded/reset. Tare forced.");
+    return;
+  }
+
   EEPROM.get(ADDR_IS_TARED, isTared);
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);

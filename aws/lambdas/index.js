@@ -103,15 +103,15 @@ async function handleAppSyncRequest(event) {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
             
             // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
-            if (args.action.startsWith('tare')) {
+            if (args.action.startsWith('tare_d')) {
                 let sIdx = 0;
-                if (args.action.length > 5) {
-                    sIdx = parseInt(args.action.substring(5)) || 0;
+                if (args.action.length > 6) {
+                    sIdx = parseInt(args.action.substring(6)) || 0;
                 }
                 try {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
                     if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > sIdx) {
-                        const material = configResp.Item.labels[sIdx].materialName || 'Unknown';
+                        const material = configResp.Item.labels[sIdx].name || configResp.Item.labels[sIdx].materialName || 'Unknown';
                         await handleIotEvent({
                             deviceId: args.deviceId,
                             event: 'tare',
@@ -195,16 +195,7 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Device unconfigured" };
         }
 
-        // Dedupe: firmware now attaches a monotonic per-device seq number
-        // that survives reboots and retried/replayed publishes. Older
-        // firmware doesn't send `seq` at all (undefined), so this check is
-        // skipped entirely for those devices — no behavior change for them.
         const incomingSeq = event.seq;
-        const lastSeenSeq = deviceData.lastSeq || 0;
-        if (incomingSeq !== undefined && incomingSeq <= lastSeenSeq) {
-            console.log(`Duplicate/replayed event ignored. seq=${incomingSeq}, lastSeen=${lastSeenSeq}, device=${deviceId}`);
-            return { statusCode: 200, body: "Duplicate event ignored" };
-        }
 
         // Detect sensor index from event
         let sIdx = 0;
@@ -213,6 +204,7 @@ async function handleIotEvent(event) {
         } else if (event.sensor !== undefined) {
             let sStr = String(event.sensor);
             if (sStr.startsWith('m')) sStr = sStr.substring(1);
+            if (sStr.startsWith('d')) sStr = sStr.substring(1);
             sIdx = parseInt(sStr) || 0;
         } else if (event.index !== undefined) {
             sIdx = parseInt(event.index);
@@ -252,6 +244,13 @@ async function handleIotEvent(event) {
                 dailyHistory: {},
                 version: 0
             };
+
+            // Dedupe check per-material instead of per-device to handle rapid parallel boot_syncs
+            const lastSeenSeq = currentInv.lastSeq || 0;
+            if (incomingSeq !== undefined && incomingSeq <= lastSeenSeq) {
+                console.log(`Duplicate/replayed event ignored. seq=${incomingSeq}, lastSeen=${lastSeenSeq}, device=${deviceId}, material=${material}`);
+                return { statusCode: 200, body: "Duplicate event ignored" };
+            }
 
             oldWeight = currentInv.currentWeight || 0;
             const currentVersion = currentInv.version || 0;
@@ -369,11 +368,13 @@ async function handleIotEvent(event) {
             let extraUpdateExp = "";
             let extraExpValues = {};
             if (isConsumption) {
-                extraUpdateExp = ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
-                extraExpValues = {
-                    ":lca": amount,
-                    ":lcat": Date.now()
-                };
+                extraUpdateExp += ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
+                extraExpValues[":lca"] = amount;
+                extraExpValues[":lcat"] = Date.now();
+            }
+            if (incomingSeq !== undefined) {
+                extraUpdateExp += ", lastSeq = :seq";
+                extraExpValues[":seq"] = incomingSeq;
             }
 
             const updateParams = {
@@ -429,24 +430,7 @@ async function handleIotEvent(event) {
             throw new Error(`Failed to update inventory after ${MAX_RETRIES} attempts due to high concurrency.`);
         }
 
-        // Record the seq we just processed so a retried/replayed publish of
-        // this same event is caught by the dedupe check above. Runs for
-        // every accepted event (including boot_sync), since a future
-        // boot_sync needs to be deduped against this one too. Best-effort —
-        // a failure here shouldn't fail the whole request, since at worst it
-        // just means one future duplicate isn't caught.
-        if (incomingSeq !== undefined) {
-            try {
-                await docClient.send(new UpdateCommand({
-                    TableName: DEVICE_TABLE,
-                    Key: { deviceId },
-                    UpdateExpression: "SET lastSeq = :seq",
-                    ExpressionAttributeValues: { ":seq": incomingSeq }
-                }));
-            } catch (e) {
-                console.error("Failed to persist lastSeq:", e);
-            }
-        }
+
 
         if (type) {
             // Use event.timestamp if valid, else Date.now() for activity log

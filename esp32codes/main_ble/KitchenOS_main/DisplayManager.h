@@ -12,7 +12,7 @@ struct DisplayData {
     char day[10];
     char timeStr[10];
     char alertMessage[64];
-    float limit;
+    // limit removed — backend-only
 };
 
 extern QueueHandle_t displayQueue;
@@ -39,9 +39,10 @@ bool enqueueUiCommand(const UiCommand &cmd);
 
 void drawLogoFullScreen();
 void drawPairingMode();
-void drawPairingConfirm(const char* name, float limit);
+void drawPairingConfirm(char allNames[6][32]);
 void drawTareComplete(const char* mName);
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr);
+void drawDashboardGrid(char names[6][32], float weights[6], const char* dayStr, const char* timeStr, bool fullRedraw = true);
 void drawCloudAlert(const char* message);
 void TaskDisplay(void* pvParameters);
 void drawWiFiSymbol(bool connected, int x, int y);

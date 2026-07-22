@@ -29,8 +29,7 @@ struct UpdateMessage {
 
 extern char materialName[32];
 extern char materialNames[6][32]; 
-extern float dailyLimit;
-extern float dailyLimits[6]; 
+// dailyLimit / dailyLimits removed — limits live in the backend only.
 extern float currentWeight[NUM_SCALES];
 extern float lastStableWeight[NUM_SCALES];
 extern long tareOffset[NUM_SCALES];

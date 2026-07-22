@@ -18,12 +18,13 @@ class TareSyncScreen extends StatefulWidget {
 class _TareSyncScreenState extends State<TareSyncScreen> {
   bool _syncing = false;
 
-  Future<void> _handleSync(int index) async {
+  Future<void> _handleSync(String slotId) async {
     setState(() => _syncing = true);
     final store = context.read<KitchenStore>();
     
     // First tare the scale
-    await store.tareDevice(widget.device.id, index);
+    debugPrint('====== [KITCHEN OS] SENDING TARE CMD FOR SENSOR: $slotId ======');
+    await store.tareDevice(widget.device.id, slotId);
     
     if (mounted) {
       setState(() => _syncing = false);
@@ -85,20 +86,20 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FigmaPrimaryButton(
-                    onPressed: _syncing ? () {} : () => _handleSync(0),
+                    onPressed: _syncing ? () {} : () => _handleSync('d0'),
                     isLoading: _syncing,
                     text: _syncing ? 'Syncing...' : 'Tare & Sync',
                   ),
                 )
               else
-                ...widget.device.sensors.map((s) => Padding(
+                ...widget.device.sensors.asMap().entries.map((e) => Padding(
                   padding: EdgeInsets.only(bottom: 16.h),
                   child: SizedBox(
                     width: double.infinity,
                     child: FigmaPrimaryButton(
-                      onPressed: _syncing ? () {} : () => _handleSync(s.index),
+                      onPressed: _syncing ? () {} : () => _handleSync('d${e.key}'),
                       isLoading: _syncing,
-                      text: _syncing ? 'Syncing...' : 'Tare ${s.materialName}',
+                      text: _syncing ? 'Syncing...' : 'Tare ${e.value.materialName}',
                     ),
                   ),
                 )),
