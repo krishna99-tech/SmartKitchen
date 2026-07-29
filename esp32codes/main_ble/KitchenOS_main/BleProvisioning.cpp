@@ -182,7 +182,7 @@ bool isProvisioning() {
 // ---- Called from KitchenOS_main.ino ----------------------------------------
 
 void setupProvisioning() {
-  pinMode(BUTTON_PIN, INPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
   Serial.println("[BLE-Prov] Button GPIO ready.");
 }
 

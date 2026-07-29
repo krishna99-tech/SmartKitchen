@@ -4,7 +4,7 @@
 WiFiClientSecure wifiClient;
 PubSubClient mqttClient(wifiClient);
 MultiHX711 multiScale;
-Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
+Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_MOSI, TFT_SCK, TFT_RST, TFT_MISO);
 
 SemaphoreHandle_t stateMutex;
 SemaphoreHandle_t displayMutex;

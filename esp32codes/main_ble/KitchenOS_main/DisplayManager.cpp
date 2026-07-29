@@ -401,16 +401,29 @@ void TaskDisplay(void* pvParameters) {
       lastUI = (UIState)-1;
     }
 
-    // 5-minute inactivity → blank
+    // 5-minute inactivity → hardware deep sleep
     if (paired && displayOn && (millis() - lastActivityTime > 300000UL)) {
       displayOn = false;
       tft.fillScreen(ILI9341_BLACK);
+      
+      tft.startWrite();
+      // tft.writeCommand(0x10); // ILI9341_SLPIN (Sleep In) - commented out to prevent white screen
+      tft.endWrite();
+      
       xSemaphoreGive(displayMutex);
       vTaskDelay(pdMS_TO_TICKS(1000));
       continue;  // skip drawing after blanking
     }
+    
+    // Wake up when load cell activity updates lastActivityTime
     if (paired && !displayOn && (millis() - lastActivityTime <= 300000UL)) {
       displayOn = true;
+      
+      tft.startWrite();
+      // tft.writeCommand(0x11); // ILI9341_SLPOUT (Sleep Out)
+      tft.endWrite();
+      
+      vTaskDelay(pdMS_TO_TICKS(120)); // Required 120ms delay to wake up hardware
       lastUI = (UIState)-1;   // force full redraw on wake
     }
 
