@@ -21,12 +21,12 @@ void setup() {
   Serial.println("DEVICE_ID configured as: " + DEVICE_ID);
 
   // Initialize TFT
-  tft.begin(24000000);  // 24 MHz SPI — lower than default 40 MHz for signal stability
+  tft.begin();  // Standard TFT initialization
   tft.setRotation(1); // Landscape (320x240)
   
   // Show logo for 3 seconds
-  drawLogoFullScreen();
-  delay(3000);
+   drawLogoFullScreen(); // Temporarily disabled to prevent ESP32 Watchdog Crash
+   delay(3000);
   tft.fillScreen(ILI9341_BLACK);
 
   // Start sleep timer from now (prevents immediate blank-screen on boot)

@@ -401,6 +401,14 @@ Resources:
           - Lambda:
               FunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn
 
+  KitchenOSUnifiedFunctionIotPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref KitchenOSUnifiedFunction
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceArn: !GetAtt KitchenIotRule.Arn
+
   # =========================================================
   # 3b. Device Certificate Policy
   # =========================================================

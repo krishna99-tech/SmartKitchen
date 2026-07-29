@@ -72,7 +72,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   }
 
   void _nextStep() {
-    final order = _CalibStep.values;
+    const order = _CalibStep.values;
     final idx = order.indexOf(_step);
     if (idx < order.length - 1) setState(() => _step = order[idx + 1]);
   }
@@ -87,7 +87,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _StepHeader(
+        const _StepHeader(
           step: 1,
           title: 'Select Scale to Calibrate',
           subtitle: 'Choose which scale (sensor) you want to calibrate.',
@@ -266,7 +266,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _StepHeader(
+        const _StepHeader(
           step: 3,
           title: 'Place Known Weight',
           subtitle: 'Place an object of known weight on the scale, then enter the weight below.',
