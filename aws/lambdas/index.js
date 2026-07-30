@@ -264,11 +264,13 @@ async function handleIotEvent(event) {
             const isTare = event.event === 'tare';
 
             // Detect if container was removed.
-            // We use < 10.0 to match the ESP32 MIN_WEIGHT_THRESHOLD. If the weight drops
-            // below 10g, the container is off the scale. We ignore it to prevent fake consumptions.
-            if (!isTare && incomingWeight < 10.0) {
+            // If the weight is negative (e.g. < -5.0g), the tared container was physically removed.
+            // We ignore it to prevent fake consumptions, but we DON'T return early so that we 
+            // can still send the update_dashboard message back to the OLED with the last known weight.
+            if (!isTare && incomingWeight < -5.0) {
                 console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
-                return { statusCode: 200, body: "Container removed" };
+                updatedInventory = currentInv;
+                break;
             }
 
             if (isBootSync) {
@@ -798,7 +800,10 @@ async function saveDeviceConfig(deviceId, labels) {
     const topic = `kitchen/${deviceId}/commands`;
     
     // Build the MQTT payload dynamically based on the labels array
-    const mqttPayload = { action: "pair_confirm" };
+    const mqttPayload = { 
+        action: "pair_confirm",
+        scaleCount: labels.length
+    };
     
     // Always provide d0 defaults just in case
     mqttPayload.d0_name = "Sensor 0";

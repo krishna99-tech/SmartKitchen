@@ -31,7 +31,12 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     bool paired = isPaired;
     bool tared[NUM_SCALES];
-    for (int i = 0; i < NUM_SCALES; i++) tared[i] = isTared[i];
+    bool calibrating[NUM_SCALES];
+    int enabledScales = activeScaleCount;
+    for (int i = 0; i < NUM_SCALES; i++) {
+      tared[i] = isTared[i];
+      calibrating[i] = calibrationActive[i];
+    }
     xSemaphoreGive(stateMutex);
 
     if (!paired) continue;
@@ -42,6 +47,8 @@ void TaskSensor(void* pvParameters) {
     multiScale.get_units(raw_readings, 1);
 
     for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
+      if (sIdx >= enabledScales) continue;
+      if (calibrating[sIdx]) continue;
       if (!tared[sIdx]) continue;
 
       static float rawBuffer[NUM_SCALES][3] = {};

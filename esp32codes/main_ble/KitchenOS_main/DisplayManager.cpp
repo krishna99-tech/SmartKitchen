@@ -366,8 +366,10 @@ void TaskDisplay(void* pvParameters) {
     // True only when ALL active sensors have been tared at least once
     bool tared = true;
     bool localTared[NUM_SCALES];
+    int enabledScales = activeScaleCount;
     for (int i = 0; i < NUM_SCALES; i++) {
       localTared[i] = isTared[i];
+      if (i >= enabledScales) continue;
       String nStr = String(names[i]);
       String defStr = "Sensor " + String(i);
       bool isActive = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0);
@@ -466,6 +468,12 @@ void TaskDisplay(void* pvParameters) {
 
     } else if (ui == UI_CLOUD_ALERT) {
       if (uiChanged) drawCloudAlert(cloudAlertMessage);
+
+    } else if (ui == UI_CALIBRATING) {
+      if (uiChanged) drawCalibrating(calibratingScaleIndex, "Follow app instructions");
+
+    } else if (ui == UI_CALIBRATION_DONE) {
+      if (uiChanged) drawCalibrationDone(calibratingScaleIndex, calibration_factors[calibratingScaleIndex]);
 
     } else {
       // UI_NORMAL — pick the appropriate normal screen

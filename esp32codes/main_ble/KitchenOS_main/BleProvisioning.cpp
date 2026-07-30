@@ -18,6 +18,7 @@
 
 // DEVICE_ID is defined in KitchenOS_main.ino
 #include "Config.h"
+#include "State.h"
 #include "BleProvisioning.h"
 #include "DisplayManager.h"
 
@@ -113,17 +114,22 @@ void handleProvisioningTasks() {
     delay(1500);
     
     // 4. Shut down BLE safely.
-    stopProvisioning();
-    
-    // Once stopProvisioning() finishes, provisioningActive becomes false.
-    // The TaskNetwork loop will automatically wake up, read the new credentials 
-    // from NVS, and connect to Wi-Fi at full power, all without restarting!
+    // stopProvisioning() followed by WiFi often causes heap panics on ESP32.
+    // Restarting is much cleaner and guarantees a fresh heap for AWS IoT TLS.
+    ESP.restart();
   }
 }
 
 void startProvisioning() {
   if (provisioningActive) return;
   provisioningActive = true;
+
+  // Gracefully close TLS sockets to free massive mbedTLS memory chunks (~40KB)!
+  // If we don't do this, the ESP32 will crash out of memory when Android connects to BLE.
+  if (mqttClient.connected()) {
+      mqttClient.disconnect();
+  }
+  wifiClient.stop();
 
   WiFi.disconnect(true, true);
 
@@ -133,8 +139,10 @@ void startProvisioning() {
 
   Serial.printf("[BLE-Prov] Starting â€” advertising as: %s\n", advName.c_str());
 
+  delay(500); // Give Wi-Fi radio time to shut down completely
   BLEDevice::init(advName.c_str());
-    setUIState(UI_BLE_PROVISION, 0);
+  BLEDevice::setMTU(512); // Pre-allocate MTU to prevent Android 133 connection crashes
+  setUIState(UI_BLE_PROVISION, 0);
   bleServer = BLEDevice::createServer();
   BLEService *service = bleServer->createService(PROV_SERVICE_UUID);
 

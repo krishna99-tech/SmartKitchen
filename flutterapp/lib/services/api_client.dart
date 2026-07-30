@@ -624,7 +624,7 @@ class KApiClient {
         (msg) {
           try {
             final data = jsonDecode(msg as String) as Map<String, dynamic>;
-            if (data.containsKey('values') || data.containsKey('currentWeightGrams') || data.containsKey('m0')) {
+            if (data.containsKey('values') || data.containsKey('currentWeightGrams') || data.containsKey('m0') || (data['type']?.toString().startsWith('calibration_') ?? false)) {
               // Map the backend event payload to KLiveReading format
               List<double?> mappedWeights = [];
               if (data.containsKey('values')) {
@@ -650,6 +650,8 @@ class KApiClient {
                 material: data['material']?.toString(),
                 amount: (data['amountGrams'] as num?)?.toDouble() ?? (data['amount'] as num?)?.toDouble(),
                 status: data['status']?.toString(),
+                sensorIndex: (data['sensorIndex'] as num?)?.toInt(),
+                calibrationFactor: (data['factor'] as num?)?.toDouble(),
               ));
               
               // Trigger store refresh for real events AND boot sync inventory updates

@@ -564,9 +564,27 @@ class KitchenStore extends ChangeNotifier {
     }
   }
 
-  Future<bool> calibrateDevice({required String deviceId, required String action}) async {
+  Future<bool> calibrateDevice({required String deviceId, required String action, required String expectedStatus, required int scaleIndex}) async {
     try {
-      return await api.sendDeviceCommand(deviceId, action);
+      final result = Completer<bool>();
+      late StreamSubscription<KLiveReading> sub;
+      sub = api.liveReadings.listen((reading) {
+        if (reading.deviceId == deviceId &&
+            reading.sensorIndex == scaleIndex &&
+            (reading.type == expectedStatus || reading.type == 'calibration_error')) {
+          if (!result.isCompleted) result.complete(reading.type == expectedStatus);
+          sub.cancel();
+        }
+      });
+      final sent = await api.sendDeviceCommand(deviceId, action);
+      if (!sent) {
+        await sub.cancel();
+        return false;
+      }
+      return await result.future.timeout(const Duration(seconds: 15), onTimeout: () {
+        sub.cancel();
+        return false;
+      });
     } catch (e) {
       debugPrint('calibrateDevice error: $e');
       return false;

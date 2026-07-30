@@ -142,6 +142,8 @@ class KLiveReading {
   final double? amount;
   final double? currentWeightGrams;
   final String? status;
+  final int? sensorIndex;
+  final double? calibrationFactor;
 
   const KLiveReading({
     required this.deviceId,
@@ -152,6 +154,8 @@ class KLiveReading {
     this.amount,
     this.currentWeightGrams,
     this.status,
+    this.sensorIndex,
+    this.calibrationFactor,
   });
 
   bool get hasData => weights.any((w) => w != null && w >= 0);
@@ -169,6 +173,8 @@ class KLiveReading {
         material: j['material']?.toString(),
         amount: (j['amount'] as num?)?.toDouble(),
         currentWeightGrams: (j['currentWeightGrams'] as num?)?.toDouble(),
+        sensorIndex: (j['sensorIndex'] as num?)?.toInt(),
+        calibrationFactor: (j['factor'] as num?)?.toDouble(),
       );
 }
 

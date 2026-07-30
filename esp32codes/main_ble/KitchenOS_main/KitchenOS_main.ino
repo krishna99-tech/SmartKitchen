@@ -46,9 +46,10 @@ void setup() {
   loadStateFromEEPROM();
 
   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
-  multiScale.begin(dtPins, NUM_SCALES, LOADCELL_SCK_PIN);
+  multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
 
   for (int i = 0; i < NUM_SCALES; i++) {
+    if (i >= activeScaleCount) continue;
     multiScale.set_scale(i, calibration_factors[i]);
     if (isTared[i]) {
       multiScale.set_offset(i, (long)tareOffset[i]);
@@ -62,6 +63,7 @@ void setup() {
   float bootWeights[NUM_SCALES];
   multiScale.get_units(bootWeights, 5);
   for (int i = 0; i < NUM_SCALES; i++) {
+    if (i >= activeScaleCount) continue;
     currentWeight[i] = bootWeights[i];
     lastStableWeight[i] = bootWeights[i];
     Serial.printf("[BOOT] Scale %d raw weight: %.1f, isTared: %d\n", i, bootWeights[i], isTared[i]);
@@ -69,6 +71,7 @@ void setup() {
   saveStateToEEPROM();
 
   for (int i = 0; i < NUM_SCALES; i++) {
+    if (i >= activeScaleCount) continue;
     if (isPaired && isTared[i]) {
       UpdateMessage msg;
       msg.sensorIndex = i;
