@@ -23,6 +23,7 @@ void loadConfigFromSPIFFS() {
   if (!error) {
     strcpy(materialName, doc["name"] | "Sensor");
     isPaired = doc["paired"] | false;
+    activeScaleCount = NUM_SCALES; // Force all 3 sensors to initialize
 
     for (int i = 0; i < 6; i++) {
       String kName   = "d" + String(i) + "_name";
@@ -43,6 +44,7 @@ void saveConfigToSPIFFS() {
   StaticJsonDocument<256> doc;
   doc["name"]   = materialName;
   doc["paired"] = isPaired;
+  doc["scaleCount"] = activeScaleCount;
   // Limits removed from ESP32 storage — backend owns them
 
   for (int i = 0; i < 6; i++) {
@@ -61,7 +63,7 @@ void loadStateFromEEPROM() {
   uint8_t version = 0;
   EEPROM.get(ADDR_EEPROM_VERSION, version);
 
-  if (version != 0x02) {
+  if (version != 0x02 && version != 0x03) {
     // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
@@ -70,8 +72,8 @@ void loadStateFromEEPROM() {
     }
     seqCounter = 0;
     
-    // Save new layout and mark as version 2
-    version = 0x02;
+    // Save new layout and mark as version 3.
+    version = 0x03;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
     Serial.println("[STORAGE] EEPROM layout upgraded/reset. Tare forced.");
@@ -82,6 +84,19 @@ void loadStateFromEEPROM() {
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.get(ADDR_SEQ_COUNTER, seqCounter);
+  if (version == 0x03) {
+    EEPROM.get(ADDR_CAL_FACTORS, calibration_factors);
+    for (int i = 0; i < NUM_SCALES; i++) {
+      if (!isfinite(calibration_factors[i]) || calibration_factors[i] <= 0.0f) {
+        calibration_factors[i] = DEFAULT_CALIBRATION_FACTOR;
+      }
+    }
+  } else {
+    // Version 2 did not store factors. Retain its tare state and upgrade safely.
+    version = 0x03;
+    EEPROM.put(ADDR_EEPROM_VERSION, version);
+    saveStateToEEPROM();
+  }
   if (seqCounter == 0xFFFFFFFF) seqCounter = 0; // Handle uninitialized EEPROM
   for (int i = 0; i < NUM_SCALES; i++) {
     if (isnan(lastStableWeight[i]) || lastStableWeight[i] < 0) lastStableWeight[i] = 0;
@@ -93,6 +108,7 @@ void saveStateToEEPROM() {
   EEPROM.put(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.put(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.put(ADDR_SEQ_COUNTER, seqCounter);
+  EEPROM.put(ADDR_CAL_FACTORS, calibration_factors);
   EEPROM.commit();
 }
 

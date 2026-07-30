@@ -59,10 +59,13 @@ class BleProvisioningService {
 
     _scanSub = FlutterBluePlus.scanResults.listen((results) async {
       for (final r in results) {
-        if (r.device.platformName.startsWith(BleUuids.devicePrefix)) {
+        final name = r.advertisementData.advName.isNotEmpty
+            ? r.advertisementData.advName
+            : r.device.platformName;
+        
+        if (name.startsWith(BleUuids.devicePrefix)) {
           await FlutterBluePlus.stopScan();
           _device = r.device;
-          final name = r.device.platformName;
           _emit(ProvisionState.deviceFound, 'Found $name', deviceName: name);
           _connectToDevice();
           break;
@@ -83,6 +86,12 @@ class BleProvisioningService {
     _emit(ProvisionState.connecting, 'Connecting…');
 
     try {
+      // Clear any stale Android Bluetooth stack state before connecting
+      // This specifically prevents the common Android Error 133 (GATT_ERROR)
+      try {
+        await _device!.disconnect();
+      } catch (_) {}
+      
       await _device!.connect(timeout: const Duration(seconds: 10));
 
       // Watch for unexpected disconnection

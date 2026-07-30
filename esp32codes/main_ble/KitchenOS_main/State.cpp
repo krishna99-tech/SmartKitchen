@@ -18,6 +18,7 @@ float lastStableWeight[NUM_SCALES] = {0.0, 0.0, 0.0};
 long tareOffset[NUM_SCALES] = {0, 0, 0};
 bool isPaired = false;
 bool isTared[NUM_SCALES] = {false, false, false};
+int activeScaleCount = 1;
 uint32_t seqCounter = 0;
 
 float oledLastConsumedWeight = 0.0;
@@ -39,3 +40,6 @@ bool displayOn = true;
 float lastWeight = 0;
 unsigned long lastActivityTime = 0; // MUST be set to millis() in setup()
 float calibration_factors[NUM_SCALES] = {198.60, 201.90, 198.75}; // per‑scale factors
+bool calibrationActive[NUM_SCALES] = {false, false, false};
+int calibratingScaleIndex = -1;
+long calibration_raw_zero[NUM_SCALES] = {0, 0, 0};

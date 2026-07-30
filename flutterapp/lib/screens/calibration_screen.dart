@@ -20,7 +20,7 @@ class CalibrationScreen extends StatefulWidget {
   State<CalibrationScreen> createState() => _CalibrationScreenState();
 }
 
-enum _CalibStep { pickScale, tare, placeWeight, confirming, done }
+enum _CalibStep { pickScale, tare, placeWeight, confirming, restore, done }
 
 class _CalibrationScreenState extends State<CalibrationScreen>
     with SingleTickerProviderStateMixin {
@@ -50,7 +50,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
-  Future<void> _sendCommand(String action) async {
+  Future<void> _sendCommand(String action, String expectedStatus) async {
     setState(() {
       _busy = true;
       _errorMsg = null;
@@ -60,6 +60,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       final ok = await store.calibrateDevice(
         deviceId: widget.device.id,
         action: action,
+        expectedStatus: expectedStatus,
+        scaleIndex: _selectedScale,
       );
       if (!ok && mounted) {
         setState(() => _errorMsg = 'Command failed — check device connection.');
@@ -184,7 +186,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
             icon: Icons.tune_rounded,
             text: 'Start Calibration',
             onPressed: () async {
-              await _sendCommand('calib_start_$_selectedScale');
+              await _sendCommand('calib_start_$_selectedScale', 'calibration_started');
               if (_errorMsg == null) _nextStep();
             },
           ),
@@ -247,7 +249,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
             onPressed: _busy
                 ? null
                 : () async {
-                    await _sendCommand('calib_tare_$_selectedScale');
+                    await _sendCommand('calib_tare_$_selectedScale', 'calibration_tared');
                     if (_errorMsg == null) _nextStep();
                   },
           ),
@@ -351,9 +353,9 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                       return;
                     }
                     setState(() => _step = _CalibStep.confirming);
-                    await _sendCommand('calib_confirm_${_selectedScale}_${w.toStringAsFixed(1)}');
+                    await _sendCommand('calib_confirm_${_selectedScale}_${w.toStringAsFixed(1)}', 'calibration_complete');
                     if (_errorMsg == null) {
-                      setState(() => _step = _CalibStep.done);
+                      setState(() => _step = _CalibStep.restore);
                     } else {
                       setState(() => _step = _CalibStep.placeWeight);
                     }
@@ -382,6 +384,23 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         ],
       ),
     );
+  }
+
+  Widget _buildRestore(bool isDark) {
+    final textColor = isDark ? kFigmaWhite : kFigmaCharcoal;
+    return Column(children: [
+      const _StepHeader(step: 4, title: 'Restore Contents', subtitle: 'Remove the test weight, restore contents, then finish. No inventory event will be recorded.'),
+      SizedBox(height: 36.h),
+      Icon(Icons.inventory_2_rounded, size: 72.sp, color: kFigmaTerracotta),
+      SizedBox(height: 28.h),
+      SizedBox(width: double.infinity, child: FigmaPrimaryButton(
+        icon: Icons.done_rounded, text: 'Finish Calibration', isLoading: _busy,
+        onPressed: _busy ? null : () async {
+          await _sendCommand('calib_finish_$_selectedScale', 'calibration_finished');
+          if (_errorMsg == null) setState(() => _step = _CalibStep.done);
+        },
+      )),
+    ]);
   }
 
   Widget _buildDone(bool isDark) {
@@ -467,6 +486,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       _CalibStep.tare: 0.5,
       _CalibStep.placeWeight: 0.8,
       _CalibStep.confirming: 0.9,
+      _CalibStep.restore: 0.95,
       _CalibStep.done: 1.0,
     };
 
@@ -552,6 +572,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                     _CalibStep.tare       => _buildTare(isDark),
                     _CalibStep.placeWeight => _buildPlaceWeight(isDark),
                     _CalibStep.confirming  => _buildConfirming(),
+                    _CalibStep.restore     => _buildRestore(isDark),
                     _CalibStep.done        => _buildDone(isDark),
                   },
                 ),

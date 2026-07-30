@@ -35,6 +35,7 @@ extern float lastStableWeight[NUM_SCALES];
 extern long tareOffset[NUM_SCALES];
 extern bool isPaired;
 extern bool isTared[NUM_SCALES];
+extern int activeScaleCount;
 extern uint32_t seqCounter;
 
 extern float oledLastConsumedWeight;
@@ -61,5 +62,6 @@ extern unsigned long lastActivityTime;
 extern float calibration_factors[NUM_SCALES]; // per‑scale factors
 extern int calibratingScaleIndex; // -1 = none, otherwise 0..NUM_SCALES‑1
 extern long calibration_raw_zero[NUM_SCALES]; // temporary zero reading during calibration
+extern bool calibrationActive[NUM_SCALES];
 
 #endif

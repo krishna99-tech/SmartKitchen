@@ -9,6 +9,19 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
+static void publishCalibrationStatus(const char* eventName, int scaleIdx, float factor = 0.0f) {
+  StaticJsonDocument<256> status;
+  status["device"] = DEVICE_ID.c_str();
+  status["event"] = eventName;
+  status["sensorIndex"] = scaleIdx;
+  if (factor > 0.0f) status["factor"] = factor;
+  char payload[256];
+  serializeJson(status, payload);
+  char topic[100];
+  sprintf(topic, TOPIC_DATA, DEVICE_ID.c_str());
+  mqttClient.publish(topic, payload);
+}
+
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
   char* payloadStr = new char[length + 1];
   memcpy(payloadStr, payload, length);
@@ -28,11 +41,90 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
 
   String action = doc["action"] | "";
 
+  if (action.startsWith("calib_start_")) {
+    int sIdx = action.substring(12).toInt();
+    if (sIdx < 0 || sIdx >= activeScaleCount) return;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    calibrationActive[sIdx] = true;
+    calibratingScaleIndex = sIdx;
+    xSemaphoreGive(stateMutex);
+    setUIState(UI_CALIBRATING, 0);
+    publishCalibrationStatus("calibration_started", sIdx);
+  } else if (action.startsWith("calib_tare_")) {
+    int sIdx = action.substring(11).toInt();
+    if (sIdx < 0 || sIdx >= activeScaleCount) return;
+    bool ready = false;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    if (calibrationActive[sIdx]) {
+      ready = multiScale.wait_ready_timeout(2000);
+      if (ready) {
+        multiScale.tare(sIdx);
+        tareOffset[sIdx] = multiScale.get_offset(sIdx);
+        isTared[sIdx] = true;
+      }
+    }
+    xSemaphoreGive(stateMutex);
+    publishCalibrationStatus(ready ? "calibration_tared" : "calibration_error", sIdx);
+  } else if (action.startsWith("calib_confirm_")) {
+    const int prefixLength = 14;
+    int separator = action.indexOf('_', prefixLength);
+    if (separator < 0) return;
+    int sIdx = action.substring(prefixLength, separator).toInt();
+    float knownGrams = action.substring(separator + 1).toFloat();
+    if (sIdx < 0 || sIdx >= activeScaleCount || knownGrams <= 0.0f) return;
+    float newFactor = 0.0f;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    if (calibrationActive[sIdx] && multiScale.wait_ready_timeout(2000)) {
+      float readings[NUM_SCALES] = {0};
+      multiScale.get_units(readings, 15);
+      float measured = readings[sIdx];
+      if (isfinite(measured) && measured > 0.0f) {
+        newFactor = multiScale.get_scale(sIdx) * (measured / knownGrams);
+        if (isfinite(newFactor) && newFactor > 0.0f) {
+          calibration_factors[sIdx] = newFactor;
+          multiScale.set_scale(sIdx, newFactor);
+          saveStateToEEPROM();
+        } else {
+          newFactor = 0.0f;
+        }
+      }
+    }
+    xSemaphoreGive(stateMutex);
+    if (newFactor > 0.0f) {
+      setUIState(UI_CALIBRATION_DONE, 0);
+      publishCalibrationStatus("calibration_complete", sIdx, newFactor);
+    } else {
+      publishCalibrationStatus("calibration_error", sIdx);
+    }
+  } else if (action.startsWith("calib_finish_")) {
+    int sIdx = action.substring(13).toInt();
+    if (sIdx < 0 || sIdx >= activeScaleCount) return;
+    bool finished = false;
+    float readings[NUM_SCALES] = {0};
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    if (calibrationActive[sIdx] && multiScale.wait_ready_timeout(2000)) {
+      multiScale.get_units(readings, 10);
+      currentWeight[sIdx] = readings[sIdx];
+      lastStableWeight[sIdx] = readings[sIdx];
+      for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = readings[sIdx];
+      historyIndex[sIdx] = 0;
+      calibrationActive[sIdx] = false;
+      calibratingScaleIndex = -1;
+      finished = true;
+    }
+    xSemaphoreGive(stateMutex);
+    if (finished) setUIState(UI_NORMAL, 0);
+    publishCalibrationStatus(finished ? "calibration_finished" : "calibration_error", sIdx);
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // pair_confirm
   // ─────────────────────────────────────────────────────────────────────────
   if (action == "pair_confirm") {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
+    activeScaleCount = NUM_SCALES; // Force all 3 sensors to initialize
+    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
+    multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
     String name = doc["d0_name"] | "Sensor";
     name.toCharArray(materialName, 32);
 
@@ -42,6 +134,9 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
       String sn = doc[keyName] | String("Sensor " + String(i));
       sn.toCharArray(materialNames[i], 32);
       Serial.printf("[PAIR] Slot %d → '%s'\n", i, materialNames[i]);
+    }
+    for (int i = activeScaleCount; i < NUM_SCALES; i++) {
+      isTared[i] = false;
     }
 
     isPaired = true;
@@ -68,7 +163,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     if (action.length() > 6) {
       sIdx = action.substring(6).toInt(); // Handles "tare_d2"
     }
-    if (sIdx < 0 || sIdx >= NUM_SCALES) sIdx = 0;
+    if (sIdx < 0 || sIdx >= activeScaleCount) sIdx = 0;
 
     // Must take stateMutex during hardware communication to prevent race
     // condition with SensorManager bit-banging on the same HX711 bus!
@@ -255,11 +350,20 @@ void TaskNetwork(void* pvParameters) {
         Serial.print("Syncing time via NTP");
         configTime(19800, 0, "pool.ntp.org", "time.nist.gov");
         time_t now = time(nullptr);
-        while (now < 1600000000) {
+        int retries = 0;
+        while (now < 1600000000 && retries < 30) { // 15s timeout
           vTaskDelay(pdMS_TO_TICKS(500));
           Serial.print(".");
           now = time(nullptr);
+          retries++;
         }
+        
+        if (now < 1600000000) {
+          Serial.println("\nNTP sync failed! Retrying Wi-Fi connection...");
+          WiFi.disconnect();
+          continue;
+        }
+
         Serial.println("\nTime synced!");
 
         wifiClient.setCACert(AWS_ROOT_CA);
