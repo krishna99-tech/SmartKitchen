@@ -171,7 +171,40 @@ async function handleIotEvent(event) {
                 status: event.eventType === 'connected' ? 'online' : 'offline',
                 timestamp: Date.now()
             });
+
+            if (event.eventType === 'connected') {
+                try {
+                    const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+                    if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
+                        const labels = configResp.Item.labels;
+                        const mqttPayload = { 
+                            action: "pair_confirm",
+                            scaleCount: labels.length
+                        };
+                        mqttPayload.d0_name = "Sensor 0";
+                        for (let i = 0; i < labels.length && i < 6; i++) {
+                            mqttPayload[`d${i}_name`] = labels[i].name || labels[i].materialName || `Sensor ${i}`;
+                        }
+                        await sendMqtt(`kitchen/${deviceId}/commands`, mqttPayload);
+                    }
+                } catch (e) {
+                    console.error("Failed to push config on connect:", e);
+                }
+            }
+
             return { statusCode: 200, body: "Presence broadcasted" };
+        }
+
+        // Intercept calibration events from ESP32 and broadcast them to the app
+        if (event.event && event.event.startsWith('calibration_')) {
+            await broadcastWebSocketMessage(deviceId, {
+                deviceId: deviceId,
+                type: event.event,
+                sensorIndex: event.sensorIndex || 0,
+                factor: event.factor || 1.0,
+                timestamp: Date.now()
+            });
+            return { statusCode: 200, body: "Calibration event broadcasted" };
         }
 
         const incomingWeight = event.weight;
@@ -464,6 +497,20 @@ async function handleIotEvent(event) {
             const justBreachedHealth = currentWeeklyLimit > 0 && previousConsumedWeek <= currentWeeklyLimit && updatedInventory.consumedThisWeek > currentWeeklyLimit;
 
             await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
+
+            if (isConsumption && currentWeeklyLimit > 0 && updatedInventory.consumedThisWeek > currentWeeklyLimit) {
+                // The ESP32's drawCloudAlert splits blindly at 18 characters.
+                // We pad the first line to exactly 18 chars so the material name starts cleanly on line 2.
+                const line1 = "Limit Exceeded: "; // exactly 18 chars
+                const excess = Math.round(updatedInventory.consumedThisWeek - currentWeeklyLimit);
+                await iotClient.send(new PublishCommand({
+                    topic: `kitchen/${deviceId}/commands`,
+                    payload: Buffer.from(JSON.stringify({
+                        action: "alert",
+                        message: `${line1}${material} by ${excess}g`
+                    }))
+                }));
+            }
 
             const wsPayload = {
                 deviceId,
@@ -807,11 +854,9 @@ async function saveDeviceConfig(deviceId, labels) {
     
     // Always provide d0 defaults just in case
     mqttPayload.d0_name = "Sensor 0";
-    mqttPayload.d0_limit = 25.0;
 
     for (let i = 0; i < labels.length && i < 6; i++) {
         mqttPayload[`d${i}_name`] = labels[i].name || labels[i].materialName || `Sensor ${i}`;
-        mqttPayload[`d${i}_limit`] = labels[i].weeklyLimit || labels[i].weeklyHealthLimit || 0.0;
     }
 
     await sendMqtt(topic, mqttPayload);
