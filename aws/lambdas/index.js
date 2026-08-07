@@ -402,7 +402,7 @@ async function handleIotEvent(event) {
 
             let extraUpdateExp = "";
             let extraExpValues = {};
-            if (isConsumption) {
+            if (isConsumption || type === 'refill') {
                 extraUpdateExp += ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
                 extraExpValues[":lca"] = amount;
                 extraExpValues[":lcat"] = Date.now();
@@ -705,7 +705,7 @@ async function handleApiRequest(event) {
 }
 
 async function getInventoryStatus(deviceId) {
-    const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
+    const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ConsistentRead: true }));
 
     const now = new Date();
     const tzOffset = 5.5 * 60 * 60 * 1000;
@@ -901,7 +901,8 @@ async function getDevices(userId) {
     const res = await docClient.send(new ScanCommand({
         TableName: DEVICE_TABLE,
         FilterExpression: "ownerId = :u",
-        ExpressionAttributeValues: { ":u": userId }
+        ExpressionAttributeValues: { ":u": userId },
+        ConsistentRead: true
     }));
     return respond(200, (res.Items || []).map(i => ({
         id: i.deviceId, name: "Kitchen Scale", isConfigured: i.configured || false,
