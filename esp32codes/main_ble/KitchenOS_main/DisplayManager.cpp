@@ -359,9 +359,23 @@ void TaskDisplay(void* pvParameters) {
       weights[i] = lastConsumedWeights[i];
     }
 
-    // Footer strings
-    char dayStr[10];  strncpy(dayStr,  oledLastConsumedDay,  9);  dayStr[9]  = '\0';
-    char timeStr[10]; strncpy(timeStr, oledLastConsumedTime, 9);  timeStr[9] = '\0';
+    // Footer strings - Use local NTP time instead of stale backend timestamps
+    char dayStr[10] = "--";
+    char timeStr[10] = "--:--";
+    
+    time_t now;
+    time(&now);
+    if (now > 1600000000) {
+      struct tm timeinfo;
+      localtime_r(&now, &timeinfo);
+      const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+      snprintf(dayStr, sizeof(dayStr), "%s %d", months[timeinfo.tm_mon], timeinfo.tm_mday);
+      int hr = timeinfo.tm_hour;
+      const char* ampm = hr >= 12 ? "PM" : "AM";
+      if (hr > 12) hr -= 12;
+      if (hr == 0) hr = 12;
+      snprintf(timeStr, sizeof(timeStr), "%d:%02d %s", hr, timeinfo.tm_min, ampm);
+    }
 
     // True only when ALL active sensors have been tared at least once
     bool tared = true;
