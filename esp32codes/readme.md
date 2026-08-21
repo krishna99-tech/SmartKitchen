@@ -20,7 +20,7 @@ The Flutter app expects the QR code to contain a JSON string with the `deviceId`
 
 The EXACT text you need to encode into the QR code is:
 ```json
-{"deviceId": "scale_01", "dataCount": 1}
+{"deviceId": "KitchenOS-A1B2C3D4E5F6", "dataCount": 6}
 ```
 
 *(Note: The app is also backwards compatible, so if you just encode the plain text `scale_01`, it will default to 1 sensor).*

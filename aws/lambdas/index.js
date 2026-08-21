@@ -57,7 +57,7 @@ exports.handler = async (event, context) => {
 async function handleAppSyncRequest(event) {
     const fieldName = event.info.fieldName;
     const args = event.arguments;
-    
+
     // In Cognito user pools, the user ID is in identity.sub
     const userId = event.identity ? event.identity.sub : null;
 
@@ -101,7 +101,7 @@ async function handleAppSyncRequest(event) {
             return true;
         } else if (fieldName === 'triggerDeviceCommand') {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
-            
+
             // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
             if (args.action.startsWith('tare_d')) {
                 let sIdx = 0;
@@ -177,7 +177,7 @@ async function handleIotEvent(event) {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
                     if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
                         const labels = configResp.Item.labels;
-                        const mqttPayload = { 
+                        const mqttPayload = {
                             action: "pair_confirm",
                             scaleCount: labels.length
                         };
@@ -367,7 +367,7 @@ async function handleIotEvent(event) {
             let newConsumedYesterday = currentInv.consumedYesterday || 0;
             if (resetToday) {
                 const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
-                if (lastEventTime > 0 && 
+                if (lastEventTime > 0 &&
                     yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
                     yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&
                     yesterdayIST.getUTCDate() === lastIST.getUTCDate()) {
@@ -402,7 +402,7 @@ async function handleIotEvent(event) {
 
             let extraUpdateExp = "";
             let extraExpValues = {};
-            if (isConsumption || type === 'refill') {
+            if (isConsumption) {
                 extraUpdateExp += ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
                 extraExpValues[":lca"] = amount;
                 extraExpValues[":lcat"] = Date.now();
@@ -794,7 +794,7 @@ async function pairDevice(deviceId, dataCount, userId) {
     if (existing.Item && existing.Item.ownerId && existing.Item.ownerId !== userId) {
         return respond(400, { error: "This device is already allocated. Try to pair with a different device!" });
     }
-    
+
     await docClient.send(new PutCommand({ TableName: DEVICE_TABLE, Item: { deviceId, ownerId: userId, isPaired: 1, configured: false, dataCount: dataCount || 1, labels: existing.Item ? (existing.Item.labels || []) : [] } }));
     return respond(200, { success: true });
 }
@@ -845,13 +845,13 @@ async function saveDeviceConfig(deviceId, labels) {
     }
 
     const topic = `kitchen/${deviceId}/commands`;
-    
+
     // Build the MQTT payload dynamically based on the labels array
-    const mqttPayload = { 
+    const mqttPayload = {
         action: "pair_confirm",
         scaleCount: labels.length
     };
-    
+
     // Always provide d0 defaults just in case
     mqttPayload.d0_name = "Sensor 0";
 
@@ -889,11 +889,11 @@ async function getIotEndpoint() {
 }
 
 async function sendMqtt(topic, payload) {
-    try { 
+    try {
         const endpoint = await getIotEndpoint();
         const clientConfig = endpoint ? { endpoint } : {};
         const tempClient = new IoTDataPlaneClient(clientConfig);
-        await tempClient.send(new PublishCommand({ topic, payload: Buffer.from(JSON.stringify(payload)) })); 
+        await tempClient.send(new PublishCommand({ topic, payload: Buffer.from(JSON.stringify(payload)) }));
     } catch (e) { console.error("MQTT Publish failed:", e); }
 }
 
