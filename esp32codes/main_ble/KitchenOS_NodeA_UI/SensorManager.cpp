@@ -1,0 +1,172 @@
+
+#include "SensorManager.h"
+#include "State.h"
+#include "Config.h"
+#include "StorageManager.h"
+
+enum ScaleState {
+    STATE_IDLE,
+    STATE_REMOVED,
+    STATE_UNSTABLE,
+    STATE_WAIT_STABLE
+};
+
+void TaskSensor(void* pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+  const TickType_t xFrequency = pdMS_TO_TICKS(250); 
+  const unsigned long DEBOUNCE_TIME = 3000; 
+
+  ScaleState currentState[NUM_SCALES];
+  unsigned long stableTimestamp[NUM_SCALES];
+  unsigned long idleStartTime[NUM_SCALES];
+  for (int i = 0; i < NUM_SCALES; i++) {
+      currentState[i] = STATE_IDLE;
+      stableTimestamp[i] = 0;
+      idleStartTime[i] = millis();
+  }
+  
+  while (true) {
+    vTaskDelayUntil(&xLastWakeTime, xFrequency);
+
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    bool paired = isPaired;
+    bool tared[NUM_SCALES];
+    bool calibrating[NUM_SCALES];
+    int enabledScales = activeScaleCount;
+    for (int i = 0; i < NUM_SCALES; i++) {
+      tared[i] = isTared[i];
+      calibrating[i] = calibrationActive[i];
+    }
+    xSemaphoreGive(stateMutex);
+
+    if (!paired) continue;
+
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    
+    float raw_readings[NUM_SCALES] = {0};
+    multiScale.get_units(raw_readings, 1);
+
+    for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
+      if (sIdx >= enabledScales) continue;
+      if (calibrating[sIdx]) continue;
+      if (!tared[sIdx]) continue;
+
+      static float rawBuffer[NUM_SCALES][3] = {};
+      static int rawIdx[NUM_SCALES] = {};
+
+      // Median filter
+      rawBuffer[sIdx][rawIdx[sIdx]] = raw_readings[sIdx];
+      rawIdx[sIdx] = (rawIdx[sIdx] + 1) % 3;
+
+      float r1 = rawBuffer[sIdx][0];
+      float r2 = rawBuffer[sIdx][1];
+      float r3 = rawBuffer[sIdx][2];
+      
+      float raw;
+      if ((r1 >= r2 && r1 <= r3) || (r1 >= r3 && r1 <= r2)) {
+          raw = r1;
+      } else if ((r2 >= r1 && r2 <= r3) || (r2 >= r3 && r2 <= r1)) {
+          raw = r2;
+      } else {
+          raw = r3;
+      }
+
+      weightHistory[sIdx][historyIndex[sIdx]] = raw;
+      historyIndex[sIdx] = (historyIndex[sIdx] + 1) % STABILITY_SAMPLES;
+
+      float sum = 0; int count = 0;
+      float minVal = 9999.0, maxVal = -9999.0;
+      for (int i = 0; i < STABILITY_SAMPLES; i++) {
+        sum += weightHistory[sIdx][i]; count++; 
+        if (weightHistory[sIdx][i] < minVal) minVal = weightHistory[sIdx][i];
+        if (weightHistory[sIdx][i] > maxVal) maxVal = weightHistory[sIdx][i];
+      }
+      float rawAvg = (count > 0) ? (sum / count) : raw;
+
+      const float HYSTERESIS = 1.5;
+      if (abs(rawAvg - currentWeight[sIdx]) > HYSTERESIS) {
+        currentWeight[sIdx] = rawAvg;
+      }
+
+      bool stableNow = (count > 0) && ((maxVal - minVal) < STABILITY_THRESHOLD);
+      float actualWeight = currentWeight[sIdx];
+
+      if (!stableNow) {
+        lastActivityTime = millis();
+      }
+      scaleIsStable[sIdx] = stableNow;
+
+      // ────────────────────────────────────────────────────────────────────────
+      // EXPLICIT STATE MACHINE
+      // ────────────────────────────────────────────────────────────────────────
+      switch (currentState[sIdx]) {
+        case STATE_IDLE:
+          if (actualWeight < MIN_WEIGHT_THRESHOLD) {
+            currentState[sIdx] = STATE_REMOVED;
+          } else if (!stableNow) {
+            currentState[sIdx] = STATE_UNSTABLE;
+          } else {
+            // Creep Compensation (Auto-Zero Tracking)
+            if (millis() - idleStartTime[sIdx] > 60000) {
+                float totalDelta = lastStableWeight[sIdx] - actualWeight;
+                if (abs(totalDelta) > 0.0 && abs(totalDelta) < MAX_REASONABLE_DELTA && actualWeight >= MIN_WEIGHT_THRESHOLD) {
+                    lastStableWeight[sIdx] = actualWeight;
+                }
+                idleStartTime[sIdx] = millis();
+            }
+          }
+          break;
+
+        case STATE_REMOVED:
+          if (actualWeight >= MIN_WEIGHT_THRESHOLD) {
+            currentState[sIdx] = STATE_WAIT_STABLE;
+            stableTimestamp[sIdx] = millis(); // Start debounce timer
+          }
+          break;
+
+        case STATE_UNSTABLE:
+          idleStartTime[sIdx] = millis(); // Reset idle timer since it moved
+          if (actualWeight < MIN_WEIGHT_THRESHOLD) {
+            currentState[sIdx] = STATE_REMOVED;
+          } else if (stableNow) {
+            currentState[sIdx] = STATE_WAIT_STABLE;
+            stableTimestamp[sIdx] = millis(); // Start debounce timer
+          }
+          break;
+
+        case STATE_WAIT_STABLE:
+          if (actualWeight < MIN_WEIGHT_THRESHOLD) {
+            currentState[sIdx] = STATE_REMOVED;
+          } else if (!stableNow) {
+            currentState[sIdx] = STATE_UNSTABLE;
+          } else {
+            // It is stable. Wait for Debounce Time.
+            if (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME) {
+              float totalDelta = lastStableWeight[sIdx] - actualWeight;
+              
+              if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
+                  UpdateMessage msg;
+                  msg.sensorIndex = sIdx;
+                  msg.weight = actualWeight;
+                  time_t now; time(&now); msg.timestamp = now;
+                  msg.isTare = false; msg.isBootSync = false;
+                  
+                  lastStableWeight[sIdx] = actualWeight;
+                  msg.seq = nextSeq(); 
+                  xQueueSend(eventQueue, &msg, portMAX_DELAY);
+              } else {
+                  // Was bumped but returned to same weight, just update baseline
+                  lastStableWeight[sIdx] = actualWeight;
+              }
+              
+              currentState[sIdx] = STATE_IDLE; // Processed, return to idle
+              idleStartTime[sIdx] = millis();
+            }
+          }
+          break;
+      }
+    }
+
+    xSemaphoreGive(stateMutex);
+  }
+}

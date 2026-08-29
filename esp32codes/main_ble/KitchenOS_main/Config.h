@@ -9,11 +9,14 @@ extern String DEVICE_ID;
 extern const char* TOPIC_DATA;
 extern const char* TOPIC_COMMAND;
 
-#define NUM_SCALES 3
+#define NUM_SCALES 1
 // constexpr int NUM_SCALES = 3; // removed duplicate definition; macro is used throughout
 const int LOADCELL_DT1_PIN = 4;
-const int LOADCELL_DT2_PIN = 16;
-const int LOADCELL_DT3_PIN = 17;
+//const int LOADCELL_DT2_PIN = 16;
+//const int LOADCELL_DT3_PIN = 17;
+//const int LOADCELL_DT4_PIN = 33;
+//const int LOADCELL_DT5_PIN = 13;
+//const int LOADCELL_DT6_PIN = 14;
 const int LOADCELL_SCK_PIN = 32;
 const int RESET_BTN_PIN = 26;
 
@@ -30,9 +33,9 @@ constexpr int EEPROM_SIZE = 512;
 constexpr int ADDR_IS_PAIRED = 0;
 constexpr int ADDR_IS_TARED = 1;
 constexpr int ADDR_TARE_OFFSET = 10;
-constexpr int ADDR_LAST_STABLE_WEIGHT = 24;
-constexpr int ADDR_SEQ_COUNTER = 40;
-constexpr int ADDR_CAL_FACTORS = 50; 
+constexpr int ADDR_LAST_STABLE_WEIGHT = 40;  // Was 24. 6 * 4 bytes = 24 bytes, so tareOffset ends at 34. 
+constexpr int ADDR_SEQ_COUNTER = 70;         // Was 40. lastStableWeight ends at 64.
+constexpr int ADDR_CAL_FACTORS = 80;         // Was 50.
 constexpr int ADDR_EEPROM_VERSION = 510;
 constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 

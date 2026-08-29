@@ -45,7 +45,7 @@ void setup() {
   loadConfigFromSPIFFS();
   loadStateFromEEPROM();
 
-  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
+  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN };
   multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
 
   for (int i = 0; i < NUM_SCALES; i++) {

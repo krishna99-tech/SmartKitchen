@@ -210,7 +210,7 @@ void drawPairingConfirm(char allNames[6][32]) {
   const int rowH   = 30;
   int drawn = 0;
 
-  for (int i = 0; i < NUM_SCALES && drawn < 3; i++) {
+  for (int i = 0; i < NUM_SCALES && drawn < 6; i++) {   // change 1 to 3 or 6 based on the usage of scales
     String n = String(allNames[i]);
     if (n.length() == 0 || n == "Sensor " + String(i) || n == "Sensor") continue;
 
@@ -278,17 +278,49 @@ void drawBleProvision() {
 void drawCloudAlert(const char* message) {
   tft.fillScreen(COLOR_BG);
   drawHeader("CLOUD ALERT", NULL);
+  
+  // Draw red alert box
   tft.fillRoundRect(10, 60, 300, 140, 8, COLOR_ERROR);
   tft.drawRoundRect(10, 60, 300, 140, 8, ILI9341_WHITE);
+  
   tft.setFont(&FreeSans12pt7b);
   tft.setTextColor(ILI9341_WHITE);
+  
   String msg = String(message);
-  const int charsPerLine = 18;
-  int yPos = 100;
-  for (unsigned int i = 0; i < msg.length(); i += charsPerLine) {
+  int yPos = 95;
+  String currentLine = "";
+  String word = "";
+  
+  // Basic word-wrap based on text pixel width
+  for (unsigned int i = 0; i <= msg.length(); i++) {
+    char c = (i < msg.length()) ? msg[i] : ' ';
+    if (c == ' ' || i == msg.length()) {
+      if (word.length() > 0) {
+        String testLine = currentLine + (currentLine.length() > 0 ? " " : "") + word;
+        int16_t x1, y1;
+        uint16_t w, h;
+        tft.getTextBounds(testLine.c_str(), 20, yPos, &x1, &y1, &w, &h);
+        
+        if (w > 260 && currentLine.length() > 0) {
+          // Line too long, print currentLine and start new one with the current word
+          tft.setCursor(20, yPos);
+          tft.print(currentLine);
+          yPos += 28; // Line spacing
+          currentLine = word;
+        } else {
+          currentLine = testLine;
+        }
+        word = "";
+      }
+    } else {
+      word += c;
+    }
+  }
+  
+  // Print any remaining text
+  if (currentLine.length() > 0) {
     tft.setCursor(20, yPos);
-    tft.print(msg.substring(i, i + charsPerLine));
-    yPos += 25;
+    tft.print(currentLine);
   }
 }
 
@@ -339,7 +371,7 @@ void TaskDisplay(void* pvParameters) {
   static wl_status_t lastWifi    = (wl_status_t)255;
   static float       oldWeights[6] = {-1,-1,-1,-1,-1,-1};
   static char        oldTime[10]   = "";
-  static bool        oldTared[NUM_SCALES] = {false, false, false};
+  static bool        oldTared[NUM_SCALES] = {false};
 
   while (true) {
 

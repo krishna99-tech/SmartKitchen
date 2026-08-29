@@ -17,7 +17,7 @@ void loadConfigFromSPIFFS() {
     isPaired = false;
     return;
   }
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<512> doc;
   DeserializationError error = deserializeJson(doc, file);
   file.close();
   if (!error) {
@@ -41,7 +41,7 @@ void loadConfigFromSPIFFS() {
 void saveConfigToSPIFFS() {
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<512> doc;
   doc["name"]   = materialName;
   doc["paired"] = isPaired;
   doc["scaleCount"] = activeScaleCount;
@@ -63,7 +63,7 @@ void loadStateFromEEPROM() {
   uint8_t version = 0;
   EEPROM.get(ADDR_EEPROM_VERSION, version);
 
-  if (version != 0x02 && version != 0x03) {
+  if (version != 0x02 && version != 0x03 && version != 0x04) {
     // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
@@ -72,8 +72,8 @@ void loadStateFromEEPROM() {
     }
     seqCounter = 0;
     
-    // Save new layout and mark as version 3.
-    version = 0x03;
+    // Save new layout and mark as version 4.
+    version = 0x04;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
     Serial.println("[STORAGE] EEPROM layout upgraded/reset. Tare forced.");
@@ -84,7 +84,7 @@ void loadStateFromEEPROM() {
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.get(ADDR_SEQ_COUNTER, seqCounter);
-  if (version == 0x03) {
+  if (version == 0x04) {
     EEPROM.get(ADDR_CAL_FACTORS, calibration_factors);
     for (int i = 0; i < NUM_SCALES; i++) {
       if (!isfinite(calibration_factors[i]) || calibration_factors[i] <= 0.0f) {
@@ -92,8 +92,8 @@ void loadStateFromEEPROM() {
       }
     }
   } else {
-    // Version 2 did not store factors. Retain its tare state and upgrade safely.
-    version = 0x03;
+    // Legacy versions did not store factors properly or had overlapping memory. Retain tare state and upgrade safely.
+    version = 0x04;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
   }

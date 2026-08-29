@@ -495,12 +495,15 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(
-          'Scale Calibration',
-          style: GoogleFonts.fraunces(
-            fontSize: 20.sp,
-            fontWeight: FontWeight.w700,
-            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'Scale Calibration',
+            style: GoogleFonts.fraunces(
+              fontSize: 20.sp,
+              fontWeight: FontWeight.w700,
+              color: isDark ? kFigmaWhite : kFigmaCharcoal,
+            ),
           ),
         ),
         iconTheme: IconThemeData(color: isDark ? kFigmaWhite : kFigmaCharcoal),
