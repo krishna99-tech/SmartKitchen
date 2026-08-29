@@ -36,7 +36,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     }
   }
 
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<1024> doc;
   if (deserializeJson(doc, message)) return;
 
   String action = doc["action"] | "";
@@ -123,7 +123,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
   if (action == "pair_confirm") {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     activeScaleCount = NUM_SCALES; // Force all 3 sensors to initialize
-    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
+    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN };
     multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
     String name = doc["d0_name"] | "Sensor";
     name.toCharArray(materialName, 32);
@@ -317,6 +317,7 @@ void TaskNetwork(void* pvParameters) {
     Serial.printf("Connecting to saved SSID: %s\n", ssid.c_str());
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid.c_str(), pass.c_str());
+    lastWifiAttempt = millis();
   } else {
     Serial.println("No saved Wi-Fi credentials. Enter BLE provisioning mode.");
     startProvisioning();
@@ -359,8 +360,8 @@ void TaskNetwork(void* pvParameters) {
         }
         
         if (now < 1600000000) {
-          Serial.println("\nNTP sync failed! Retrying Wi-Fi connection...");
-          WiFi.disconnect();
+          Serial.println("\nNTP sync failed! Retrying in 5s...");
+          vTaskDelay(pdMS_TO_TICKS(5000));
           continue;
         }
 
@@ -417,7 +418,7 @@ void TaskNetwork(void* pvParameters) {
         if (millis() - lastLivePublish >= 250) {
           lastLivePublish = millis();
           xSemaphoreTake(stateMutex, portMAX_DELAY);
-          StaticJsonDocument<256> liveDoc;
+          StaticJsonDocument<512> liveDoc;
           for (int i = 0; i < NUM_SCALES; i++) {
             liveDoc["m" + String(i)] = currentWeight[i];
           }
@@ -442,7 +443,7 @@ void TaskNetwork(void* pvParameters) {
           }
           xSemaphoreGive(stateMutex);
 
-          StaticJsonDocument<256> pub;
+          StaticJsonDocument<512> pub;
           pub["device"]      = DEVICE_ID.c_str();
           pub["sensor"]      = "d" + String(msg.sensorIndex);
           pub["name"]        = nameBuf;   // <<< send name so backend can always resolve
