@@ -10,7 +10,7 @@ extern const char* TOPIC_DATA;
 extern const char* TOPIC_COMMAND;
 
 const int RESET_BTN_PIN = 26;
-constexpr int NUM_SCALES = 3;
+constexpr int NUM_SCALES = 6;
 
 
 constexpr int EEPROM_SIZE = 512;
@@ -21,7 +21,7 @@ constexpr int ADDR_LAST_STABLE_WEIGHT = 40;  // Was 24. 6 * 4 bytes = 24 bytes, 
 constexpr int ADDR_SEQ_COUNTER = 70;         // Was 40. lastStableWeight ends at 64.
 constexpr int ADDR_CAL_FACTORS = 80;         // Was 50.
 constexpr int ADDR_EEPROM_VERSION = 510;
-constexpr float DEFAULT_CALIBRATION_FACTOR = 198.60f;
+constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85f;
 
 
 

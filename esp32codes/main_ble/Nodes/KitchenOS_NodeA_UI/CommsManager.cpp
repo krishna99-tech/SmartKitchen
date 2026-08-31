@@ -8,17 +8,17 @@
 #include "MultiHX711.h"
 
 static void publishCalibrationStatus(const char* eventName, int scaleIdx, float factor = 0.0f) {
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<512> doc;
   doc["type"] = "mqtt_publish";
   doc["topic"] = "data"; // Node B will format TOPIC_DATA with DEVICE_ID
   
-  StaticJsonDocument<256> status;
+  StaticJsonDocument<512> status;
   status["device"] = DEVICE_ID.c_str();
   status["event"] = eventName;
   status["sensorIndex"] = scaleIdx;
   if (factor > 0.0f) status["factor"] = factor;
   
-  char payload[256];
+  char payload[1024];
   serializeJson(status, payload);
   doc["payload"] = payload;
   
@@ -28,14 +28,14 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
 }
 
 static void sendMqttStatus(const char* statusStr) {
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<512> doc;
   doc["type"] = "mqtt_publish";
   doc["topic"] = "cmd"; // Node B will format TOPIC_COMMAND with DEVICE_ID
   
-  StaticJsonDocument<256> status;
+  StaticJsonDocument<512> status;
   status["status"] = statusStr;
   
-  char payload[256];
+  char payload[1024];
   serializeJson(status, payload);
   doc["payload"] = payload;
   
@@ -50,6 +50,15 @@ void TaskCommsA(void *pvParameters) {
   Serial2.begin(115200, SERIAL_8N1, 16, 17);
   Serial.println("[CommsA] Serial2 started on pins 16(RX) & 17(TX)");
 
+  // Wait a moment for Node B to be ready, then ask for our state
+  vTaskDelay(pdMS_TO_TICKS(500));
+  StaticJsonDocument<128> reqDoc;
+  reqDoc["type"] = "request_sync";
+  String reqOut;
+  serializeJson(reqDoc, reqOut);
+  Serial2.println(reqOut);
+  Serial.println("[CommsA] Sent request_sync to Gateway");
+
   UpdateMessage msg;
   String incomingData = "";
 
@@ -59,14 +68,35 @@ void TaskCommsA(void *pvParameters) {
       char c = Serial2.read();
       if (c == '\n') {
         // Process complete JSON message
-        StaticJsonDocument<256> doc;
+        StaticJsonDocument<1024> doc;
         DeserializationError error = deserializeJson(doc, incomingData);
         if (!error) {
           String cmd = doc["cmd"].as<String>();
           
           if (cmd == "set_id") {
-            DEVICE_ID = doc["id"].as<String>();
-            Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
+            String newId = doc["id"].as<String>();
+            if (DEVICE_ID != newId) {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              DEVICE_ID = newId;
+              forceRedraw = true;
+              xSemaphoreGive(stateMutex);
+              Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
+            }
+          }
+          else if (cmd == "factory_reset") {
+            Serial.println("[CommsA] Factory Reset received from Gateway!");
+            factoryReset();
+            
+            // Show Resetting Screen
+            String msg = "RESETTING...";
+            xSemaphoreTake(stateMutex, portMAX_DELAY);
+            msg.toCharArray(cloudAlertMessage, 128);
+            xSemaphoreGive(stateMutex);
+            setUIState(UI_CLOUD_ALERT, 10000);
+            
+            // Wait to allow display to render, then restart
+            vTaskDelay(pdMS_TO_TICKS(2000));
+            ESP.restart();
           }
           else if (cmd == "tare") {
             int sensorId = doc["sensor"];
@@ -75,15 +105,36 @@ void TaskCommsA(void *pvParameters) {
             // For now we just print it. The multiScale object is global in main.
           } 
           else if (cmd == "ui") {
+            lastActivityTime = millis(); // Wake up display on incoming command
             String action = doc["action"].as<String>();
             Serial.printf("[CommsA] Received UI command: %s\n", action.c_str());
             if (action == "show_provisioning") {
               setUIState(UI_BLE_PROVISION);
             } else if (action == "hide_provisioning") {
               setUIState(UI_NORMAL);
+            } else if (action == "wifi_status") {
+              String idStr = doc["id"].as<String>();
+              StaticJsonDocument<256> innerDoc;
+              if (!deserializeJson(innerDoc, idStr)) {
+                xSemaphoreTake(stateMutex, portMAX_DELAY);
+                isWifiConnected = innerDoc["connected"].as<bool>();
+                forceRedraw = true;
+                xSemaphoreGive(stateMutex);
+              }
+            } else if (action == "UI_EVENT") {
+              String idStr = doc["id"].as<String>();
+              StaticJsonDocument<256> innerDoc;
+              if (!deserializeJson(innerDoc, idStr)) {
+                String msg = innerDoc["message"] | "EVENT";
+                xSemaphoreTake(stateMutex, portMAX_DELAY);
+                msg.toCharArray(cloudAlertMessage, 128);
+                xSemaphoreGive(stateMutex);
+                setUIState(UI_CLOUD_ALERT, 10000);
+              }
             }
           }
           else if (cmd == "mqtt_action") {
+            lastActivityTime = millis(); // Wake up display on incoming command
             String message = doc["id"].as<String>();
             StaticJsonDocument<1024> mqttDoc;
             if (!deserializeJson(mqttDoc, message)) {
@@ -105,12 +156,12 @@ void TaskCommsA(void *pvParameters) {
                   bool ready = false;
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   if (calibrationActive[sIdx]) {
-                    ready = multiScale.wait_ready_timeout(2000);
-                    if (ready) {
-                      multiScale.tare(sIdx);
-                      tareOffset[sIdx] = multiScale.get_offset(sIdx);
-                      // isTared[sIdx] = true; // Removed so tare remains mandatory after calibration
-                    }
+                    // Removed wait_ready_timeout here because read_raw already has a 250ms timeout.
+                    // This prevents the system from failing calibration if a different sensor is unplugged.
+                    multiScale.tare(sIdx);
+                    tareOffset[sIdx] = multiScale.get_offset(sIdx);
+                    // isTared[sIdx] = true; // Removed so tare remains mandatory after calibration
+                    ready = true;
                   }
                   xSemaphoreGive(stateMutex);
                   publishCalibrationStatus(ready ? "calibration_tared" : "calibration_error", sIdx);
@@ -124,13 +175,13 @@ void TaskCommsA(void *pvParameters) {
                   if (sIdx >= 0 && sIdx < activeScaleCount && knownGrams > 0.0f) {
                     float newFactor = 0.0f;
                     xSemaphoreTake(stateMutex, portMAX_DELAY);
-                    if (calibrationActive[sIdx] && multiScale.wait_ready_timeout(2000)) {
+                    if (calibrationActive[sIdx]) {
                       float readings[NUM_SCALES] = {0};
                       multiScale.get_units(readings, 15);
                       float measured = readings[sIdx];
-                      if (isfinite(measured) && measured > 0.0f) {
+                      if (isfinite(measured) && abs(measured) > 0.01f) {
                         newFactor = multiScale.get_scale(sIdx) * (measured / knownGrams);
-                        if (isfinite(newFactor) && newFactor > 0.0f) {
+                        if (isfinite(newFactor) && abs(newFactor) > 0.01f) {
                           calibration_factors[sIdx] = newFactor;
                           multiScale.set_scale(sIdx, newFactor);
                           saveStateToEEPROM();
@@ -140,7 +191,7 @@ void TaskCommsA(void *pvParameters) {
                       }
                     }
                     xSemaphoreGive(stateMutex);
-                    if (newFactor > 0.0f) {
+                    if (abs(newFactor) > 0.01f) {
                       setUIState(UI_CALIBRATION_DONE, 0);
                       publishCalibrationStatus("calibration_complete", sIdx, newFactor);
                     } else {
@@ -154,7 +205,7 @@ void TaskCommsA(void *pvParameters) {
                   bool finished = false;
                   float readings[NUM_SCALES] = {0};
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
-                  if (calibrationActive[sIdx] && multiScale.wait_ready_timeout(2000)) {
+                  if (calibrationActive[sIdx]) {
                     multiScale.get_units(readings, 10);
                     currentWeight[sIdx] = readings[sIdx];
                     lastStableWeight[sIdx] = readings[sIdx];
@@ -172,7 +223,15 @@ void TaskCommsA(void *pvParameters) {
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 activeScaleCount = NUM_SCALES;
-                int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN };
+                #if NUM_SCALES == 1
+                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN };
+                #elif NUM_SCALES == 2
+                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN };
+                #elif NUM_SCALES == 3
+                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
+                #else
+                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
+                #endif
                 multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
                 String name = mqttDoc["d0_name"] | "Sensor";
                 name.toCharArray(materialName, 32);
@@ -199,11 +258,9 @@ void TaskCommsA(void *pvParameters) {
                 if (sIdx < 0 || sIdx >= activeScaleCount) sIdx = 0;
 
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
-                bool hx711_ok = multiScale.wait_ready_timeout(2000);
-                if (hx711_ok) {
-                  multiScale.tare(sIdx);
-                  tareOffset[sIdx] = multiScale.get_offset(sIdx);
-                }
+                // Removed wait_ready_timeout to allow modular setups to tare safely
+                multiScale.tare(sIdx);
+                tareOffset[sIdx] = multiScale.get_offset(sIdx);
 
                 currentWeight[sIdx] = 0.0;
                 lastStableWeight[sIdx] = 0.0;
@@ -275,8 +332,10 @@ void TaskCommsA(void *pvParameters) {
                 if (!labels.isNull() && labels.is<JsonArray>() && labels.size() > 0) {
                   isPaired = true;
                   lastActivityTime = millis();
-                  saveConfigToSPIFFS();
                 }
+                // Always save the updated dashboard values to flash memory
+                saveConfigToSPIFFS();
+                forceRedraw = true;
                 xSemaphoreGive(stateMutex);
               }
             }
@@ -290,7 +349,7 @@ void TaskCommsA(void *pvParameters) {
 
     // 2. Check for outgoing sensor data to send to Node B
     if (xQueueReceive(eventQueue, &msg, pdMS_TO_TICKS(10)) == pdPASS) {
-      StaticJsonDocument<256> doc;
+      StaticJsonDocument<512> doc;
       doc["type"] = "sensor_update";
       doc["sensorIndex"] = msg.sensorIndex;
       doc["weight"] = msg.weight;

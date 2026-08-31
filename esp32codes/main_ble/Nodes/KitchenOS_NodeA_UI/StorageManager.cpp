@@ -17,7 +17,7 @@ void loadConfigFromSPIFFS() {
     isPaired = false;
     return;
   }
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<1024> doc;
   DeserializationError error = deserializeJson(doc, file);
   file.close();
   if (!error) {
@@ -27,11 +27,17 @@ void loadConfigFromSPIFFS() {
 
     for (int i = 0; i < 6; i++) {
       String kName   = "d" + String(i) + "_name";
+      String kWeight = "d" + String(i) + "_w";
       String defName = "Sensor " + String(i);
       String parsedName = doc[kName] | defName;
       strcpy(materialNames[i], parsedName.c_str());
-      // dailyLimits[i] removed — limits are backend-only
+      lastConsumedWeights[i] = doc[kWeight] | 0.0f;
     }
+    
+    String parsedDay = doc["lastDay"] | "--";
+    String parsedTime = doc["lastTime"] | "--:--";
+    strcpy(oledLastConsumedDay, parsedDay.c_str());
+    strcpy(oledLastConsumedTime, parsedTime.c_str());
   } else {
     strcpy(materialName, "Sensor");
     isPaired = false;
@@ -41,7 +47,7 @@ void loadConfigFromSPIFFS() {
 void saveConfigToSPIFFS() {
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<1024> doc;
   doc["name"]   = materialName;
   doc["paired"] = isPaired;
   doc["scaleCount"] = activeScaleCount;
@@ -49,9 +55,12 @@ void saveConfigToSPIFFS() {
 
   for (int i = 0; i < 6; i++) {
     String kName = "d" + String(i) + "_name";
+    String kWeight = "d" + String(i) + "_w";
     doc[kName] = materialNames[i];
-    // dailyLimits[i] removed
+    doc[kWeight] = lastConsumedWeights[i];
   }
+  doc["lastDay"] = oledLastConsumedDay;
+  doc["lastTime"] = oledLastConsumedTime;
     
   serializeJson(doc, file);
   file.close();
@@ -116,6 +125,16 @@ uint32_t nextSeq() {
   seqCounter++;
   saveStateToEEPROM();
   return seqCounter;
+}
+
+void factoryReset() {
+  SPIFFS.begin(true);
+  SPIFFS.remove("/config.json");
+  EEPROM.begin(EEPROM_SIZE);
+  for (int i = 0; i < EEPROM_SIZE; i++) {
+    EEPROM.write(i, 0);
+  }
+  EEPROM.commit();
 }
 
 bool hasPermanentCerts() {

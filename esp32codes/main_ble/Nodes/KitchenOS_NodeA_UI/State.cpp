@@ -3,7 +3,9 @@
 
 WiFiClientSecure wifiClient;
 PubSubClient mqttClient(wifiClient);
-
+MultiHX711 multiScale;
+// Use Hardware SPI (much faster and more reliable) instead of Software SPI
+Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
 
 SemaphoreHandle_t stateMutex;
 SemaphoreHandle_t displayMutex;
@@ -17,7 +19,7 @@ float lastStableWeight[NUM_SCALES] = {0.0};
 long tareOffset[NUM_SCALES] = {0};
 bool isPaired = false;
 bool isTared[NUM_SCALES] = {false};
-int activeScaleCount = 1;
+int activeScaleCount = NUM_SCALES;
 uint32_t seqCounter = 0;
 
 float oledLastConsumedWeight = 0.0;
@@ -36,7 +38,9 @@ UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
 
 bool displayOn = true;
-float lastWeight = 0;
+bool isWifiConnected = false;
+bool forceRedraw = false;
+float lastWeight = 0.0;
 unsigned long lastActivityTime = 0; // MUST be set to millis() in setup()
 float calibration_factors[NUM_SCALES] = {198.60}; // per‑scale factors
 bool calibrationActive[NUM_SCALES] = {false};

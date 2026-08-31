@@ -9,6 +9,7 @@ import '../core/theme/colors.dart';
 import '../models/kitchen_models.dart';
 import '../providers/kitchen_store.dart';
 import '../widgets/figma_components.dart';
+import 'tare_sync_screen.dart';
 
 /// 3-step calibration flow for a single KitchenOS device.
 /// Steps: Pick scale → Tare (empty) → Place known weight & confirm
@@ -444,28 +445,49 @@ class _CalibrationScreenState extends State<CalibrationScreen>
             ),
           ).animate().fade(delay: 300.ms),
           SizedBox(height: 40.h),
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: FigmaSecondaryButton(
-                  icon: Icons.refresh_rounded,
-                  text: 'Calibrate Another',
-                  onPressed: () {
-                    setState(() {
-                      _step = _CalibStep.pickScale;
-                      _weightCtrl.clear();
-                      _errorMsg = null;
-                    });
-                  },
-                ),
+              FigmaPrimaryButton(
+                icon: Icons.scale_rounded,
+                text: 'Tare & Sync Menu',
+                onPressed: () {
+                  final store = Provider.of<KitchenStore>(context, listen: false);
+                  if (store.activeDevice != null) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TareSyncScreen(device: store.activeDevice!),
+                      ),
+                    );
+                  }
+                },
               ),
-              SizedBox(width: 12.w),
-              Expanded(
-                child: FigmaPrimaryButton(
-                  icon: Icons.done_rounded,
-                  text: 'Done',
-                  onPressed: () => Navigator.pop(context),
-                ),
+              SizedBox(height: 12.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: FigmaSecondaryButton(
+                      icon: Icons.refresh_rounded,
+                      text: 'Calibrate Another',
+                      onPressed: () {
+                        setState(() {
+                          _step = _CalibStep.pickScale;
+                          _weightCtrl.clear();
+                          _errorMsg = null;
+                        });
+                      },
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: FigmaSecondaryButton(
+                      icon: Icons.done_rounded,
+                      text: 'Done',
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                ],
               ),
             ],
           ).animate().fade(delay: 400.ms),

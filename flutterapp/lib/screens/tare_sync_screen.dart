@@ -16,10 +16,10 @@ class TareSyncScreen extends StatefulWidget {
 }
 
 class _TareSyncScreenState extends State<TareSyncScreen> {
-  bool _syncing = false;
+  String? _syncingSlot;
 
   Future<void> _handleSync(String slotId) async {
-    setState(() => _syncing = true);
+    setState(() => _syncingSlot = slotId);
     final store = context.read<KitchenStore>();
     
     // First tare the scale
@@ -27,7 +27,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
     await store.tareDevice(widget.device.id, slotId);
     
     if (mounted) {
-      setState(() => _syncing = false);
+      setState(() => _syncingSlot = null);
       // We don't automatically pop here in case there are multiple sensors to tare.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Tare command sent!')),
@@ -86,9 +86,9 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FigmaPrimaryButton(
-                    onPressed: _syncing ? () {} : () => _handleSync('d0'),
-                    isLoading: _syncing,
-                    text: _syncing ? 'Syncing...' : 'Tare & Sync',
+                    onPressed: _syncingSlot != null ? () {} : () => _handleSync('d0'),
+                    isLoading: _syncingSlot == 'd0',
+                    text: _syncingSlot == 'd0' ? 'Syncing...' : 'Tare & Sync',
                   ),
                 )
               else
@@ -97,9 +97,9 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: FigmaPrimaryButton(
-                      onPressed: _syncing ? () {} : () => _handleSync('d${e.key}'),
-                      isLoading: _syncing,
-                      text: _syncing ? 'Syncing...' : 'Tare ${e.value.materialName}',
+                      onPressed: _syncingSlot != null ? () {} : () => _handleSync('d${e.key}'),
+                      isLoading: _syncingSlot == 'd${e.key}',
+                      text: _syncingSlot == 'd${e.key}' ? 'Syncing...' : 'Tare ${e.value.materialName}',
                     ),
                   ),
                 )),
@@ -107,7 +107,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               SizedBox(height: 16.h),
               
               TextButton(
-                onPressed: _syncing
+                onPressed: _syncingSlot != null
                     ? null
                     : () {
                         Navigator.pushReplacement(
@@ -122,7 +122,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               ),
               
               TextButton(
-                onPressed: _syncing ? null : () => Navigator.pop(context),
+                onPressed: _syncingSlot != null ? null : () => Navigator.pop(context),
                 child: const Text('Finish / Skip', style: TextStyle(color: kFigmaCharcoalSoft)),
               ),
             ],

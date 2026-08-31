@@ -20,7 +20,12 @@ void setup() {
 
   // Initialize FreeRTOS Primitives
   stateMutex = xSemaphoreCreateMutex();
+  commsMutex = xSemaphoreCreateMutex();
   eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
+
+  // Initialize Serial2 for Inter-ESP Comms BEFORE any tasks start
+  Serial2.begin(115200, SERIAL_8N1, 16, 17);
+  Serial.println("[CommsB] Serial2 started on pins 16(RX) & 17(TX)");
 
   // Init EEPROM/SPIFFS
   loadConfigFromSPIFFS();

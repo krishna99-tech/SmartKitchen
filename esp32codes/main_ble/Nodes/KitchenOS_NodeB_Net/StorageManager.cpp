@@ -17,7 +17,7 @@ void loadConfigFromSPIFFS() {
     isPaired = false;
     return;
   }
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<1024> doc;
   DeserializationError error = deserializeJson(doc, file);
   file.close();
   if (!error) {
@@ -41,7 +41,7 @@ void loadConfigFromSPIFFS() {
 void saveConfigToSPIFFS() {
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<1024> doc;
   doc["name"]   = materialName;
   doc["paired"] = isPaired;
   doc["scaleCount"] = activeScaleCount;

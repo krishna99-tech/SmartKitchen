@@ -56,7 +56,8 @@ bool MultiHX711::wait_ready_timeout(unsigned long timeout, unsigned long delay_m
 }
 
 void MultiHX711::read_raw(long* out) {
-    wait_ready();
+    // Use a timeout so that unplugged load cells don't freeze the entire system
+    wait_ready_timeout(250, 0);
 
     long counts[MAX_SCALES] = {0};
 

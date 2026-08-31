@@ -56,12 +56,11 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     bool ready = false;
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     if (calibrationActive[sIdx]) {
-      ready = multiScale.wait_ready_timeout(2000);
-      if (ready) {
-        multiScale.tare(sIdx);
-        tareOffset[sIdx] = multiScale.get_offset(sIdx);
-        isTared[sIdx] = true;
-      }
+      // Removed wait_ready_timeout to allow modular setups to tare safely
+      multiScale.tare(sIdx);
+      tareOffset[sIdx] = multiScale.get_offset(sIdx);
+      isTared[sIdx] = true;
+      ready = true;
     }
     xSemaphoreGive(stateMutex);
     publishCalibrationStatus(ready ? "calibration_tared" : "calibration_error", sIdx);
@@ -74,13 +73,13 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     if (sIdx < 0 || sIdx >= activeScaleCount || knownGrams <= 0.0f) return;
     float newFactor = 0.0f;
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-    if (calibrationActive[sIdx] && multiScale.wait_ready_timeout(2000)) {
+    if (calibrationActive[sIdx]) {
       float readings[NUM_SCALES] = {0};
       multiScale.get_units(readings, 15);
       float measured = readings[sIdx];
-      if (isfinite(measured) && measured > 0.0f) {
+      if (isfinite(measured) && abs(measured) > 0.01f) {
         newFactor = multiScale.get_scale(sIdx) * (measured / knownGrams);
-        if (isfinite(newFactor) && newFactor > 0.0f) {
+        if (isfinite(newFactor) && abs(newFactor) > 0.01f) {
           calibration_factors[sIdx] = newFactor;
           multiScale.set_scale(sIdx, newFactor);
           saveStateToEEPROM();
@@ -90,7 +89,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
       }
     }
     xSemaphoreGive(stateMutex);
-    if (newFactor > 0.0f) {
+    if (abs(newFactor) > 0.01f) {
       setUIState(UI_CALIBRATION_DONE, 0);
       publishCalibrationStatus("calibration_complete", sIdx, newFactor);
     } else {
@@ -102,7 +101,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     bool finished = false;
     float readings[NUM_SCALES] = {0};
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-    if (calibrationActive[sIdx] && multiScale.wait_ready_timeout(2000)) {
+    if (calibrationActive[sIdx]) {
       multiScale.get_units(readings, 10);
       currentWeight[sIdx] = readings[sIdx];
       lastStableWeight[sIdx] = readings[sIdx];
@@ -168,11 +167,9 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     // Must take stateMutex during hardware communication to prevent race
     // condition with SensorManager bit-banging on the same HX711 bus!
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-    bool hx711_ok = multiScale.wait_ready_timeout(2000);
-    if (hx711_ok) {
-      multiScale.tare(sIdx);
-      tareOffset[sIdx] = multiScale.get_offset(sIdx);
-    }
+    // Removed wait_ready_timeout to allow modular setups to tare safely
+    multiScale.tare(sIdx);
+    tareOffset[sIdx] = multiScale.get_offset(sIdx);
 
     currentWeight[sIdx] = 0.0;
     lastStableWeight[sIdx] = 0.0;

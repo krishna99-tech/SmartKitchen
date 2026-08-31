@@ -18,9 +18,11 @@ void TaskButton(void* pvParameters) {
         isPressed = true;
         pressTime = millis();
         lastActivityTime = millis();
+        sendCommandToNodeA("ui", "wake", -1, ""); // Wake Node A display
       } else if (millis() - pressTime > 3000) {
         Serial.println("Reset button held! Erasing config and resetting...");
         
+        sendCommandToNodeA("factory_reset", "", -1, "");
         sendCommandToNodeA("ui", "UI_EVENT", -1, "{\"message\":\"RESETTING...\"}");
         
         SPIFFS.begin(true);

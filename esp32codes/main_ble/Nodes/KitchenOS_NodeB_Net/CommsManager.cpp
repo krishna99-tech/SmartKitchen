@@ -3,9 +3,11 @@
 #include "Config.h"
 #include <ArduinoJson.h>
 #include "StorageManager.h"
+#include <WiFi.h>
+#include "BleProvisioning.h"
 
 void sendCommandToNodeA(String cmd, String action, int sensorId, String id) {
-  StaticJsonDocument<128> doc;
+  StaticJsonDocument<512> doc;
   doc["cmd"] = cmd;
   if (action != "") doc["action"] = action;
   if (sensorId != -1) doc["sensor"] = sensorId;
@@ -13,16 +15,24 @@ void sendCommandToNodeA(String cmd, String action, int sensorId, String id) {
   
   String output;
   serializeJson(doc, output);
-  Serial2.println(output);
+  
+  if (commsMutex != NULL) {
+    xSemaphoreTake(commsMutex, portMAX_DELAY);
+    Serial2.println(output);
+    xSemaphoreGive(commsMutex);
+  } else {
+    Serial2.println(output);
+  }
+  
   Serial.println("[CommsB] Sent to Node A: " + output);
 }
 
 void TaskCommsB(void *pvParameters) {
-  // Initialize Serial2 for Inter-ESP Comms
-  // RX: 16, TX: 17
-  Serial2.begin(115200, SERIAL_8N1, 16, 17);
-  Serial.println("[CommsB] Serial2 started on pins 16(RX) & 17(TX)");
 
+  // Clear any junk on the line from boot-up
+  Serial2.println();
+  vTaskDelay(pdMS_TO_TICKS(100));
+  
   // Sync DEVICE_ID to Node A
   sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
 
@@ -34,7 +44,7 @@ void TaskCommsB(void *pvParameters) {
       char c = Serial2.read();
       if (c == '\n') {
         // Process complete JSON message
-        StaticJsonDocument<256> doc;
+        StaticJsonDocument<512> doc;
         DeserializationError error = deserializeJson(doc, incomingData);
         if (!error) {
           String type = doc["type"].as<String>();
@@ -73,6 +83,19 @@ void TaskCommsB(void *pvParameters) {
             if (mqttClient.connected()) {
               mqttClient.publish(topic, payload.c_str());
               Serial.println("[CommsB] Published relayed MQTT msg to " + String(topic));
+            }
+          } else if (type == "request_sync") {
+            Serial.println("[CommsB] Node A requested sync. Sending state.");
+            sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
+            vTaskDelay(pdMS_TO_TICKS(50));
+            if (isProvisioning()) {
+              sendCommandToNodeA("ui", "show_provisioning", -1, "");
+            } else if (WiFi.status() == WL_CONNECTED) {
+              sendCommandToNodeA("ui", "hide_provisioning", -1, "");
+              vTaskDelay(pdMS_TO_TICKS(50));
+              sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":true}");
+            } else {
+              sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
             }
           }
         }
