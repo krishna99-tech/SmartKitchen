@@ -11,12 +11,12 @@
 #include "CommsManager.h"
 
 static void publishCalibrationStatus(const char* eventName, int scaleIdx, float factor = 0.0f) {
-  StaticJsonDocument<256> status;
+  StaticJsonDocument<1024> status;
   status["device"] = DEVICE_ID.c_str();
   status["event"] = eventName;
   status["sensorIndex"] = scaleIdx;
   if (factor > 0.0f) status["factor"] = factor;
-  char payload[256];
+  char payload[1024];
   serializeJson(status, payload);
   char topic[100];
   sprintf(topic, TOPIC_DATA, DEVICE_ID.c_str());
@@ -37,7 +37,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     }
   }
 
-  StaticJsonDocument<1024> doc;
+  StaticJsonDocument<2048> doc;
   if (deserializeJson(doc, message)) return;
 
   String action = doc["action"] | "";
@@ -65,8 +65,17 @@ void TaskNetwork(void* pvParameters) {
   if (ssid.length() > 0) {
     Serial.printf("Connecting to saved SSID: %s\n", ssid.c_str());
     WiFi.mode(WIFI_STA);
-    WiFi.begin(ssid.c_str(), pass.c_str());
+    if (pass.length() > 0) {
+      WiFi.begin(ssid.c_str(), pass.c_str());
+    } else {
+      WiFi.begin(ssid.c_str());
+    }
     lastWifiAttempt = millis();
+    
+    // Ensure Node A has the ID and isn't stuck on the provisioning screen
+    sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    sendCommandToNodeA("ui", "hide_provisioning", -1, "");
   } else {
     Serial.println("No saved Wi-Fi credentials. Enter BLE provisioning mode.");
     startProvisioning();
@@ -78,8 +87,26 @@ void TaskNetwork(void* pvParameters) {
       continue;
     }
 
-    if (WiFi.status() != WL_CONNECTED) {
-      if (millis() - lastWifiAttempt > 15000 || lastWifiAttempt == 0) {
+    static bool lastReportedWifiState = false;
+    bool currentWifiState = (WiFi.status() == WL_CONNECTED);
+    if (currentWifiState != lastReportedWifiState) {
+      lastReportedWifiState = currentWifiState;
+      if (currentWifiState) {
+        sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":true}");
+      } else {
+        sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
+      }
+    }
+
+    if (!currentWifiState) {
+      // If we've tried to connect for 15 seconds and failed, fallback to BLE provisioning
+      if (millis() - lastWifiAttempt > 25000 && lastWifiAttempt != 0) {
+        Serial.println("Wi-Fi connection failed or timed out. Entering BLE provisioning mode.");
+        startProvisioning();
+        lastWifiAttempt = millis(); // Reset attempt timer so we don't spam
+      }
+
+      if (lastWifiAttempt == 0) {
         // Reload credentials in case they changed during BLE provisioning
         Preferences prefs;
         prefs.begin("wifi", true);
@@ -90,7 +117,11 @@ void TaskNetwork(void* pvParameters) {
         if (ssid.length() > 0) {
           Serial.println("WiFi reconnecting using saved credentials...");
           WiFi.disconnect();
-          WiFi.begin(ssid.c_str(), pass.c_str());
+          if (pass.length() > 0) {
+            WiFi.begin(ssid.c_str(), pass.c_str());
+          } else {
+            WiFi.begin(ssid.c_str());
+          }
         }
         lastWifiAttempt = millis();
         timeSynced = false;
@@ -167,11 +198,11 @@ void TaskNetwork(void* pvParameters) {
         if (millis() - lastLivePublish >= 250) {
           lastLivePublish = millis();
           xSemaphoreTake(stateMutex, portMAX_DELAY);
-          StaticJsonDocument<512> liveDoc;
+          StaticJsonDocument<1024> liveDoc;
           for (int i = 0; i < NUM_SCALES; i++) {
             liveDoc["m" + String(i)] = currentWeight[i];
           }
-          char liveBuf[256];
+          char liveBuf[1024];
           serializeJson(liveDoc, liveBuf);
           char liveTopic[100];
           sprintf(liveTopic, "kitchen/live/%s", DEVICE_ID.c_str());
@@ -211,7 +242,7 @@ void TaskNetwork(void* pvParameters) {
             pub["event"] = "boot_sync";
           }
 
-          char jsonBuffer[256];
+          char jsonBuffer[1024];
           serializeJson(pub, jsonBuffer);
           char topicBuf[100];
           sprintf(topicBuf, TOPIC_DATA, DEVICE_ID.c_str());

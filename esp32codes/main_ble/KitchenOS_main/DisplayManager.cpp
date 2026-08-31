@@ -206,8 +206,8 @@ void drawPairingConfirm(char allNames[6][32]) {
   drawHeader("PAIRED!", NULL);
 
   tft.setFont(&FreeSans9pt7b);
-  const int yStart = 58;
-  const int rowH   = 30;
+  const int yStart = 40;
+  const int rowH   = 26;
   int drawn = 0;
 
   for (int i = 0; i < NUM_SCALES && drawn < 6; i++) {   // change 1 to 3 or 6 based on the usage of scales
@@ -246,7 +246,7 @@ void drawPairingConfirm(char allNames[6][32]) {
   tft.setFont();
   tft.setTextSize(1);
   tft.setTextColor(tft.color565(140, 200, 140));
-  tft.setCursor(30, 210);
+  tft.setCursor(20, 225);
   tft.print("All sensors connected successfully");
 }
 

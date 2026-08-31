@@ -4,6 +4,7 @@
 #include <BLE2902.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include "CommsManager.h"
 
 // ---- Config ----------------------------------------------------------------
 #define BUTTON_PIN        27      // active-low, wire button to GND this is for only for to updated the wifi creditionals
@@ -142,6 +143,7 @@ void startProvisioning() {
   delay(500); // Give Wi-Fi radio time to shut down completely
   BLEDevice::init(advName.c_str());
   BLEDevice::setMTU(512); // Pre-allocate MTU to prevent Android 133 connection crashes
+  sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
   sendCommandToNodeA("ui", "show_provisioning", -1, "");
   bleServer = BLEDevice::createServer();
   BLEService *service = bleServer->createService(PROV_SERVICE_UUID);
@@ -200,6 +202,7 @@ void handleProvisionButton() {
   if (pressed && !buttonHeld) {
     buttonHeld       = true;
     buttonPressStart = millis();
+    sendCommandToNodeA("ui", "wake", -1, ""); // Wake Node A display
   } else if (pressed && buttonHeld) {
     if (millis() - buttonPressStart >= HOLD_MS && !provisioningActive) {
       Serial.println("[BLE-Prov] Button held â€” entering provisioning mode.");

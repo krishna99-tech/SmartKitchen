@@ -8,6 +8,7 @@ void saveConfigToSPIFFS();
 void loadStateFromEEPROM();
 void saveStateToEEPROM();
 uint32_t nextSeq();
+void factoryReset();
 
 bool hasPermanentCerts();
 void savePermanentCerts(const String& cert, const String& key);

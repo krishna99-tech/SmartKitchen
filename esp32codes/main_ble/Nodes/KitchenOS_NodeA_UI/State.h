@@ -5,9 +5,14 @@
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include "Config.h"
+#include "MultiHX711.h"
+#include <Adafruit_GFX.h>
+#include <Adafruit_ILI9341.h>
 
 extern WiFiClientSecure wifiClient;
 extern PubSubClient mqttClient;
+extern MultiHX711 multiScale;
+extern Adafruit_ILI9341 tft;
 
 extern SemaphoreHandle_t stateMutex;
 extern SemaphoreHandle_t displayMutex;
@@ -52,6 +57,8 @@ extern UIState currentUIState;
 extern unsigned long uiStateTimeout;
 
 extern bool displayOn;
+extern bool isWifiConnected;
+extern bool forceRedraw;
 extern float lastWeight;
 extern unsigned long lastActivityTime;
 extern float calibration_factors[NUM_SCALES]; // per‑scale factors

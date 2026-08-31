@@ -5,14 +5,15 @@
 
 extern String DEVICE_ID;
 
-#define NUM_SCALES 1
-// constexpr int NUM_SCALES = 3; // removed duplicate definition; macro is used throughout
+#define NUM_SCALES 6
+
 const int LOADCELL_DT1_PIN = 4;
-//const int LOADCELL_DT2_PIN = 16;
-//const int LOADCELL_DT3_PIN = 17;
-//const int LOADCELL_DT4_PIN = 33;
-//const int LOADCELL_DT5_PIN = 13;
-//const int LOADCELL_DT6_PIN = 14;
+// WARNING: Do NOT use pins 16 and 17 as they are used for Serial2 communication with Node B!
+const int LOADCELL_DT2_PIN = 33;
+const int LOADCELL_DT3_PIN = 13;
+const int LOADCELL_DT4_PIN = 14;
+const int LOADCELL_DT5_PIN = 26;
+const int LOADCELL_DT6_PIN = 27;
 const int LOADCELL_SCK_PIN = 32;
 
 // TFT SPI Pins
