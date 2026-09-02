@@ -13,4 +13,5 @@ bool enqueueMqttPublish(const char* topic, const char* payload);
 
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length);
 void TaskNetwork(void* pvParameters);
+void beepBuzzerTask(void* pvParameters);
 #endif

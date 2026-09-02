@@ -6,6 +6,7 @@
 
 // Custom Fonts
 #include <Fonts/FreeSans9pt7b.h>
+#include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans12pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold18pt7b.h>
@@ -99,9 +100,21 @@ void drawLogoFullScreen() {
 
 void drawHeader(const char* title, const char* subtitle) {
   tft.fillRoundRect(2, 2, 316, 38, 5, COLOR_HEADER);
+  
   tft.setFont(&FreeSansBold12pt7b);
+  int16_t x1, y1;
+  uint16_t w, h;
+  tft.getTextBounds(title, 0, 26, &x1, &y1, &w, &h);
+  
+  // Available width is up to x=265 (Wi-Fi symbol is at x=290)
+  if (w > 250) {
+    tft.setFont(&FreeSansBold9pt7b);
+    tft.getTextBounds(title, 0, 26, &x1, &y1, &w, &h);
+  }
+  
   tft.setTextColor(COLOR_TEXT);
-  tft.setCursor(55, 26);
+  int startX = max(10, (265 - (int)w) / 2);
+  tft.setCursor(startX, 26);
   tft.print(title);
   (void)subtitle; // reserved for future use
 }
@@ -391,23 +404,13 @@ void TaskDisplay(void* pvParameters) {
       weights[i] = lastConsumedWeights[i];
     }
 
-    // Footer strings - Use local NTP time instead of stale backend timestamps
-    char dayStr[10] = "--";
-    char timeStr[10] = "--:--";
-    
-    time_t now;
-    time(&now);
-    if (now > 1600000000) {
-      struct tm timeinfo;
-      localtime_r(&now, &timeinfo);
-      const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-      snprintf(dayStr, sizeof(dayStr), "%s %d", months[timeinfo.tm_mon], timeinfo.tm_mday);
-      int hr = timeinfo.tm_hour;
-      const char* ampm = hr >= 12 ? "PM" : "AM";
-      if (hr > 12) hr -= 12;
-      if (hr == 0) hr = 12;
-      snprintf(timeStr, sizeof(timeStr), "%d:%02d %s", hr, timeinfo.tm_min, ampm);
-    }
+    // Footer strings - Use backend timestamps because Node A doesn't have Wi-Fi for NTP
+    char dayStr[10];
+    char timeStr[10];
+    strncpy(dayStr, oledLastConsumedDay, 9);
+    dayStr[9] = '\0';
+    strncpy(timeStr, oledLastConsumedTime, 9);
+    timeStr[9] = '\0';
 
     // True only when ALL active sensors have been tared at least once
     bool tared = true;
@@ -491,7 +494,12 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Change detection ──
-    bool uiChanged = (ui != lastUI) || taredChanged;
+    bool uiChanged = (ui != lastUI) || taredChanged || forceRedraw;
+    if (forceRedraw) {
+      xSemaphoreTake(stateMutex, portMAX_DELAY);
+      forceRedraw = false;
+      xSemaphoreGive(stateMutex);
+    }
     if (uiChanged) {
       lastUI   = ui;
       lastWifi = (wl_status_t)255;           // force Wi-Fi icon redraw
@@ -534,29 +542,30 @@ void TaskDisplay(void* pvParameters) {
           drawHeader("WAITING TARE", NULL);
           tft.setFont(&FreeSans12pt7b);
           tft.setTextColor(COLOR_ACCENT);
-          tft.setCursor(10, 80);
+          tft.setCursor(10, 66);
           tft.print("Tare via App:");
 
           // List which sensors still need taring
           tft.setFont(&FreeSans9pt7b);
-          int yPos = 110;
+          int yPos = 90;
           for (int i = 0; i < NUM_SCALES; i++) {
             String nStr = String(names[i]);
             String defStr = "Sensor " + String(i);
             bool isActive = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0);
             if (isActive && !localTared[i]) {
-              tft.setTextColor(COLOR_ERROR);
               tft.setCursor(20, yPos);
-              tft.print("\xF7 ");  // bullet
+              tft.setTextColor(COLOR_ACCENT);
+              tft.print("S"); tft.print(i + 1); tft.print(": ");
+              tft.setTextColor(COLOR_ERROR);
               tft.print(names[i]);
-              yPos += 25;
+              yPos += 21;
             }
           }
 
           tft.setFont();
           tft.setTextSize(1);
           tft.setTextColor(tft.color565(140, 200, 140));
-          tft.setCursor(30, 210);
+          tft.setCursor(20, 224);
           tft.print("Open the app and tare each sensor");
         }
 
@@ -583,10 +592,10 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Wi-Fi icon (only redrawn when status changes) ──
-    wl_status_t currentWifi = WiFi.status();
-    if (currentWifi != lastWifi || uiChanged) {
-      lastWifi = currentWifi;
-      drawWiFiSymbol(currentWifi == WL_CONNECTED, 290, 20);
+    static bool lastWifiState = false;
+    if (isWifiConnected != lastWifiState || uiChanged) {
+      lastWifiState = isWifiConnected;
+      drawWiFiSymbol(isWifiConnected, 290, 20);
     }
 
     xSemaphoreGive(displayMutex);

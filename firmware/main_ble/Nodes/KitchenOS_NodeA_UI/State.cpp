@@ -33,6 +33,8 @@ bool scaleIsStable[NUM_SCALES] = {false};
 
 char lastTaredMaterial[32] = "Container";
 char cloudAlertMessage[128] = "";
+char sensorAlertMessage[NUM_SCALES][128] = {""};
+bool hasSensorAlert[NUM_SCALES] = {false};
 
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
