@@ -23,6 +23,16 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   mqttClient.publish(topic, payload);
 }
 
+void beepBuzzerTask(void* pvParameters) {
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(BUZZER_PIN, HIGH);
+    vTaskDelay(pdMS_TO_TICKS(150));
+    digitalWrite(BUZZER_PIN, LOW);
+    vTaskDelay(pdMS_TO_TICKS(150));
+  }
+  vTaskDelete(NULL);
+}
+
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
   char* payloadStr = new char[length + 1];
   memcpy(payloadStr, payload, length);
@@ -44,6 +54,11 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
   if (action != "") {
     // Forward the action and full JSON message to Node A for hardware processing
     sendCommandToNodeA("mqtt_action", action, -1, message);
+
+    // If it's a limit alert, trigger the buzzer
+    if (action == "alert") {
+      xTaskCreate(beepBuzzerTask, "BeepBuzzer", 1024, NULL, 1, NULL);
+    }
   }
 
 

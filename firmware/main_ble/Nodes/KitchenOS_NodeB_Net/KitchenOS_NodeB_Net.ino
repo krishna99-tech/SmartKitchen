@@ -9,6 +9,8 @@
 
 void setup() {
   Serial.begin(115200);
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
   Serial.println("KitchenOS Node B (Network & Gateway) Booting...");
 
   // Generate reliable unique DEVICE_ID from hardware MAC

@@ -99,9 +99,21 @@ void drawLogoFullScreen() {
 
 void drawHeader(const char* title, const char* subtitle) {
   tft.fillRoundRect(2, 2, 316, 38, 5, COLOR_HEADER);
+  
   tft.setFont(&FreeSansBold12pt7b);
+  int16_t x1, y1;
+  uint16_t w, h;
+  tft.getTextBounds(title, 0, 26, &x1, &y1, &w, &h);
+  
+  // Available width is up to x=265 (Wi-Fi symbol is at x=290)
+  if (w > 250) {
+    tft.setFont(&FreeSansBold9pt7b);
+    tft.getTextBounds(title, 0, 26, &x1, &y1, &w, &h);
+  }
+  
   tft.setTextColor(COLOR_TEXT);
-  tft.setCursor(55, 26);
+  int startX = max(10, (265 - (int)w) / 2);
+  tft.setCursor(startX, 26);
   tft.print(title);
   (void)subtitle; // reserved for future use
 }
@@ -391,13 +403,23 @@ void TaskDisplay(void* pvParameters) {
       weights[i] = lastConsumedWeights[i];
     }
 
-    // Footer strings - Use backend timestamps because Node A doesn't have Wi-Fi for NTP
-    char dayStr[10];
-    char timeStr[10];
-    strncpy(dayStr, oledLastConsumedDay, 9);
-    dayStr[9] = '\0';
-    strncpy(timeStr, oledLastConsumedTime, 9);
-    timeStr[9] = '\0';
+    // Footer strings - Use local NTP time instead of stale backend timestamps
+    char dayStr[10] = "--";
+    char timeStr[10] = "--:--";
+    
+    time_t now;
+    time(&now);
+    if (now > 1600000000) {
+      struct tm timeinfo;
+      localtime_r(&now, &timeinfo);
+      const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+      snprintf(dayStr, sizeof(dayStr), "%s %d", months[timeinfo.tm_mon], timeinfo.tm_mday);
+      int hr = timeinfo.tm_hour;
+      const char* ampm = hr >= 12 ? "PM" : "AM";
+      if (hr > 12) hr -= 12;
+      if (hr == 0) hr = 12;
+      snprintf(timeStr, sizeof(timeStr), "%d:%02d %s", hr, timeinfo.tm_min, ampm);
+    }
 
     // True only when ALL active sensors have been tared at least once
     bool tared = true;
@@ -481,12 +503,7 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Change detection ──
-    bool uiChanged = (ui != lastUI) || taredChanged || forceRedraw;
-    if (forceRedraw) {
-      xSemaphoreTake(stateMutex, portMAX_DELAY);
-      forceRedraw = false;
-      xSemaphoreGive(stateMutex);
-    }
+    bool uiChanged = (ui != lastUI) || taredChanged;
     if (uiChanged) {
       lastUI   = ui;
       lastWifi = (wl_status_t)255;           // force Wi-Fi icon redraw
@@ -578,10 +595,10 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Wi-Fi icon (only redrawn when status changes) ──
-    static bool lastWifiState = false;
-    if (isWifiConnected != lastWifiState || uiChanged) {
-      lastWifiState = isWifiConnected;
-      drawWiFiSymbol(isWifiConnected, 290, 20);
+    wl_status_t currentWifi = WiFi.status();
+    if (currentWifi != lastWifi || uiChanged) {
+      lastWifi = currentWifi;
+      drawWiFiSymbol(currentWifi == WL_CONNECTED, 290, 20);
     }
 
     xSemaphoreGive(displayMutex);

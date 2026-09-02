@@ -7,14 +7,14 @@ extern String DEVICE_ID;
 
 #define NUM_SCALES 6
 
-const int LOADCELL_DT1_PIN = 4;
+const int LOADCELL_DT1_PIN = 14; // 4
 // WARNING: Do NOT use pins 16 and 17 as they are used for Serial2 communication with Node B!
-const int LOADCELL_DT2_PIN = 33;
-const int LOADCELL_DT3_PIN = 13;
-const int LOADCELL_DT4_PIN = 14;
-const int LOADCELL_DT5_PIN = 26;
-const int LOADCELL_DT6_PIN = 27;
-const int LOADCELL_SCK_PIN = 32;
+const int LOADCELL_DT2_PIN = 26; // 33 
+const int LOADCELL_DT3_PIN = 27; // 13
+const int LOADCELL_DT4_PIN = 4; // 14
+const int LOADCELL_DT5_PIN = 33; // 26
+const int LOADCELL_DT6_PIN = 13; // 27
+const int LOADCELL_SCK_PIN = 32; // 32
 
 // TFT SPI Pins
 #define TFT_MOSI 23
@@ -35,7 +35,7 @@ constexpr int ADDR_CAL_FACTORS = 80;         // Was 50.
 constexpr int ADDR_EEPROM_VERSION = 510;
 constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 
-constexpr float MIN_EVENT_DELTA = 2.0;
+constexpr float MIN_EVENT_DELTA = 1.5;
 constexpr float MAX_REASONABLE_DELTA = 2000.0;
 constexpr float STABILITY_THRESHOLD = 5.0;
 constexpr int STABILITY_SAMPLES = 8;

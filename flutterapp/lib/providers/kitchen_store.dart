@@ -291,6 +291,7 @@ class KitchenStore extends ChangeNotifier {
       if (token != null) {
         await api.unregisterFcmToken(token);
       }
+      await FirebaseMessaging.instance.deleteToken();
     } catch (e) {
       debugPrint('[FCM] Error unregistering token on logout: $e');
     }
@@ -745,6 +746,7 @@ class KitchenStore extends ChangeNotifier {
 
   // ── FCM push ──────────────────────────────────────────────────────────────
   StreamSubscription<RemoteMessage>? _fcmSub;
+  StreamSubscription<String>? _fcmTokenSub;
   
 
   Future<void> _setupFcm() async {
@@ -759,6 +761,11 @@ class KitchenStore extends ChangeNotifier {
           _notify(b, type, title: t, showPush: true);
         }
       });
+
+      _fcmTokenSub ??= FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
+        api.registerFcmToken(newToken);
+      });
+
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null) {
         await api.registerFcmToken(token);
@@ -772,6 +779,7 @@ class KitchenStore extends ChangeNotifier {
   void dispose() {
     _liveReadingSub?.cancel();
     _fcmSub?.cancel();
+    _fcmTokenSub?.cancel();
     api.dispose();
     super.dispose();
   }

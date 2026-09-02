@@ -49,6 +49,8 @@ extern bool scaleIsStable[NUM_SCALES];
 
 extern char lastTaredMaterial[32];
 extern char cloudAlertMessage[128];
+extern char sensorAlertMessage[NUM_SCALES][128];
+extern bool hasSensorAlert[NUM_SCALES];
 
 enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION,    UI_CLOUD_ALERT,
     UI_CALIBRATING,

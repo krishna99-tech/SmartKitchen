@@ -3,6 +3,7 @@
 #include "State.h"
 #include "Config.h"
 #include "StorageManager.h"
+#include "DisplayManager.h"
 
 enum ScaleState {
     STATE_IDLE,
@@ -46,6 +47,8 @@ void TaskSensor(void* pvParameters) {
     float raw_readings[NUM_SCALES] = {0};
     multiScale.get_units(raw_readings, 1);
 
+    bool triggerAlert = false;
+
     for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
       if (sIdx >= enabledScales) continue;
       if (calibrating[sIdx]) continue;
@@ -83,7 +86,7 @@ void TaskSensor(void* pvParameters) {
       }
       float rawAvg = (count > 0) ? (sum / count) : raw;
 
-      const float HYSTERESIS = 1.5;
+      const float HYSTERESIS = 0.5;
       if (abs(rawAvg - currentWeight[sIdx]) > HYSTERESIS) {
         currentWeight[sIdx] = rawAvg;
       }
@@ -96,6 +99,13 @@ void TaskSensor(void* pvParameters) {
       }
       scaleIsStable[sIdx] = stableNow;
 
+      if (currentState[sIdx] != STATE_REMOVED && actualWeight < MIN_WEIGHT_THRESHOLD) {
+        if (hasSensorAlert[sIdx]) {
+          strcpy(cloudAlertMessage, sensorAlertMessage[sIdx]);
+          triggerAlert = true;
+        }
+      }
+
       // ────────────────────────────────────────────────────────────────────────
       // EXPLICIT STATE MACHINE
       // ────────────────────────────────────────────────────────────────────────
@@ -105,6 +115,10 @@ void TaskSensor(void* pvParameters) {
             currentState[sIdx] = STATE_REMOVED;
           } else if (!stableNow) {
             currentState[sIdx] = STATE_UNSTABLE;
+          } else if (abs(actualWeight - lastStableWeight[sIdx]) >= MIN_EVENT_DELTA) {
+            // If the weight shifted smoothly by more than the event delta without triggering instability
+            currentState[sIdx] = STATE_WAIT_STABLE;
+            stableTimestamp[sIdx] = millis();
           } else {
             // Creep Compensation (Auto-Zero Tracking)
             if (millis() - idleStartTime[sIdx] > 60000) {
@@ -168,5 +182,10 @@ void TaskSensor(void* pvParameters) {
     }
 
     xSemaphoreGive(stateMutex);
+
+    if (triggerAlert) {
+      Serial2.println("{\"type\":\"trigger_buzzer\"}");
+      setUIState(UI_CLOUD_ALERT, 10000);
+    }
   }
 }

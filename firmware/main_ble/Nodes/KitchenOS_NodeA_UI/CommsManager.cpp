@@ -291,11 +291,30 @@ void TaskCommsA(void *pvParameters) {
                 sendMqttStatus("tared");
               }
               else if (action == "alert") {
-                String altMsg = mqttDoc["message"] | "Cloud Alert!";
+                String altMsg = mqttDoc["message"] | "";
+                int sIdx = mqttDoc["sensorIndex"] | -1;
+                bool showGlobal = false;
+                
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
-                altMsg.toCharArray(cloudAlertMessage, 128);
+                if (sIdx >= 0 && sIdx < NUM_SCALES) {
+                  if (altMsg.length() == 0 || altMsg == "clear") {
+                    hasSensorAlert[sIdx] = false;
+                    sensorAlertMessage[sIdx][0] = '\0';
+                  } else {
+                    hasSensorAlert[sIdx] = true;
+                    altMsg.toCharArray(sensorAlertMessage[sIdx], 128);
+                    altMsg.toCharArray(cloudAlertMessage, 128);
+                    showGlobal = true;
+                  }
+                } else if (altMsg.length() > 0 && altMsg != "clear") {
+                  altMsg.toCharArray(cloudAlertMessage, 128);
+                  showGlobal = true;
+                }
                 xSemaphoreGive(stateMutex);
-                setUIState(UI_CLOUD_ALERT, 10000);
+
+                if (showGlobal) {
+                  setUIState(UI_CLOUD_ALERT, 10000);
+                }
               }
               else if (action == "sync") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);

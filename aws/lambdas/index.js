@@ -136,7 +136,8 @@ async function handleAppSyncRequest(event) {
             // Push alert to the physical ESP32 device via MQTT
             await sendMqtt(`kitchen/${args.deviceId}/commands`, {
                 action: 'alert',
-                message: args.message
+                message: args.message,
+                sensorIndex: args.sensorIndex !== undefined ? args.sensorIndex : -1
             });
             return {
                 deviceId: args.deviceId,
@@ -327,7 +328,7 @@ async function handleIotEvent(event) {
                 } else if (isTare) {
                     type = 'tare';
                     amount = 0;
-                } else if (absoluteDelta >= 2.0) {
+                } else if (absoluteDelta >= 1.5) { //2.0
                     amount = Math.round(absoluteDelta * 10) / 10;
                     if (delta < 0) {
                         type = 'consumption';
@@ -507,7 +508,8 @@ async function handleIotEvent(event) {
                     topic: `kitchen/${deviceId}/commands`,
                     payload: Buffer.from(JSON.stringify({
                         action: "alert",
-                        message: `${line1}${material} by ${excess}g`
+                        message: `${line1}${material} by ${excess}g`,
+                        sensorIndex: sIdx
                     }))
                 }));
             }
