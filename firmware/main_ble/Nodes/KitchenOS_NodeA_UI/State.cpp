@@ -47,4 +47,5 @@ unsigned long lastActivityTime = 0; // MUST be set to millis() in setup()
 float calibration_factors[NUM_SCALES] = {198.60}; // per‑scale factors
 bool calibrationActive[NUM_SCALES] = {false};
 int calibratingScaleIndex = -1;
+int taringScaleIndex = -1;
 long calibration_raw_zero[NUM_SCALES] = {0};

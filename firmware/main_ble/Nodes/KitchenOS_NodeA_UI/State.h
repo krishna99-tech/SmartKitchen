@@ -54,7 +54,8 @@ extern bool hasSensorAlert[NUM_SCALES];
 
 enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION,    UI_CLOUD_ALERT,
     UI_CALIBRATING,
-    UI_CALIBRATION_DONE };
+    UI_CALIBRATION_DONE,
+    UI_TARE_PROMPT };
 extern UIState currentUIState;
 extern unsigned long uiStateTimeout;
 
@@ -65,6 +66,7 @@ extern float lastWeight;
 extern unsigned long lastActivityTime;
 extern float calibration_factors[NUM_SCALES]; // per‑scale factors
 extern int calibratingScaleIndex; // -1 = none, otherwise 0..NUM_SCALES‑1
+extern int taringScaleIndex;
 extern long calibration_raw_zero[NUM_SCALES]; // temporary zero reading during calibration
 extern bool calibrationActive[NUM_SCALES];
 

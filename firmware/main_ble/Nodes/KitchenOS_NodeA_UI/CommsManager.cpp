@@ -140,7 +140,15 @@ void TaskCommsA(void *pvParameters) {
             if (!deserializeJson(mqttDoc, message)) {
               String action = mqttDoc["action"] | "";
               
-              if (action.startsWith("calib_start_")) {
+              if (action.startsWith("tare_start_")) {
+                int sIdx = action.substring(11).toInt();
+                if (sIdx >= 0 && sIdx < activeScaleCount) {
+                  xSemaphoreTake(stateMutex, portMAX_DELAY);
+                  taringScaleIndex = sIdx;
+                  xSemaphoreGive(stateMutex);
+                  setUIState(UI_TARE_PROMPT, 0); // show prompt indefinitely until Tare is pressed
+                }
+              } else if (action.startsWith("calib_start_")) {
                 int sIdx = action.substring(12).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -306,6 +314,12 @@ void TaskCommsA(void *pvParameters) {
                     altMsg.toCharArray(cloudAlertMessage, 128);
                     showGlobal = true;
                   }
+                } else if (altMsg == "clear") {
+                  for (int i = 0; i < NUM_SCALES; i++) {
+                    hasSensorAlert[i] = false;
+                    sensorAlertMessage[i][0] = '\0';
+                  }
+                  cloudAlertMessage[0] = '\0';
                 } else if (altMsg.length() > 0 && altMsg != "clear") {
                   altMsg.toCharArray(cloudAlertMessage, 128);
                   showGlobal = true;

@@ -34,8 +34,10 @@ class _ActivityTabState extends State<ActivityTab> {
     
     double? consumed;
     double? refilled;
+    List<String> allMaterials = [];
     
     if (store.activityAsync case AsyncData(value: final events)) {
+      allMaterials = events.map((e) => e.material).toSet().toList();
       List<KEvent> filtered = _filterMaterial == null
           ? events
           : events.where((e) => e.material == _filterMaterial).toList();
@@ -65,123 +67,124 @@ class _ActivityTabState extends State<ActivityTab> {
         onRefresh: () => store.loadActivity(range: _range),
         color: kFigmaTerracotta,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            // Immersive Header with Dashboard Stats
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + 16.h,
-                bottom: 64.h,
-                left: 24.w,
-                right: 24.w,
+        child: CustomScrollView(
+          slivers: [
+            // Immersive Header with Dashboard Stats (Pinned to Top)
+            SliverAppBar(
+              pinned: true,
+              expandedHeight: 260.h,
+              toolbarHeight: 64.h,
+              collapsedHeight: 64.h,
+              backgroundColor: kFigmaTerracotta,
+              elevation: 0,
+              title: Text(
+                'Activity Feed',
+                style: GoogleFonts.fraunces(
+                  fontSize: 24.sp,
+                  fontWeight: FontWeight.w800,
+                  color: kFigmaWhite,
+                  letterSpacing: -0.5,
+                ),
               ),
-              decoration: BoxDecoration(
-                color: kFigmaTerracotta,
+              centerTitle: false,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(32.r),
                   bottomRight: Radius.circular(32.r),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: kFigmaTerracotta.withValues(alpha: 0.25),
-                    blurRadius: 16, offset: const Offset(0, 8),
-                  ),
-                ],
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Activity Feed',
-                    style: GoogleFonts.fraunces(
-                      fontSize: 28.sp,
-                      fontWeight: FontWeight.w800,
-                      color: kFigmaWhite,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  SizedBox(height: 24.h),
-                  if (consumed != null && refilled != null)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: EdgeInsets.all(16.w),
-                            decoration: BoxDecoration(
-                              color: kFigmaWhite.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(16.r),
-                              border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+              flexibleSpace: FlexibleSpaceBar(
+                background: SafeArea(
+                  bottom: false,
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: 76.h, // Push down past the AppBar title
+                        bottom: 32.h,
+                        left: 24.w,
+                        right: 24.w,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (consumed != null && refilled != null)
+                            Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.restaurant, color: kFigmaWhite, size: 16.sp),
-                                    SizedBox(width: 8.w),
-                                    Text('Consumed', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
-                                  ],
+                                Expanded(
+                                  child: Container(
+                                    padding: EdgeInsets.all(16.w),
+                                    decoration: BoxDecoration(
+                                      color: kFigmaWhite.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(16.r),
+                                      border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(Icons.restaurant, color: kFigmaWhite, size: 16.sp),
+                                            SizedBox(width: 8.w),
+                                            Text('Consumed', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
+                                          ],
+                                        ),
+                                        SizedBox(height: 8.h),
+                                        Text(
+                                          formatWeight(consumed, compact: true),
+                                          style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                SizedBox(height: 8.h),
-                                Text(
-                                  formatWeight(consumed, compact: true),
-                                  style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
+                                SizedBox(width: 16.w),
+                                Expanded(
+                                  child: Container(
+                                    padding: EdgeInsets.all(16.w),
+                                    decoration: BoxDecoration(
+                                      color: kFigmaWhite.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(16.r),
+                                      border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(Icons.shopping_basket, color: kFigmaWhite, size: 16.sp),
+                                            SizedBox(width: 8.w),
+                                            Text('Refilled', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
+                                          ],
+                                        ),
+                                        SizedBox(height: 8.h),
+                                        Text(
+                                          formatWeight(refilled, compact: true),
+                                          style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                        ),
-                        SizedBox(width: 16.w),
-                        Expanded(
-                          child: Container(
-                            padding: EdgeInsets.all(16.w),
-                            decoration: BoxDecoration(
-                              color: kFigmaWhite.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(16.r),
-                              border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.shopping_basket, color: kFigmaWhite, size: 16.sp),
-                                    SizedBox(width: 8.w),
-                                    Text('Refilled', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
-                                  ],
-                                ),
-                                SizedBox(height: 8.h),
-                                Text(
-                                  formatWeight(refilled, compact: true),
-                                  style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                ],
-              ),
-            ),
-            
-            // The Cards Container (List of activities overlapping the header)
-            Transform.translate(
-              offset: Offset(0, -32.h),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(32.r),
-                    topRight: Radius.circular(32.r),
                   ),
                 ),
-                child: Padding(
-                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 24.h),
+              ),
+            ),
+            // Sticky Tabs Container
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _StickyTabBarDelegate(
+                height: allMaterials.length > 1 ? 120.h : 64.h,
+                child: Container(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 16.h),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _RangePicker(
                         selected: _range,
@@ -190,11 +193,40 @@ class _ActivityTabState extends State<ActivityTab> {
                           store.loadActivity(range: r);
                         },
                       ),
-                      SizedBox(height: 16.h),
-                      ..._buildContent(context, store),
+                      if (allMaterials.length > 1) ...[
+                        SizedBox(height: 12.h),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _FilterChip(
+                                label: 'All',
+                                selected: _filterMaterial == null,
+                                onTap: () => setState(() => _filterMaterial = null)
+                              ),
+                              ...allMaterials.map((m) => Padding(
+                                padding: EdgeInsets.only(left: 6.w),
+                                child: _FilterChip(
+                                  label: m,
+                                  selected: _filterMaterial == m,
+                                  onTap: () => setState(() => _filterMaterial = _filterMaterial == m ? null : m),
+                                ),
+                              )),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
+              ),
+            ),
+
+            // The Activity Cards Container
+            SliverPadding(
+              padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 16.h, bottom: 64.h),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate(_buildContent(context, store)),
               ),
             ),
           ],
@@ -223,33 +255,6 @@ class _ActivityTabState extends State<ActivityTab> {
         ));
 
       case AsyncData(value: final events):
-        // Material filter chips
-        final materials = events.map((e) => e.material).toSet().toList();
-        if (materials.length > 1) {
-          widgets.add(SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FilterChip(
-                  label: 'All',
-                  selected: _filterMaterial == null,
-                  onTap: () => setState(() => _filterMaterial = null)
-                ),
-                ...materials.map((m) => Padding(
-                  padding: EdgeInsets.only(left: 6.w),
-                  child: _FilterChip(
-                    label: m,
-                    selected: _filterMaterial == m,
-                    onTap: () => setState(() =>
-                        _filterMaterial = _filterMaterial == m ? null : m),
-                  ),
-                )),
-              ],
-            ),
-          ));
-          widgets.add(SizedBox(height: 16.h));
-        }
-
         // Apply material filter
         List<KEvent> filtered = _filterMaterial == null
             ? events
@@ -431,5 +436,27 @@ class _RangePicker extends StatelessWidget {
         }).toList(),
       ),
     );
+  }
+}
+
+class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final Widget child;
+  final double height;
+
+  _StickyTabBarDelegate({required this.child, required this.height});
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return child;
+  }
+
+  @override
+  bool shouldRebuild(covariant _StickyTabBarDelegate oldDelegate) {
+    return oldDelegate.height != height || oldDelegate.child != child;
   }
 }

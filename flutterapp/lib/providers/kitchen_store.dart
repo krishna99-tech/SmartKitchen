@@ -197,8 +197,8 @@ class KitchenStore extends ChangeNotifier {
         final title = reading.type == 'tare' ? 'Device Zeroed' : '$action $material';
         final body = reading.type == 'tare' ? 'The device was zeroed (Tared).' : '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
         
-        // Add to internal notifications feed and show system push
-        _notify(body, 'info', title: title, showPush: true);
+        // Add to internal notifications feed but do NOT show system push (prevents double push with FCM)
+        _notify(body, 'info', title: title, showPush: false);
         
         // Mutate activity locally
         if (_activity case AsyncData(value: final list)) {
@@ -547,6 +547,16 @@ class KitchenStore extends ChangeNotifier {
       _loadInventory(),
       _loadConsumption('week'),
     ]);
+  }
+
+  Future<void> tareStartDevice([String? deviceId, String slotId = 'd0']) async {
+    final id = deviceId ?? _activeDeviceId;
+    if (id == null) return;
+    try {
+      await api.sendDeviceCommand(id, 'tare_start_$slotId');
+    } catch (e) {
+      debugPrint('Failed to send tare_start: $e');
+    }
   }
 
   Future<void> tareDevice([String? deviceId, String slotId = 'd0']) async {

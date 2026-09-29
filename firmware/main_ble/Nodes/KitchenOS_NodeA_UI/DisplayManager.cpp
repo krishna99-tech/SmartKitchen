@@ -184,6 +184,30 @@ void drawCalibrating(int scaleIdx, const char* step) {
   drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
 }
 
+void drawTarePrompt(int scaleIdx) {
+  tft.fillScreen(COLOR_BG);
+  char header[32];
+  snprintf(header, sizeof(header), "TARING SCALE %d", scaleIdx + 1);
+  drawHeader(header, NULL);
+  tft.setFont(&FreeSans12pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  const char* step = "Empty the container";
+  int len = strlen(step);
+  int x = max(10, (320 - len * 9) / 2);
+  tft.setCursor(x, 100);
+  tft.print(step);
+  
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(150, 150, 150));
+  const char* sub = "Tap Tare in App when empty";
+  len = strlen(sub);
+  x = max(10, (320 - len * 8) / 2);
+  tft.setCursor(x, 140);
+  tft.print(sub);
+  
+  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
+}
+
 void drawCalibrationDone(int scaleIdx, float factor) {
   tft.fillScreen(COLOR_BG);
   drawHeader("CALIBRATION DONE", NULL);
@@ -522,6 +546,9 @@ void TaskDisplay(void* pvParameters) {
 
     } else if (ui == UI_CLOUD_ALERT) {
       if (uiChanged) drawCloudAlert(cloudAlertMessage);
+
+    } else if (ui == UI_TARE_PROMPT) {
+      if (uiChanged) drawTarePrompt(taringScaleIndex);
 
     } else if (ui == UI_CALIBRATING) {
       if (uiChanged) drawCalibrating(calibratingScaleIndex, "Follow app instructions");

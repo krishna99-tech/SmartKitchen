@@ -19,16 +19,35 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
   String? _syncingSlot;
 
   Future<void> _handleSync(String slotId) async {
-    setState(() => _syncingSlot = slotId);
     final store = context.read<KitchenStore>();
     
-    // First tare the scale
+    // Step 1: Send tare_start to wake up OLED with prompt
+    await store.tareStartDevice(widget.device.id, slotId);
+
+    // Step 2: Show dialog in app to confirm
+    if (!mounted) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Empty Container?'),
+        content: const Text('Please remove all contents from the container, then tap Confirm to tare.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm & Tare')),
+        ]
+      )
+    );
+
+    if (confirm != true) return;
+
+    if (mounted) setState(() => _syncingSlot = slotId);
+    
+    // Step 3: Send actual tare
     debugPrint('====== [KITCHEN OS] SENDING TARE CMD FOR SENSOR: $slotId ======');
     await store.tareDevice(widget.device.id, slotId);
     
     if (mounted) {
       setState(() => _syncingSlot = null);
-      // We don't automatically pop here in case there are multiple sensors to tare.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Tare command sent!')),
       );

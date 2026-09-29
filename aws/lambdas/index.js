@@ -499,6 +499,16 @@ async function handleIotEvent(event) {
 
             await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
 
+            if (resetWeek) {
+                await iotClient.send(new PublishCommand({
+                    topic: `kitchen/${deviceId}/commands`,
+                    payload: Buffer.from(JSON.stringify({
+                        action: "alert",
+                        message: "clear"
+                    }))
+                }));
+            }
+
             if (isConsumption && currentWeeklyLimit > 0 && updatedInventory.consumedThisWeek > currentWeeklyLimit) {
                 // The ESP32's drawCloudAlert splits blindly at 18 characters.
                 // We pad the first line to exactly 18 chars so the material name starts cleanly on line 2.
