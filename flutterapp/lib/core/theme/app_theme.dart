@@ -114,8 +114,8 @@ ThemeData buildLightTheme() {
       foregroundColor: kFigmaCharcoal,
       iconTheme: const IconThemeData(color: kFigmaCharcoal, size: 22),
       titleTextStyle: GoogleFonts.fraunces(
-        fontSize: 22, fontWeight: FontWeight.w600,
-        color: kFigmaCharcoal, letterSpacing: -0.3,
+        fontSize: 20, fontWeight: FontWeight.w700,
+        color: kFigmaCharcoal, letterSpacing: -0.5,
       ),
       centerTitle: false,
     ),
@@ -289,8 +289,8 @@ ThemeData buildDarkTheme() {
       foregroundColor: kFigmaWhite,
       iconTheme: const IconThemeData(color: kFigmaWhite, size: 22),
       titleTextStyle: GoogleFonts.fraunces(
-        fontSize: 22, fontWeight: FontWeight.w600,
-        color: kFigmaWhite, letterSpacing: -0.3,
+        fontSize: 20, fontWeight: FontWeight.w700,
+        color: kFigmaWhite, letterSpacing: -0.5,
       ),
       centerTitle: false,
     ),

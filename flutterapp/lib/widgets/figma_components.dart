@@ -510,12 +510,7 @@ class FigmaSectionHeader extends StatelessWidget {
         children: [
           Text(
             title,
-            style: GoogleFonts.fraunces(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: isDark ? kFigmaWhite : kFigmaCharcoal,
-              letterSpacing: -0.3,
-            ),
+            style: kSectionHeaderStyle(isDark: isDark, fontSize: 18),
           ),
           if (action != null && onAction != null)
             GestureDetector(

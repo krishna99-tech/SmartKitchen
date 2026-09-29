@@ -21,8 +21,9 @@ import 'services/auth_service.dart';
 import 'services/api_client.dart';
 import 'services/notification_service.dart';
 import 'screens/root_screen.dart';
-import 'amplifyconfiguration.dart';
+import 'screens/splash_screen.dart';
 import 'screens/auth_screen.dart';
+import 'amplifyconfiguration.dart';
 
 // ── FCM background handler (must be top-level) ────────────────────────────────
 @pragma('vm:entry-point')
@@ -158,19 +159,20 @@ class _KitchenOSAppState extends State<KitchenOSApp> {
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
 
-    return Authenticator(
-      authenticatorBuilder: customAuthBuilder,
-      child: ScreenUtilInit(
-        designSize: const Size(520, 1125),
+    return ScreenUtilInit(
+      designSize: const Size(520, 1125),
         minTextAdapt: true,
         splitScreenMode: true,
-        builder: (context, child) {
-          return MaterialApp(
+      builder: (context, child) {
+        return Authenticator(
+          authenticatorBuilder: customAuthBuilder,
+          child: MaterialApp(
             title: 'KitchenOS',
             debugShowCheckedModeBanner: false,
             themeMode: store.themeMode,
             theme:     buildLightTheme(),
             darkTheme: buildDarkTheme(),
+            builder: Authenticator.builder(),
             localizationsDelegates: const [
               AppLocalizations.delegate,
               GlobalMaterialLocalizations.delegate,
@@ -180,11 +182,10 @@ class _KitchenOSAppState extends State<KitchenOSApp> {
             supportedLocales: const [
               Locale('en', ''), // English
             ],
-            builder: store.bootDone ? Authenticator.builder() : null,
             home:      const RootScreen(),
-          );
-        },
-      ),
-    );
+          ),
+        );
+      },
+      );
   }
 }

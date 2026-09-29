@@ -2,6 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../widgets/pairing_widget.dart';
 import '../../providers/kitchen_store.dart';
 import '../../core/theme/colors.dart';
@@ -11,7 +13,7 @@ import '../../widgets/kit.dart';
 import '../../widgets/figma_components.dart';
 
 import '../shopping_screen.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
+import '../material_analysis_screen.dart';
 
 /// INVENTORY TAB — stock levels, refill predictions, shopping list
 class InventoryTab extends StatefulWidget {
@@ -76,41 +78,68 @@ class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderSt
                 filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                 child: Container(
                   padding: EdgeInsets.only(
-                    top: MediaQuery.of(context).padding.top + 20.h,
-                    left: 24.w,
-                    right: 24.w,
+                    top: MediaQuery.of(context).padding.top + 16.h,
+                    left: 20.w,
+                    right: 20.w,
                     bottom: 12.h,
                   ),
                   decoration: BoxDecoration(
-                    color: (isDark ? kFigmaDarkBg : kFigmaWhite).withValues(alpha: 0.7),
+                    color: (isDark ? kFigmaDarkBg : kFigmaWhite).withValues(alpha: 0.75),
                     border: Border(
                       bottom: BorderSide(
-                        color: (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.1),
+                        color: (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.08),
                       ),
                     ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Inventory',
-                        style: GoogleFonts.fraunces(
-                          fontSize: 36.sp,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1,
-                          color: Theme.of(context).textTheme.bodyLarge?.color,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Pantry Inventory',
+                            style: GoogleFonts.fraunces(
+                              fontSize: 22.sp,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              color: Theme.of(context).textTheme.bodyLarge?.color,
+                            ),
+                          ),
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: kFigmaTerracotta.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.scale_rounded, size: 14.sp, color: kFigmaTerracotta),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  'Live Weight Mesh',
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 10.sp,
+                                    fontWeight: FontWeight.w800,
+                                    color: kFigmaTerracotta,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      SizedBox(height: 16.h),
+                      SizedBox(height: 14.h),
                       TabBar(
                         controller: _tabCtrl,
-                        indicatorColor: isDark ? kFigmaWhite : kFigmaCharcoal,
+                        indicatorColor: kFigmaTerracotta,
                         labelColor: isDark ? kFigmaWhite : kFigmaCharcoal,
                         unselectedLabelColor: Theme.of(context).textTheme.bodySmall?.color,
                         indicatorSize: TabBarIndicatorSize.label,
                         dividerColor: Colors.transparent,
                         labelStyle: GoogleFonts.workSans(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           fontSize: 14.sp,
                         ),
                         unselectedLabelStyle: GoogleFonts.workSans(
@@ -134,7 +163,7 @@ class _InventoryTabState extends State<InventoryTab> with SingleTickerProviderSt
   }
 }
 
-// ── Stock Levels ─────────────────────────────────────────────────────────────
+// ── Stock Levels View ─────────────────────────────────────────────────────────
 
 class _StockLevelsView extends StatelessWidget {
   final KitchenStore store;
@@ -153,18 +182,18 @@ class _StockLevelsView extends StatelessWidget {
           subtitle: 'Connect your kitchen scale and configure sensors.',
         ),
       AsyncData(value: final stocks) => ListView.separated(
-          padding: EdgeInsets.only(top: 210.h, bottom: 100.h, left: 24.w, right: 24.w),
+          padding: EdgeInsets.only(top: 190.h, bottom: 100.h, left: 20.w, right: 20.w),
           itemCount: stocks.length + 1, // +1 for summary header
-          separatorBuilder: (_, __) => SizedBox(height: 12.h),
+          separatorBuilder: (_, __) => SizedBox(height: 16.h),
           itemBuilder: (ctx, i) {
             if (i == 0) return _InventorySummary(stocks: stocks);
             final stock = stocks[i - 1];
             final KPrediction? pred;
-          if (store.predictionsAsync case AsyncData(value: final p)) {
-            pred = p.where((x) => x.material == stock.name).firstOrNull;
-          } else {
-            pred = null;
-          }
+            if (store.predictionsAsync case AsyncData(value: final p)) {
+              pred = p.where((x) => x.material == stock.name).firstOrNull;
+            } else {
+              pred = null;
+            }
             return _StockDetailCard(stock: stock, pred: pred, colorIndex: i - 1);
           },
         ),
@@ -179,6 +208,8 @@ class _StockLevelsView extends StatelessWidget {
   }
 }
 
+// ── REDESIGNED INVENTORY SUMMARY BANNER ─────────────────────────────────────
+
 class _InventorySummary extends StatelessWidget {
   final List<KMaterialStock> stocks;
   const _InventorySummary({required this.stocks});
@@ -189,82 +220,115 @@ class _InventorySummary extends StatelessWidget {
     final low      = stocks.where((s) => s.inventoryLevel == InventoryLevel.low).length;
     final ok       = stocks.where((s) => s.inventoryLevel == InventoryLevel.full || s.inventoryLevel == InventoryLevel.medium).length;
 
-    final bgColor = critical > 0 ? kFigmaDanger : low > 0 ? kFigmaGold : kFigmaSage;
+    final statusColor = critical > 0 ? kFigmaDanger : low > 0 ? kFigmaGold : kFigmaSage;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
-        color: bgColor.withValues(alpha: 0.1),
+        color: isDark ? kFigmaDarkCard : kFigmaCream2,
         borderRadius: BorderRadius.circular(24.r),
-        border: Border.all(color: bgColor.withValues(alpha: 0.2)),
+        border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'INVENTORY STATUS',
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.donut_small_rounded, size: 18.sp, color: statusColor),
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    'Pantry Health Index',
+                    style: GoogleFonts.workSans(
+                      fontSize: 13.sp,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  '${stocks.length} Items Logged',
                   style: GoogleFonts.workSans(
                     fontSize: 10.sp,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
-                    color: bgColor,
-                  ),
-                ),
-                SizedBox(height: 8.h),
-                Text(
-                  '$critical Critical, $low Low',
-                  style: GoogleFonts.fraunces(
-                    fontSize: 22.sp,
                     fontWeight: FontWeight.w800,
-                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                    letterSpacing: -0.5,
+                    color: statusColor,
                   ),
                 ),
-                SizedBox(height: 4.h),
-                Text(
-                  '$ok items adequately stocked',
-                  style: GoogleFonts.workSans(
-                    fontSize: 13.sp,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
-                  ),
-                ),
-              ],
+              ),
+            ],
+          ),
+          SizedBox(height: 16.h),
+          Row(
+            children: [
+              Expanded(
+                child: _buildSummaryMetricChip('Adequate', '$ok', kFigmaSage, isDark),
+              ),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: _buildSummaryMetricChip('Low Stock', '$low', kFigmaGold, isDark),
+              ),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: _buildSummaryMetricChip('Critical', '$critical', kFigmaDanger, isDark),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ).animate().fade(duration: 400.ms).slideY(begin: 0.1);
+  }
+
+  Widget _buildSummaryMetricChip(String label, String count, Color color, bool isDark) {
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: (isDark ? kFigmaDarkBg : kFigmaWhite),
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            count,
+            style: GoogleFonts.fraunces(
+              fontSize: 20.sp,
+              fontWeight: FontWeight.w800,
+              color: color,
             ),
           ),
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(16.r),
-              boxShadow: [
-                BoxShadow(color: bgColor.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 6)),
-              ],
-            ),
-            child: Column(
-              children: [
-                Text(
-                  '${stocks.length}',
-                  style: GoogleFonts.fraunces(
-                    color: kFigmaWhite, 
-                    fontWeight: FontWeight.w800, 
-                    fontSize: 24.sp,
-                  ),
-                ),
-                Text(
-                  'TOTAL',
-                  style: GoogleFonts.workSans(
-                    color: kFigmaWhite.withValues(alpha: 0.9), 
-                    fontWeight: FontWeight.w700, 
-                    fontSize: 10.sp,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
+          SizedBox(height: 2.h),
+          Text(
+            label,
+            style: GoogleFonts.workSans(
+              fontSize: 10.sp,
+              fontWeight: FontWeight.w600,
+              color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
             ),
           ),
         ],
@@ -273,184 +337,298 @@ class _InventorySummary extends StatelessWidget {
   }
 }
 
+// ── REDESIGNED HIGH-END STOCK DETAIL CARD ───────────────────────────────────
+
 class _StockDetailCard extends StatelessWidget {
   final KMaterialStock stock;
   final KPrediction?   pred;
   final int            colorIndex;
 
-  const _StockDetailCard(
-      {required this.stock, this.pred, required this.colorIndex});
+  const _StockDetailCard({
+    required this.stock,
+    this.pred,
+    required this.colorIndex,
+  });
 
   @override
   Widget build(BuildContext context) {
     final invLevel = stock.inventoryLevel;
     final invColor = _invColor(invLevel);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final percentage = (stock.fillFraction * 100).clamp(0, 100).toInt();
 
-    return FigmaCard(
-      padding: EdgeInsets.all(20.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── HEADER ──
-          Row(
-            children: [
-              LiquidBowl(
-                fraction: stock.fillFraction,
-                color: invColor,
-                size: 70.w,
-              ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MaterialAnalysisScreen(
+              initialStock: stock,
+              sensorIndex: colorIndex,
+            ),
+          ),
+        );
+      },
+      child: Container(
+        padding: EdgeInsets.all(20.w),
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkCard : kFigmaCream2,
+          borderRadius: BorderRadius.circular(24.r),
+          border: Border.all(
+            color: invLevel == InventoryLevel.critical || invLevel == InventoryLevel.low
+                ? invColor.withValues(alpha: 0.5)
+                : (isDark ? kFigmaDarkLine : kFigmaLine),
+            width: invLevel == InventoryLevel.critical ? 1.5.w : 1.w,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── TOP ROW: Liquid Bowl + Name + Status Badge ──
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Liquid Bowl with Percentage Badge
+                Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            stock.name,
-                            style: GoogleFonts.fraunces(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 22.sp,
-                              letterSpacing: -0.5,
-                              color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        FigmaBadge(label: _invLabel(invLevel), color: invColor),
-                      ],
+                    LiquidBowl(
+                      fraction: stock.fillFraction,
+                      color: invColor,
+                      size: 64.w,
                     ),
-                    SizedBox(height: 8.h),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          formatWeight(stock.currentGrams, compact: true),
-                          style: GoogleFonts.fraunces(
-                            fontWeight: FontWeight.w800,
-                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                            fontSize: 24.sp,
-                            letterSpacing: -1,
-                          ),
+                    Positioned(
+                      bottom: -4.h,
+                      right: -4.w,
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: invColor,
+                          borderRadius: BorderRadius.circular(8.r),
+                          boxShadow: [
+                            BoxShadow(color: invColor.withValues(alpha: 0.4), blurRadius: 6),
+                          ],
                         ),
-                        Text(
-                          ' / ${formatWeight(stock.capacityGrams, compact: true)} left',
+                        child: Text(
+                          '$percentage%',
                           style: GoogleFonts.workSans(
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
-                            fontSize: 14.sp,
+                            fontSize: 9.sp,
+                            fontWeight: FontWeight.w800,
+                            color: kFigmaWhite,
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(width: 16.w),
+
+                // Name & Inventory Badge
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              stock.name,
+                              style: GoogleFonts.fraunces(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 20.sp,
+                                letterSpacing: -0.5,
+                                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          FigmaBadge(label: _invLabel(invLevel), color: invColor),
+                        ],
+                      ),
+                      SizedBox(height: 6.h),
+
+                      // Grams Weight Display
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            formatWeight(stock.currentGrams, compact: true),
+                            style: GoogleFonts.fraunces(
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                              fontSize: 22.sp,
+                              letterSpacing: -0.8,
+                            ),
+                          ),
+                          Text(
+                            ' / ${formatWeight(stock.capacityGrams, compact: true)} capacity',
+                            style: GoogleFonts.workSans(
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
+                              fontSize: 12.sp,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            SizedBox(height: 16.h),
+
+            // ── VISUAL PROGRESS METER BAR ──
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8.r),
+              child: LinearProgressIndicator(
+                value: stock.fillFraction.clamp(0.0, 1.0),
+                minHeight: 7.h,
+                backgroundColor: isDark ? kFigmaDarkLine : kFigmaLine.withValues(alpha: 0.5),
+                valueColor: AlwaysStoppedAnimation<Color>(invColor),
+              ),
+            ),
+
+            SizedBox(height: 16.h),
+
+            // ── AI FORECAST CAPSULE ──
+            if (pred != null && pred!.dailyAvgGrams > 0) ...[
+              Container(
+                padding: EdgeInsets.all(14.w),
+                decoration: BoxDecoration(
+                  color: invColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(16.r),
+                  border: Border.all(color: invColor.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(6.w),
+                      decoration: BoxDecoration(
+                        color: invColor.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.auto_awesome_rounded, size: 16.sp, color: invColor),
+                    ),
+                    SizedBox(width: 10.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'AI REFILL PREDICTION',
+                            style: GoogleFonts.workSans(
+                              fontSize: 9.sp,
+                              fontWeight: FontWeight.w800,
+                              color: invColor,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          SizedBox(height: 2.h),
+                          Text(
+                            'Burn rate ${formatWeight(pred!.dailyAvgGrams, compact: true)}/day. Restock by ${shortDate(DateTime.now().add(Duration(days: pred!.daysRemaining)))}.',
+                            style: GoogleFonts.workSans(
+                              fontSize: 12.sp,
+                              fontWeight: FontWeight.w500,
+                              color: isDark ? kFigmaWhite.withValues(alpha: 0.9) : kFigmaCharcoal,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
+              SizedBox(height: 14.h),
             ],
-          ),
 
-          SizedBox(height: 20.h),
-
-          // ── PREDICTION & INSIGHTS ──
-          if (pred != null && pred!.dailyAvgGrams > 0) ...[
+            // ── FOOTER: STATS & ACTION BUTTONS ──
             Container(
-              padding: EdgeInsets.all(16.w),
+              padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 14.w),
               decoration: BoxDecoration(
-                color: invColor.withValues(alpha: 0.05),
+                color: isDark ? kFigmaDarkElevated : kFigmaWhite,
                 borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: invColor.withValues(alpha: 0.15)),
+                border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.auto_graph_rounded, size: 24.sp, color: invColor),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'AI FORECAST',
-                          style: GoogleFonts.workSans(
-                            fontSize: 10.sp,
-                            fontWeight: FontWeight.w700,
-                            color: invColor,
-                            letterSpacing: 1.0,
+                  _MiniStat('USED TODAY', formatWeight(stock.usedTodayGrams, compact: true)),
+                  _MiniStat('THIS WEEK', formatWeight(stock.usedThisWeekGrams, compact: true)),
+
+                  // Deep Analysis Launcher
+                  InkWell(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => MaterialAnalysisScreen(
+                            initialStock: stock,
+                            sensorIndex: colorIndex,
                           ),
                         ),
-                        SizedBox(height: 4.h),
-                        Text(
-                          'Avg ${formatWeight(pred!.dailyAvgGrams, compact: true)}/day. Refill needed by ${shortDate(DateTime.now().add(Duration(days: pred!.daysRemaining)))}.',
-                          style: GoogleFonts.workSans(
-                            fontSize: 13.sp,
-                            fontWeight: FontWeight.w500,
-                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(10.r),
+                    child: Container(
+                      padding: EdgeInsets.all(8.w),
+                      decoration: BoxDecoration(
+                        color: isDark ? kFigmaDarkCard : kFigmaCream2,
+                        borderRadius: BorderRadius.circular(10.r),
+                        border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+                      ),
+                      child: Icon(Icons.analytics_outlined, size: 16.sp, color: isDark ? kFigmaWhite : kFigmaCharcoal),
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+
+                  // Add to Cart Button
+                  InkWell(
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Added ${stock.name} to shopping list...')),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(10.r),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                      decoration: BoxDecoration(
+                        color: invColor,
+                        borderRadius: BorderRadius.circular(10.r),
+                        boxShadow: [
+                          BoxShadow(color: invColor.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_shopping_cart_rounded, size: 14.sp, color: kFigmaWhite),
+                          SizedBox(width: 4.w),
+                          Text(
+                            'ADD',
+                            style: GoogleFonts.workSans(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11.sp,
+                              color: kFigmaWhite,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            SizedBox(height: 16.h),
           ],
-
-          // ── STATS FOOTER & ACTION ──
-          Container(
-            padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 16.w),
-            decoration: BoxDecoration(
-              color: isDark ? kFigmaDarkElevated : kFigmaCream2,
-              borderRadius: BorderRadius.circular(14.r),
-              border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
-            ),
-            child: Row(
-              children: [
-                _MiniStat('USED TODAY', formatWeight(stock.usedTodayGrams, compact: true)),
-                _MiniStat('THIS WEEK', formatWeight(stock.usedThisWeekGrams, compact: true)),
-                
-                // Add to Cart Button integrated into the footer
-                GestureDetector(
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Added ${stock.name} to shopping list is Coming Soon....')),
-                    );
-                  },
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-                    decoration: BoxDecoration(
-                      color: invColor,
-                      borderRadius: BorderRadius.circular(10.r),
-                      boxShadow: [
-                        BoxShadow(color: invColor.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_shopping_cart_rounded, size: 14.sp, color: kFigmaWhite),
-                        SizedBox(width: 6.w),
-                        Text(
-                          'ADD',
-                          style: GoogleFonts.workSans(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.sp,
-                            color: kFigmaWhite,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
-    );
+    ).animate().fade(duration: 400.ms).slideY(begin: 0.1);
   }
 
   Color _invColor(InventoryLevel l) {
@@ -482,20 +660,20 @@ class _MiniStat extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              label, 
+              label,
               style: GoogleFonts.workSans(
-                fontSize: 10.sp, 
-                fontWeight: FontWeight.w700, 
+                fontSize: 9.sp,
+                fontWeight: FontWeight.w800,
                 color: Theme.of(context).textTheme.bodySmall?.color,
                 letterSpacing: 0.5,
               ),
             ),
-            SizedBox(height: 4.h),
+            SizedBox(height: 2.h),
             Text(
-              value, 
+              value,
               style: GoogleFonts.fraunces(
-                fontSize: 16.sp, 
-                fontWeight: FontWeight.w800, 
+                fontSize: 15.sp,
+                fontWeight: FontWeight.w800,
                 color: Theme.of(context).textTheme.bodyLarge?.color,
                 letterSpacing: -0.5,
               ),
@@ -505,7 +683,7 @@ class _MiniStat extends StatelessWidget {
       );
 }
 
-// ── Shopping List ─────────────────────────────────────────────────────────────
+// ── Shopping List Summary Card ────────────────────────────────────────────────
 
 class ShoppingSummaryCard extends StatelessWidget {
   final Async<List<KShoppingItem>> shoppingState;

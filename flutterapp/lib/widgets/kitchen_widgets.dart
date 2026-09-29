@@ -924,3 +924,207 @@ class NotifTile extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BentoMaterialCard — Figma redesign for Bento Layout
+// ─────────────────────────────────────────────────────────────────────────────
+
+class BentoMaterialCard extends StatelessWidget {
+  final KMaterialStock stock;
+  final KPrediction? prediction;
+  final int colorIndex;
+  final double? liveWeightGrams;
+
+  const BentoMaterialCard({
+    super.key,
+    required this.stock,
+    this.prediction,
+    this.colorIndex = 0,
+    this.liveWeightGrams,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = figmaMaterialAccent(colorIndex);
+    final displayGrams = liveWeightGrams ?? stock.currentGrams;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final maxGrams = stock.weeklyLimitGrams > 0
+        ? stock.weeklyLimitGrams
+        : (stock.currentGrams > 0 ? stock.currentGrams * 1.5 : 1000.0);
+    final fillFraction = (displayGrams / maxGrams).clamp(0.0, 1.0);
+
+    // Health color and label
+    final healthColor = switch (stock.healthLevel) {
+      HealthLevel.exceeded => kFigmaDanger,
+      HealthLevel.warning => kFigmaGold,
+      HealthLevel.good => kFigmaSage,
+      _ => kFigmaCharcoalSoft,
+    };
+
+    final healthLabel = switch (stock.healthLevel) {
+      HealthLevel.exceeded => 'EXCEEDED',
+      HealthLevel.warning => 'WARNING',
+      HealthLevel.good => 'HEALTHY',
+      _ => 'NO LIMIT',
+    };
+
+    return FigmaCard(
+      padding: EdgeInsets.all(14.w),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LiquidBowl(
+                fraction: fillFraction,
+                color: accent,
+                size: 44,
+                child: Icon(Icons.kitchen_rounded, color: kFigmaWhite, size: 18.sp),
+              ),
+              if (liveWeightGrams != null) LiveDot(size: 7.w, color: accent),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          Text(
+            stock.name,
+            style: GoogleFonts.fraunces(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.w700,
+              color: isDark ? kFigmaWhite : kFigmaCharcoal,
+              letterSpacing: -0.3,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          SizedBox(height: 6.h),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PRESENT',
+                    style: GoogleFonts.workSans(
+                      fontSize: 8.sp,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  SizedBox(height: 1.h),
+                  Text(
+                    formatWeight(displayGrams),
+                    style: GoogleFonts.workSans(
+                      fontSize: 14.sp,
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              FigmaBadge(label: healthLabel, color: healthColor),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          
+          // Premium Last Activity Block
+          if (stock.lastConsumedAt != null || stock.lastConsumedGrams != null) ...[
+            Container(
+              padding: EdgeInsets.all(10.w),
+              decoration: BoxDecoration(
+                color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                borderRadius: BorderRadius.circular(10.r),
+                border: Border.all(color: accent.withValues(alpha: 0.2)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'LAST ACTIVITY',
+                    style: GoogleFonts.workSans(
+                      fontSize: 9.sp,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: isDark ? kFigmaCream2.withValues(alpha: 0.7) : kFigmaCharcoalSoft,
+                    ),
+                  ),
+                  SizedBox(height: 6.h),
+                  Row(
+                    children: [
+                      Icon(Icons.bolt_rounded, size: 16.sp, color: accent),
+                      SizedBox(width: 6.w),
+                      if (stock.lastConsumedAt != null)
+                        Expanded(
+                          child: Text(
+                            formatTimestamp(stock.lastConsumedAt!.toString()),
+                            style: GoogleFonts.workSans(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                              color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      else
+                        const Spacer(),
+                      if (stock.lastConsumedGrams != null)
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: accent, width: 1.5),
+                            borderRadius: BorderRadius.circular(6.r),
+                          ),
+                          child: Text(
+                            formatWeight(stock.lastConsumedGrams!, compact: true),
+                            style: GoogleFonts.workSans(
+                              fontSize: 14.sp,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    ).animate().fade(duration: 350.ms).scale(begin: const Offset(0.95, 0.95));
+  }
+
+  Widget _microStat(BuildContext context, String label, String value, Color color) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.workSans(
+            fontSize: 8.sp,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            color: kFigmaCharcoalSoft,
+          ),
+        ),
+        SizedBox(height: 2.h),
+        Text(
+          value,
+          style: GoogleFonts.workSans(
+            fontSize: 10.sp,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+}
