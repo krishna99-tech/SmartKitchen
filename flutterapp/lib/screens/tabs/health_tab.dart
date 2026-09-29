@@ -50,128 +50,119 @@ class _HealthTabState extends State<HealthTab> {
         onRefresh: () => store.loadConsumption(_range, date: _selectedDate?.toIso8601String()),
         color: kFigmaSage,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
+        child: CustomScrollView(
+          slivers: [
             // Immersive Sage Header
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + 16.h,
-                bottom: 64.h,
-                left: 24.w,
-                right: 24.w,
+            SliverAppBar(
+              pinned: true,
+              expandedHeight: _range == 'day' ? 220.h : 180.h,
+              toolbarHeight: 64.h,
+              collapsedHeight: 64.h,
+              backgroundColor: kFigmaSage,
+              elevation: 0,
+              title: Text(
+                headerTitle,
+                style: GoogleFonts.fraunces(
+                  fontSize: 20.sp,
+                  fontWeight: FontWeight.w700,
+                  color: kFigmaWhite,
+                  letterSpacing: -0.5,
+                ),
               ),
-              decoration: BoxDecoration(
-                color: kFigmaSage,
+              centerTitle: false,
+              actions: [
+                if (_selectedDate != null)
+                  GestureDetector(
+                    onTap: () {
+                      setState(() => _selectedDate = null);
+                      store.loadConsumption(_range);
+                    },
+                    child: Container(
+                      padding: EdgeInsets.all(6.w),
+                      decoration: BoxDecoration(color: kFigmaWhite.withValues(alpha: 0.2), shape: BoxShape.circle),
+                      child: Icon(Icons.clear, size: 18.sp, color: kFigmaWhite),
+                    ),
+                  ),
+                if (_selectedDate != null) SizedBox(width: 8.w),
+                GestureDetector(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _selectedDate ?? DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setState(() => _selectedDate = picked);
+                      store.loadConsumption(_range, date: picked.toIso8601String());
+                    }
+                  },
+                  child: Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: _selectedDate != null ? kFigmaWhite : kFigmaWhite.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Icon(
+                      _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
+                      size: 20.sp,
+                      color: _selectedDate != null ? kFigmaSage : kFigmaWhite,
+                    ),
+                  ),
+                ),
+                SizedBox(width: 24.w),
+              ],
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(32.r),
                   bottomRight: Radius.circular(32.r),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: kFigmaSage.withValues(alpha: 0.25),
-                    blurRadius: 16, offset: const Offset(0, 8),
-                  ),
-                ],
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Top Row (Title + Actions)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          headerTitle,
-                          style: GoogleFonts.fraunces(
-                            fontSize: 20.sp,
-                            fontWeight: FontWeight.w700,
-                            color: kFigmaWhite,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
+              flexibleSpace: FlexibleSpaceBar(
+                background: SafeArea(
+                  bottom: false,
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: 76.h,
+                        left: 24.w,
+                        right: 24.w,
+                        bottom: 32.h,
                       ),
-                      Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (_selectedDate != null)
-                            GestureDetector(
-                              onTap: () {
-                                setState(() => _selectedDate = null);
-                                store.loadConsumption(_range);
-                              },
-                              child: Container(
-                                padding: EdgeInsets.all(6.w),
-                                decoration: BoxDecoration(color: kFigmaWhite.withValues(alpha: 0.2), shape: BoxShape.circle),
-                                child: Icon(Icons.clear, size: 18.sp, color: kFigmaWhite),
+                          if (_range == 'day') ...[
+                            Text(
+                              DateFormat('EEEE').format(dateToUse),
+                              style: GoogleFonts.fraunces(
+                                fontSize: 48.sp,
+                                fontWeight: FontWeight.w800,
+                                color: kFigmaWhite,
+                                letterSpacing: -1.5,
+                                height: 1.0,
                               ),
                             ),
-                          if (_selectedDate != null) SizedBox(width: 8.w),
-                          GestureDetector(
-                            onTap: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _selectedDate ?? DateTime.now(),
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime.now(),
-                              );
-                              if (picked != null) {
-                                setState(() => _selectedDate = picked);
-                                store.loadConsumption(_range, date: picked.toIso8601String());
-                              }
-                            },
-                            child: Container(
-                              padding: EdgeInsets.all(8.w),
-                              decoration: BoxDecoration(
-                                color: _selectedDate != null ? kFigmaWhite : kFigmaWhite.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              child: Icon(
-                                _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
-                                size: 20.sp,
-                                color: _selectedDate != null ? kFigmaSage : kFigmaWhite,
-                              ),
-                            ),
-                          ),
+                          ],
                         ],
                       ),
-                    ],
-                  ),
-                  
-                  // Massive Day Hero Text (if range is 'day')
-                  if (_range == 'day') ...[
-                    SizedBox(height: 24.h),
-                    Text(
-                      DateFormat('EEEE').format(dateToUse),
-                      style: GoogleFonts.fraunces(
-                        fontSize: 48.sp,
-                        fontWeight: FontWeight.w800,
-                        color: kFigmaWhite,
-                        letterSpacing: -1.5,
-                        height: 1.0,
-                      ),
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
             ),
             
-            // Overlapping Cards Container
-            Transform.translate(
-              offset: Offset(0, -32.h),
-              child: Container(
-                decoration: BoxDecoration(
+            // Sticky Tabs Container
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _StickyTabBarDelegate(
+                height: 64.h,
+                child: Container(
                   color: Theme.of(context).scaffoldBackgroundColor,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(32.r),
-                    topRight: Radius.circular(32.r),
-                  ),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 24.h),
+                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 16.h),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _RangePicker(
                         selected: _range,
@@ -180,11 +171,17 @@ class _HealthTabState extends State<HealthTab> {
                           store.loadConsumption(r, date: _selectedDate?.toIso8601String());
                         },
                       ),
-                      SizedBox(height: 20.h),
-                      ..._buildContent(context, store),
                     ],
                   ),
                 ),
+              ),
+            ),
+
+            // Overlapping Cards Container
+            SliverPadding(
+              padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 16.h, bottom: 64.h),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate(_buildContent(context, store)),
               ),
             ),
           ],
@@ -724,5 +721,27 @@ class _RangePicker extends StatelessWidget {
         }).toList(),
       ),
     );
+  }
+}
+
+class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final Widget child;
+  final double height;
+
+  _StickyTabBarDelegate({required this.child, required this.height});
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return child;
+  }
+
+  @override
+  bool shouldRebuild(covariant _StickyTabBarDelegate oldDelegate) {
+    return oldDelegate.height != height || oldDelegate.child != child;
   }
 }

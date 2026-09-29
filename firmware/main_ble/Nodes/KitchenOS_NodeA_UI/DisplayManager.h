@@ -25,6 +25,7 @@ enum UiCommandType {
     UI_CMD_DRAW_CLOUD_ALERT,
     UI_CMD_DRAW_PAIRING,
     UI_CMD_DRAW_TARE_COMPLETE,
+    UI_CMD_DRAW_TARE_PROMPT,
     UI_CMD_DRAW_BLE_PROVISION
 };
 
@@ -41,6 +42,7 @@ void drawLogoFullScreen();
 void drawPairingMode();
 void drawPairingConfirm(char allNames[6][32]);
 void drawTareComplete(const char* mName);
+void drawTarePrompt(int sIdx);
 void drawMainDashboard(const char* name, float weight, float lastConsumed, const char* day, const char* timeStr);
 void drawDashboardGrid(char names[6][32], float weights[6], const char* dayStr, const char* timeStr, bool fullRedraw = true);
 void drawCloudAlert(const char* message);

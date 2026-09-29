@@ -388,7 +388,6 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   }
 
   Widget _buildRestore(bool isDark) {
-    final textColor = isDark ? kFigmaWhite : kFigmaCharcoal;
     return Column(children: [
       const _StepHeader(step: 4, title: 'Restore Contents', subtitle: 'Remove the test weight, restore contents, then finish. No inventory event will be recorded.'),
       SizedBox(height: 36.h),
