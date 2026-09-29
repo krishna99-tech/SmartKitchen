@@ -19,7 +19,7 @@ class ActivityTab extends StatefulWidget {
 }
 
 class _ActivityTabState extends State<ActivityTab> {
-  String _range = 'week';
+  String _range = 'day';
   String? _filterMaterial;
 
   @override
@@ -69,107 +69,103 @@ class _ActivityTabState extends State<ActivityTab> {
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         child: CustomScrollView(
           slivers: [
-            // Immersive Header with Dashboard Stats (Pinned to Top)
+            // Sticky Flat Header
             SliverAppBar(
               pinned: true,
               expandedHeight: 260.h,
               toolbarHeight: 64.h,
               collapsedHeight: 64.h,
-              backgroundColor: kFigmaTerracotta,
-              elevation: 0,
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              shadowColor: Colors.black12,
               title: Text(
                 'Activity Feed',
                 style: GoogleFonts.fraunces(
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.w800,
-                  color: kFigmaWhite,
+                  fontSize: 20.sp,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).textTheme.headlineLarge?.color,
                   letterSpacing: -0.5,
                 ),
               ),
               centerTitle: false,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(32.r),
-                  bottomRight: Radius.circular(32.r),
-                ),
-              ),
               flexibleSpace: FlexibleSpaceBar(
                 background: SafeArea(
                   bottom: false,
-                  child: SingleChildScrollView(
-                    physics: const NeverScrollableScrollPhysics(),
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: 76.h, // Push down past the AppBar title
-                        bottom: 32.h,
-                        left: 24.w,
-                        right: 24.w,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (consumed != null && refilled != null)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Container(
-                                    padding: EdgeInsets.all(16.w),
-                                    decoration: BoxDecoration(
-                                      color: kFigmaWhite.withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(16.r),
-                                      border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(Icons.restaurant, color: kFigmaWhite, size: 16.sp),
-                                            SizedBox(width: 8.w),
-                                            Text('Consumed', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
-                                          ],
-                                        ),
-                                        SizedBox(height: 8.h),
-                                        Text(
-                                          formatWeight(consumed, compact: true),
-                                          style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
-                                        ),
-                                      ],
-                                    ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(24.w, 80.h, 24.w, 32.h),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Recent material consumption and refills',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: Theme.of(context).textTheme.bodySmall?.color,
+                          ),
+                        ),
+                        SizedBox(height: 24.h),
+                        if (consumed != null && refilled != null)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  padding: EdgeInsets.all(16.w),
+                                  decoration: BoxDecoration(
+                                    color: kFigmaTerracotta.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(16.r),
+                                    border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.2)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(Icons.restaurant, color: kFigmaTerracotta, size: 16.sp),
+                                          SizedBox(width: 8.w),
+                                          Text('Consumed', style: TextStyle(fontSize: 12.sp, color: kFigmaTerracotta, fontWeight: FontWeight.w600)),
+                                        ],
+                                      ),
+                                      SizedBox(height: 8.h),
+                                      Text(
+                                        formatWeight(consumed, compact: true),
+                                        style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaTerracotta),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                SizedBox(width: 16.w),
-                                Expanded(
-                                  child: Container(
-                                    padding: EdgeInsets.all(16.w),
-                                    decoration: BoxDecoration(
-                                      color: kFigmaWhite.withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(16.r),
-                                      border: Border.all(color: kFigmaWhite.withValues(alpha: 0.2)),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(Icons.shopping_basket, color: kFigmaWhite, size: 16.sp),
-                                            SizedBox(width: 8.w),
-                                            Text('Refilled', style: TextStyle(fontSize: 12.sp, color: kFigmaWhite.withValues(alpha: 0.8))),
-                                          ],
-                                        ),
-                                        SizedBox(height: 8.h),
-                                        Text(
-                                          formatWeight(refilled, compact: true),
-                                          style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaWhite),
-                                        ),
-                                      ],
-                                    ),
+                              ),
+                              SizedBox(width: 16.w),
+                              Expanded(
+                                child: Container(
+                                  padding: EdgeInsets.all(16.w),
+                                  decoration: BoxDecoration(
+                                    color: kFigmaSage.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(16.r),
+                                    border: Border.all(color: kFigmaSage.withValues(alpha: 0.2)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(Icons.shopping_basket, color: kFigmaSage, size: 16.sp),
+                                          SizedBox(width: 8.w),
+                                          Text('Refilled', style: TextStyle(fontSize: 12.sp, color: kFigmaSage, fontWeight: FontWeight.w600)),
+                                        ],
+                                      ),
+                                      SizedBox(height: 8.h),
+                                      Text(
+                                        formatWeight(refilled, compact: true),
+                                        style: GoogleFonts.workSans(fontWeight: FontWeight.w800, fontSize: 22.sp, color: kFigmaSage),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                        ],
-                      ),
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
                   ),
                 ),

@@ -232,8 +232,8 @@ class KitchenStore extends ChangeNotifier {
         _loadDevices();
       }
       _setupFcm();
-      notifyListeners();
     }
+    notifyListeners();
   }
 
   Future<void> _loadUserSettings() async {
@@ -287,11 +287,11 @@ class KitchenStore extends ChangeNotifier {
 
   Future<void> signOut() async {
     try {
-      final token = await FirebaseMessaging.instance.getToken();
+      final token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 2));
       if (token != null) {
-        await api.unregisterFcmToken(token);
+        await api.unregisterFcmToken(token).timeout(const Duration(seconds: 2));
       }
-      await FirebaseMessaging.instance.deleteToken();
+      await FirebaseMessaging.instance.deleteToken().timeout(const Duration(seconds: 2));
     } catch (e) {
       debugPrint('[FCM] Error unregistering token on logout: $e');
     }
@@ -629,10 +629,10 @@ class KitchenStore extends ChangeNotifier {
         
         if (m.inventoryLevel == InventoryLevel.critical && !wasCritical) {
           _notify('${m.name} is critically low — refill needed!', 'alert',
-              title: '🚨 Low Stock', showPush: true);
+              title: '🚨 Low Stock', showPush: false);
         } else if (m.weeklyLimitBreached && !wasBreached) {
           _notify('${m.name} weekly health limit exceeded!', 'warning',
-              title: '⚠️ Health Alert', showPush: true);
+              title: '⚠️ Health Alert', showPush: false);
         }
       }
     } catch (e) {

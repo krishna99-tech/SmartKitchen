@@ -26,6 +26,124 @@ class _HealthTabState extends State<HealthTab> {
   String _range = 'day';
   DateTime? _selectedDate;
 
+  Future<void> _showStyledDatePicker(BuildContext context, KitchenStore store) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final initialDate = _selectedDate ?? DateTime.now();
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      builder: (context, child) {
+        return Theme(
+          data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
+            colorScheme: ColorScheme(
+              brightness: isDark ? Brightness.dark : Brightness.light,
+              primary: kFigmaTerracotta,
+              onPrimary: kFigmaWhite,
+              secondary: kFigmaSage,
+              onSecondary: kFigmaWhite,
+              error: kFigmaDanger,
+              onError: kFigmaWhite,
+              surface: isDark ? kFigmaDarkCard : kFigmaWhite,
+              onSurface: isDark ? kFigmaWhite : kFigmaCharcoal,
+            ),
+            dialogTheme: DialogThemeData(
+              backgroundColor: isDark ? kFigmaDarkCard : kFigmaWhite,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28.r),
+                side: BorderSide(
+                  color: isDark ? kFigmaDarkLine : kFigmaLine,
+                ),
+              ),
+              elevation: 12,
+            ),
+            datePickerTheme: DatePickerThemeData(
+              backgroundColor: isDark ? kFigmaDarkCard : kFigmaWhite,
+              headerBackgroundColor: const Color(0xFF38A3A5),
+              headerForegroundColor: kFigmaWhite,
+              headerHeadlineStyle: GoogleFonts.fraunces(
+                fontSize: 24.sp,
+                fontWeight: FontWeight.w700,
+                color: kFigmaWhite,
+              ),
+              dayStyle: GoogleFonts.workSans(
+                fontSize: 14.sp,
+                fontWeight: FontWeight.w600,
+              ),
+              weekdayStyle: GoogleFonts.workSans(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w700,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+              ),
+              yearStyle: GoogleFonts.fraunces(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.w600,
+              ),
+              todayBorder: BorderSide(
+                color: isDark ? const Color(0xFF64DFDF) : kFigmaTerracotta,
+                width: 1.5,
+              ),
+              todayForegroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return kFigmaWhite;
+                }
+                return isDark ? const Color(0xFF64DFDF) : kFigmaTerracotta;
+              }),
+              todayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return kFigmaTerracotta;
+                }
+                return isDark 
+                    ? const Color(0xFF64DFDF).withValues(alpha: 0.2) 
+                    : kFigmaTerracotta.withValues(alpha: 0.1);
+              }),
+              dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return kFigmaWhite;
+                }
+                if (states.contains(WidgetState.disabled)) {
+                  return isDark ? Colors.white24 : Colors.black26;
+                }
+                return isDark ? kFigmaWhite : kFigmaCharcoal;
+              }),
+              dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return kFigmaTerracotta;
+                }
+                return Colors.transparent;
+              }),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28.r),
+              ),
+              confirmButtonStyle: TextButton.styleFrom(
+                foregroundColor: kFigmaTerracotta,
+                textStyle: GoogleFonts.workSans(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.sp,
+                ),
+              ),
+              cancelButtonStyle: TextButton.styleFrom(
+                foregroundColor: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                textStyle: GoogleFonts.workSans(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.sp,
+                ),
+              ),
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (picked != null && picked != _selectedDate) {
+      setState(() => _selectedDate = picked);
+      store.loadConsumption(_range, date: picked.toIso8601String());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<KitchenStore>();
@@ -52,130 +170,194 @@ class _HealthTabState extends State<HealthTab> {
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         child: CustomScrollView(
           slivers: [
-            // Immersive Sage Header
+            // Sticky Gradient Banner Header
+            // Sticky but Floating Gradient Card Header
             SliverAppBar(
               pinned: true,
-              expandedHeight: _range == 'day' ? 220.h : 180.h,
-              toolbarHeight: 64.h,
-              collapsedHeight: 64.h,
-              backgroundColor: kFigmaSage,
+              expandedHeight: 200.h,
+              toolbarHeight: 200.h,
+              collapsedHeight: 200.h,
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               elevation: 0,
-              title: Text(
-                headerTitle,
-                style: GoogleFonts.fraunces(
-                  fontSize: 20.sp,
-                  fontWeight: FontWeight.w700,
-                  color: kFigmaWhite,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              centerTitle: false,
-              actions: [
-                if (_selectedDate != null)
-                  GestureDetector(
-                    onTap: () {
-                      setState(() => _selectedDate = null);
-                      store.loadConsumption(_range);
-                    },
-                    child: Container(
-                      padding: EdgeInsets.all(6.w),
-                      decoration: BoxDecoration(color: kFigmaWhite.withValues(alpha: 0.2), shape: BoxShape.circle),
-                      child: Icon(Icons.clear, size: 18.sp, color: kFigmaWhite),
-                    ),
-                  ),
-                if (_selectedDate != null) SizedBox(width: 8.w),
-                GestureDetector(
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _selectedDate ?? DateTime.now(),
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now(),
-                    );
-                    if (picked != null) {
-                      setState(() => _selectedDate = picked);
-                      store.loadConsumption(_range, date: picked.toIso8601String());
-                    }
-                  },
+              flexibleSpace: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 8.h),
                   child: Container(
-                    padding: EdgeInsets.all(8.w),
+                    padding: EdgeInsets.all(20.w),
                     decoration: BoxDecoration(
-                      color: _selectedDate != null ? kFigmaWhite : kFigmaWhite.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                    child: Icon(
-                      _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
-                      size: 20.sp,
-                      color: _selectedDate != null ? kFigmaSage : kFigmaWhite,
-                    ),
-                  ),
-                ),
-                SizedBox(width: 24.w),
-              ],
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(32.r),
-                  bottomRight: Radius.circular(32.r),
-                ),
-              ),
-              flexibleSpace: FlexibleSpaceBar(
-                background: SafeArea(
-                  bottom: false,
-                  child: SingleChildScrollView(
-                    physics: const NeverScrollableScrollPhysics(),
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: 76.h,
-                        left: 24.w,
-                        right: 24.w,
-                        bottom: 32.h,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF38A3A5), Color(0xFF22577A)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_range == 'day') ...[
-                            Text(
-                              DateFormat('EEEE').format(dateToUse),
-                              style: GoogleFonts.fraunces(
-                                fontSize: 48.sp,
-                                fontWeight: FontWeight.w800,
-                                color: kFigmaWhite,
-                                letterSpacing: -1.5,
-                                height: 1.0,
+                      borderRadius: BorderRadius.circular(28.r),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF22577A).withValues(alpha: 0.3),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
+                        )
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                headerTitle,
+                                style: GoogleFonts.fraunces(
+                                  fontSize: 20.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: kFigmaWhite,
+                                  letterSpacing: -0.5,
+                                ),
                               ),
                             ),
+                            Row(
+                              children: [
+                                if (_selectedDate != null)
+                                  GestureDetector(
+                                    onTap: () {
+                                      setState(() => _selectedDate = null);
+                                      store.loadConsumption(_range);
+                                    },
+                                    child: Container(
+                                      padding: EdgeInsets.all(6.w),
+                                      decoration: BoxDecoration(color: kFigmaWhite.withValues(alpha: 0.2), shape: BoxShape.circle),
+                                      child: Icon(Icons.clear, size: 18.sp, color: kFigmaWhite),
+                                    ),
+                                  ),
+                                if (_selectedDate != null) SizedBox(width: 8.w),
+                                GestureDetector(
+                                  onTap: () => _showStyledDatePicker(context, store),
+                                  child: Container(
+                                    padding: EdgeInsets.all(8.w),
+                                    decoration: BoxDecoration(
+                                      color: _selectedDate != null ? kFigmaWhite : kFigmaWhite.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(12.r),
+                                    ),
+                                    child: Icon(
+                                      _selectedDate != null ? Icons.calendar_month : Icons.calendar_today_outlined,
+                                      size: 18.sp,
+                                      color: _selectedDate != null ? const Color(0xFF22577A) : kFigmaWhite,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
+                        ),
+                        if (_range == 'day') ...[
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                DateFormat('EEEE').format(dateToUse),
+                                style: GoogleFonts.fraunces(
+                                  fontSize: 34.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: kFigmaWhite,
+                                  letterSpacing: -1.0,
+                                  height: 1.0,
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              Text(
+                                DateFormat('MMMM d, yyyy').format(dateToUse),
+                                style: GoogleFonts.workSans(
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: kFigmaWhite.withValues(alpha: 0.8),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else if (_range == 'month') ...[
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                DateFormat('MMMM yyyy').format(dateToUse),
+                                style: GoogleFonts.fraunces(
+                                  fontSize: 32.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: kFigmaWhite,
+                                  letterSpacing: -1.0,
+                                  height: 1.0,
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              Text(
+                                'Monthly Intake Summary',
+                                style: GoogleFonts.workSans(
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: kFigmaWhite.withValues(alpha: 0.8),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else if (_range == 'week') ...[
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'This Week',
+                                style: GoogleFonts.fraunces(
+                                  fontSize: 34.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: kFigmaWhite,
+                                  letterSpacing: -1.0,
+                                  height: 1.0,
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              Text(
+                                '${DateFormat('MMM d').format(dateToUse.subtract(Duration(days: dateToUse.weekday - 1)))} - ${DateFormat('MMM d, yyyy').format(dateToUse.add(Duration(days: 7 - dateToUse.weekday)))}',
+                                style: GoogleFonts.workSans(
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: kFigmaWhite.withValues(alpha: 0.8),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
-            
             // Sticky Tabs Container
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _StickyTabBarDelegate(
-                height: 64.h,
-                child: Container(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 16.h),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _RangePicker(
-                        selected: _range,
-                        onChanged: (r) {
-                          setState(() => _range = r);
-                          store.loadConsumption(r, date: _selectedDate?.toIso8601String());
-                        },
-                      ),
-                    ],
+            if (_selectedDate == null)
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _StickyTabBarDelegate(
+                  height: 64.h,
+                  child: Container(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    padding: EdgeInsets.only(left: 24.w, right: 24.w, top: 16.h),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _RangePicker(
+                          selected: _range,
+                          onChanged: (r) {
+                            setState(() => _range = r);
+                            store.loadConsumption(r, date: _selectedDate?.toIso8601String());
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
 
             // Overlapping Cards Container
             SliverPadding(
@@ -292,6 +474,49 @@ class _HealthTabState extends State<HealthTab> {
 
     return widgets;
   }
+
+  Widget _buildStatChip(BuildContext context, IconData icon, String value, String label) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+      decoration: BoxDecoration(
+        color: kFigmaWhite.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(20.r),
+        border: Border.all(color: kFigmaWhite.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: kFigmaWhite, size: 16.sp),
+          SizedBox(width: 8.w),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                value,
+                style: GoogleFonts.workSans(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w700,
+                  color: kFigmaWhite,
+                  height: 1.0,
+                ),
+              ),
+              SizedBox(height: 2.h),
+              Text(
+                label,
+                style: GoogleFonts.workSans(
+                  fontSize: 10.sp,
+                  fontWeight: FontWeight.w500,
+                  color: kFigmaWhite.withValues(alpha: 0.8),
+                  height: 1.0,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _InlineErrorChip extends StatelessWidget {
@@ -404,7 +629,7 @@ class _HealthVisuals {
   }
 }
 
-class _HealthCard extends StatelessWidget {
+class _HealthCard extends StatefulWidget {
   final KMaterialStock stock;
   final int index;
   final String range;
@@ -422,258 +647,377 @@ class _HealthCard extends StatelessWidget {
   });
 
   @override
+  State<_HealthCard> createState() => _HealthCardState();
+}
+
+class _HealthCardState extends State<_HealthCard> {
+  bool _isExpanded = false;
+
+  @override
   Widget build(BuildContext context) {
     const accents = [kFigmaTerracotta, kFigmaSage, kFigmaGold, kFigmaTerraDeep];
-    final accent = accents[index % accents.length];
-    final visuals = _HealthVisuals.from(stock, context);
+    final accent = accents[widget.index % accents.length];
+    final visuals = _HealthVisuals.from(widget.stock, context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pctInt = (visuals.usageRatio * 100).round();
 
-    return GestureDetector(
-      onTap: () {
-        if (range != 'week') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context)!.weeklyAnalysisError),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-          return;
-        }
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => MaterialAnalysisScreen(
-              initialStock: stock,
-              sensorIndex: sensorIndex,
-            ),
-          ),
-        );
-      },
-      child: FigmaCard(
-        padding: EdgeInsets.all(20.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Header ─────────────────────────────────────────────────────────
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: EdgeInsets.all(10.w),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12.r),
-                        ),
-                        child: Icon(Icons.monitor_heart_rounded, color: accent, size: 22.sp),
+    return Container(
+      margin: EdgeInsets.only(bottom: 14.h),
+      decoration: BoxDecoration(
+        color: isDark ? kFigmaDarkCard : kFigmaWhite,
+        borderRadius: BorderRadius.circular(20.r),
+        border: Border.all(
+          color: isDark ? kFigmaDarkLine : kFigmaLine,
+          width: 1.2,
+        ),
+        boxShadow: isDark
+            ? []
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Column(
+        children: [
+          // ── Horizontal Hero Capsule Bar ─────────────────────────────────────
+          InkWell(
+            onTap: () {
+              setState(() {
+                _isExpanded = !_isExpanded;
+              });
+            },
+            borderRadius: BorderRadius.circular(20.r),
+            child: Padding(
+              padding: EdgeInsets.all(16.w),
+              child: Row(
+                children: [
+                  // Icon Capsule
+                  Container(
+                    width: 44.w,
+                    height: 44.w,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: accent.withValues(alpha: 0.25)),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        _getMaterialIcon(widget.stock.name),
+                        color: accent,
+                        size: 22.sp,
                       ),
-                      SizedBox(width: 14.w),
-                      Expanded(
-                        child: Text(
-                          stock.name,
-                          style: GoogleFonts.fraunces(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 22.sp,
-                            letterSpacing: -0.5,
-                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    ),
+                  ),
+                  SizedBox(width: 14.w),
+
+                  // Title & Status Subtext
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                widget.stock.name,
+                                style: GoogleFonts.fraunces(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 18.sp,
+                                  letterSpacing: -0.4,
+                                  color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            SizedBox(width: 6.w),
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                              decoration: BoxDecoration(
+                                color: (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(6.r),
+                              ),
+                              child: Text(
+                                'Slot #${widget.sensorIndex + 1}',
+                                style: GoogleFonts.workSans(
+                                  fontSize: 10.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 3.h),
+                        Text(
+                          widget.stock.weeklyLimitGrams > 0
+                              ? widget.stock.weeklyLimitBreached
+                                  ? 'Exceeded by ${formatWeight(widget.stock.usedThisWeekGrams - widget.stock.weeklyLimitGrams, compact: true)}'
+                                  : visuals.isNearLimit
+                                      ? 'Careful • $pctInt% consumed'
+                                      : 'On track • ${formatWeight(widget.stock.weeklyLimitGrams - widget.stock.usedThisWeekGrams, compact: true)} left'
+                              : 'No health limit set',
+                          style: GoogleFonts.workSans(
+                            fontSize: 11.sp,
+                            fontWeight: FontWeight.w600,
+                            color: visuals.statusColor,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
-                      ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+
+                  // Weight Chip & Figma Badge
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (widget.stock.weeklyLimitGrams > 0)
+                        Text(
+                          formatWeight(widget.stock.usedThisWeekGrams, compact: true),
+                          style: GoogleFonts.fraunces(
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                          ),
+                        ),
+                      SizedBox(height: 2.h),
+                      FigmaBadge(label: visuals.statusLabel, color: visuals.statusColor),
                     ],
                   ),
-                ),
-                FigmaBadge(label: visuals.statusLabel, color: visuals.statusColor),
-              ],
-            ),
-            SizedBox(height: 20.h),
-
-            // ── Health Limits ──────────────────────────────────────────────────
-            if (stock.weeklyLimitGrams > 0) ...[
-              Container(
-                padding: EdgeInsets.all(16.w),
-                decoration: BoxDecoration(
-                  color: visuals.statusColor.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(20.r),
-                  border: Border.all(color: visuals.statusColor.withValues(alpha: 0.15)),
-                ),
-                child: Row(
-                  children: [
-                    LiquidBowl(
-                      fraction: visuals.usageRatio,
-                      color: visuals.statusColor,
-                      size: 80.w,
+                  SizedBox(width: 8.w),
+                  AnimatedRotation(
+                    turns: _isExpanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 22.sp,
+                      color: isDark ? Colors.white54 : kFigmaCharcoalSoft,
                     ),
-                    SizedBox(width: 20.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${range == 'day' ? 'DAILY' : range == 'week' ? 'WEEKLY' : 'MONTHLY'} INTAKE ${householdSize > 1 ? '(PER PERSON)' : ''}',
-                            style: GoogleFonts.workSans(
-                              fontSize: 10.sp,
-                              fontWeight: FontWeight.w700,
-                              color: visuals.statusColor,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          SizedBox(height: 4.h),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // ── Expandable Drawer Content ───────────────────────────────────────
+          AnimatedCrossFade(
+            firstChild: const SizedBox.shrink(),
+            secondChild: Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
+              child: Column(
+                children: [
+                  Divider(height: 1.h, color: isDark ? kFigmaDarkLine : kFigmaLine),
+                  SizedBox(height: 14.h),
+                  if (widget.stock.weeklyLimitGrams > 0) ...[
+                    Row(
+                      children: [
+                        LiquidBowl(
+                          fraction: visuals.usageRatio.clamp(0.0, 1.0),
+                          color: visuals.statusColor,
+                          size: 64.w,
+                        ),
+                        SizedBox(width: 16.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                formatWeight(stock.usedThisWeekGrams, compact: true),
-                                style: GoogleFonts.fraunces(
-                                  fontWeight: FontWeight.w800,
-                                  color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                                  fontSize: 26.sp,
-                                  letterSpacing: -1,
+                                '${widget.range == 'day' ? 'DAILY' : widget.range == 'week' ? 'WEEKLY' : 'MONTHLY'} INTAKE TARGET ${widget.householdSize > 1 ? '(PER PERSON)' : ''}',
+                                style: GoogleFonts.workSans(
+                                  fontSize: 10.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: visuals.statusColor,
+                                  letterSpacing: 0.8,
                                 ),
                               ),
+                              SizedBox(height: 4.h),
                               Text(
-                                ' / ${formatWeight(stock.weeklyLimitGrams, compact: true)}',
-                                style: GoogleFonts.workSans(
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
-                                  fontSize: 14.sp,
+                                '${formatWeight(widget.stock.usedThisWeekGrams, compact: true)} / ${formatWeight(widget.stock.weeklyLimitGrams, compact: true)} ($pctInt%)',
+                                style: GoogleFonts.fraunces(
+                                  fontSize: 20.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark ? kFigmaWhite : kFigmaCharcoal,
                                 ),
                               ),
                             ],
                           ),
-                          SizedBox(height: 8.h),
-                          Container(
-                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-                            decoration: BoxDecoration(
-                              color: visuals.statusColor.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8.r),
-                            ),
-                            child: Text(
-                              stock.weeklyLimitBreached
-                                  ? '⚠ Exceeded by ${formatWeight(stock.usedThisWeekGrams - stock.weeklyLimitGrams, compact: true)}!'
-                                  : visuals.isNearLimit
-                                      ? 'Careful! Almost at limit.'
-                                      : 'On track. ${formatWeight(stock.weeklyLimitGrams - stock.usedThisWeekGrams, compact: true)} left.',
-                              style: GoogleFonts.workSans(
-                                fontSize: 11.sp,
-                                color: visuals.statusColor,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  SizedBox(height: 12.h),
+
+                  // Action Buttons Row (About Material & Open Analysis)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            showAboutMaterialSheet(
+                              context,
+                              widget.stock,
+                              accent,
+                              isDark,
+                              widget.sensorIndex,
+                            );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: accent.withValues(alpha: 0.3)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                            padding: EdgeInsets.symmetric(vertical: 10.h),
+                          ),
+                          icon: Icon(Icons.info_outline_rounded, size: 15.sp, color: accent),
+                          label: Text(
+                            'About Material',
+                            style: GoogleFonts.workSans(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              Container(
-                padding: EdgeInsets.all(16.w),
-                decoration: BoxDecoration(
-                  color: isDark ? kFigmaCharcoalSoft : kFigmaCream2,
-                  borderRadius: BorderRadius.circular(20.r),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline, size: 18.sp, color: Theme.of(context).iconTheme.color),
-                    SizedBox(width: 8.w),
-                    Expanded(
-                      child: Text(
-                        'No weekly health limit set for this material.',
-                        style: GoogleFonts.workSans(
-                          fontSize: 13.sp,
-                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            SizedBox(height: 20.h),
-
-            /*
-            if (stock.calories > 0 || stock.sodiumMg > 0 || stock.sugarGrams > 0 || stock.fatGrams > 0) ...[
-              Container(
-                padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 16.w),
-                decoration: BoxDecoration(
-                  color: isDark ? kFigmaDarkElevated : kFigmaCream2,
-                  borderRadius: BorderRadius.circular(14.r),
-                  border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
-                ),
-                child: Row(
-                  children: [
-                    _MiniStat(label: 'CALORIES', value: formatWeight(stock.calories, compact: true, unit: 'kcal'), color: kFigmaGold),
-                    _MiniStat(label: 'SODIUM', value: formatWeight(stock.sodiumMg, compact: true, unit: 'mg'), color: kAppleBlue),
-                    _MiniStat(label: 'SUGAR', value: formatWeight(stock.sugarGrams, compact: true, unit: 'g'), color: kFigmaTerracotta),
-                    _MiniStat(label: 'FAT', value: formatWeight(stock.fatGrams, compact: true, unit: 'g'), color: kFigmaSage),
-                  ],
-                ),
-              ),
-              SizedBox(height: 12.h),
-            */
-
-            // ── Mini Stats Footer ─────────────────────────────────────────────
-            Container(
-              padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 16.w),
-              decoration: BoxDecoration(
-                color: isDark ? kFigmaDarkElevated : kFigmaCream2,
-                borderRadius: BorderRadius.circular(14.r),
-                border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
-              ),
-              child: Row(
-                children: [
-                  _MiniStat(label: 'TODAY', value: formatWeight(stock.usedTodayGrams, compact: true), color: accent),
-                  _MiniStat(label: 'YESTERDAY', value: formatWeight(stock.usedYesterdayGrams, compact: true), color: accent),
-                  if (range != 'day')
-                    _MiniStat(label: 'THIS WEEK', value: formatWeight(stock.usedThisWeekGrams, compact: true), color: accent),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            if (widget.range != 'week') {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(AppLocalizations.of(context)!.weeklyAnalysisError),
+                                  behavior: SnackBarBehavior.floating,
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                              return;
+                            }
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MaterialAnalysisScreen(
+                                  initialStock: widget.stock,
+                                  sensorIndex: widget.sensorIndex,
+                                ),
+                              ),
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: accent,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                            padding: EdgeInsets.symmetric(vertical: 10.h),
+                          ),
+                          icon: Icon(Icons.analytics_outlined, size: 15.sp, color: kFigmaWhite),
+                          label: Text(
+                            'Full Analysis',
+                            style: GoogleFonts.workSans(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w700,
+                              color: kFigmaWhite,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
+              ),
+            ),
+            crossFadeState: _isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 250),
+          ),
+
+          // ── Floating Bottom Timeline Chips ────────────────────────────────
+          Padding(
+            padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
+            child: Row(
+              children: [
+                _FloatingTimelineChip(
+                  label: 'TODAY',
+                  value: formatWeight(widget.stock.usedTodayGrams, compact: true),
+                  color: accent,
+                ),
+                SizedBox(width: 8.w),
+                _FloatingTimelineChip(
+                  label: 'YESTERDAY',
+                  value: formatWeight(widget.stock.usedYesterdayGrams, compact: true),
+                  color: accent,
+                ),
+                if (widget.range != 'day') ...[
+                  SizedBox(width: 8.w),
+                  _FloatingTimelineChip(
+                    label: 'THIS WEEK',
+                    value: formatWeight(widget.stock.usedThisWeekGrams, compact: true),
+                    color: accent,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static IconData _getMaterialIcon(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('salt')) return Icons.grain_rounded;
+    if (lower.contains('sugar')) return Icons.cookie_outlined;
+    if (lower.contains('oil')) return Icons.water_drop_rounded;
+    if (lower.contains('rice') || lower.contains('wheat') || lower.contains('flour')) return Icons.grass_rounded;
+    if (lower.contains('tea') || lower.contains('coffee')) return Icons.local_cafe_rounded;
+    return Icons.monitor_heart_rounded;
+  }
+}
+
+class _FloatingTimelineChip extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _FloatingTimelineChip({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Expanded(
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 8.h, horizontal: 10.w),
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+          borderRadius: BorderRadius.circular(14.r),
+          border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+        ),
+        child: Column(
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.workSans(
+                fontSize: 9.sp,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).textTheme.bodySmall?.color,
+                letterSpacing: 0.4,
+              ),
+            ),
+            SizedBox(height: 2.h),
+            Text(
+              value,
+              style: GoogleFonts.fraunces(
+                fontSize: 14.sp,
+                fontWeight: FontWeight.w800,
+                color: color,
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final String label, value;
-  final Color color;
-  const _MiniStat({required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label, 
-            style: GoogleFonts.workSans(
-              fontSize: 10.sp, 
-              fontWeight: FontWeight.w700, 
-              color: Theme.of(context).textTheme.bodySmall?.color,
-              letterSpacing: 0.5,
-            ),
-          ),
-          SizedBox(height: 4.h),
-          Text(
-            value,
-            style: GoogleFonts.fraunces(
-              fontWeight: FontWeight.w800, 
-              fontSize: 18.sp, 
-              color: color,
-              letterSpacing: -0.5,
-            ),
-          ),
-        ],
       ),
     );
   }

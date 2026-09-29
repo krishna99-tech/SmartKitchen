@@ -4,8 +4,15 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../core/theme/colors.dart';
 import 'dart:ui';
 
-class PremiumSubscriptionScreen extends StatelessWidget {
+class PremiumSubscriptionScreen extends StatefulWidget {
   const PremiumSubscriptionScreen({super.key});
+
+  @override
+  State<PremiumSubscriptionScreen> createState() => _PremiumSubscriptionScreenState();
+}
+
+class _PremiumSubscriptionScreenState extends State<PremiumSubscriptionScreen> {
+  int _selectedPlanIndex = 1; // 0 for monthly, 1 for yearly
 
   @override
   Widget build(BuildContext context) {
@@ -163,6 +170,34 @@ class PremiumSubscriptionScreen extends StatelessWidget {
                         ).animate().fade(delay: 700.ms).slideX(begin: 0.1),
                         
                         const SizedBox(height: 48),
+
+                        // Subscription Plans
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildPlanCard(
+                                index: 0,
+                                title: 'Monthly',
+                                price: '\$4.99',
+                                duration: '/mo',
+                                isDark: isDark,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: _buildPlanCard(
+                                index: 1,
+                                title: 'Yearly',
+                                price: '\$39.99',
+                                duration: '/yr',
+                                badgeText: 'SAVE 33%',
+                                isDark: isDark,
+                              ),
+                            ),
+                          ],
+                        ).animate().fade(delay: 800.ms).slideY(begin: 0.1),
+                        
+                        const SizedBox(height: 32),
                         
                         // Subscribe Button
                         GestureDetector(
@@ -187,7 +222,7 @@ class PremiumSubscriptionScreen extends StatelessWidget {
                             ),
                             child: Center(
                               child: Text(
-                                'SUBSCRIBE NOW - \$4.99/mo',
+                                'START PRO PLAN',
                                 style: GoogleFonts.inter(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
@@ -197,7 +232,7 @@ class PremiumSubscriptionScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                        ).animate().fade(delay: 800.ms).scale(begin: const Offset(0.9, 0.9)),
+                        ).animate().fade(delay: 900.ms).scale(begin: const Offset(0.9, 0.9)),
                         
                         const SizedBox(height: 24),
                       ],
@@ -208,6 +243,111 @@ class PremiumSubscriptionScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPlanCard({
+    required int index,
+    required String title,
+    required String price,
+    required String duration,
+    String? badgeText,
+    required bool isDark,
+  }) {
+    final isSelected = _selectedPlanIndex == index;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedPlanIndex = index;
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: isSelected 
+              ? kFigmaGold.withValues(alpha: 0.1) 
+              : (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: isSelected 
+                ? kFigmaGold 
+                : (isDark ? kFigmaWhite : kFigmaCharcoal).withValues(alpha: 0.1),
+            width: isSelected ? 2 : 1,
+          ),
+          boxShadow: isSelected ? [
+            BoxShadow(
+              color: kFigmaGold.withValues(alpha: 0.15),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            )
+          ] : [],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.workSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                  ),
+                ),
+                if (isSelected)
+                  const Icon(Icons.check_circle_rounded, color: kFigmaGold, size: 20),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  price,
+                  style: GoogleFonts.fraunces(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4, left: 2),
+                  child: Text(
+                    duration,
+                    style: GoogleFonts.workSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (badgeText != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: kFigmaTerracotta.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  badgeText,
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: kFigmaTerracotta,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

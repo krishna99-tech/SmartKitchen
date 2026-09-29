@@ -11,8 +11,8 @@ import '../providers/kitchen_store.dart';
 import '../widgets/figma_components.dart';
 import 'tare_sync_screen.dart';
 
-/// 3-step calibration flow for a single KitchenOS device.
-/// Steps: Pick scale → Tare (empty) → Place known weight & confirm
+/// Interactive Calibration Studio for KitchenOS load cell sensors.
+/// Steps: Pick scale → Zero Tare → Place Known Mass → Restore & Complete
 class CalibrationScreen extends StatefulWidget {
   final KDevice device;
   const CalibrationScreen({super.key, required this.device});
@@ -38,7 +38,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     super.initState();
     _pulseCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 1000),
     )..repeat(reverse: true);
   }
 
@@ -49,7 +49,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     super.dispose();
   }
 
-  // ── helpers ──────────────────────────────────────────────────────────────
+  // ── Communication Helpers ───────────────────────────────────────────────────
 
   Future<void> _sendCommand(String action, String expectedStatus) async {
     setState(() {
@@ -80,7 +80,133 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     if (idx < order.length - 1) setState(() => _step = order[idx + 1]);
   }
 
-  // ── steps ────────────────────────────────────────────────────────────────
+  int _getStepNumber() {
+    switch (_step) {
+      case _CalibStep.pickScale:
+        return 1;
+      case _CalibStep.tare:
+        return 2;
+      case _CalibStep.placeWeight:
+      case _CalibStep.confirming:
+        return 3;
+      case _CalibStep.restore:
+        return 4;
+      case _CalibStep.done:
+        return 4;
+    }
+  }
+
+  // ── Breadcrumb Navigation Visualizer ────────────────────────────────────────
+
+  Widget _buildBreadcrumbs(bool isDark) {
+    final currentStepNum = _getStepNumber();
+    final steps = [
+      {'num': '1', 'title': 'Select'},
+      {'num': '2', 'title': 'Tare'},
+      {'num': '3', 'title': 'Weight'},
+      {'num': '4', 'title': 'Done'},
+    ];
+
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 6.h, horizontal: 6.w),
+      decoration: BoxDecoration(
+        color: isDark ? kFigmaDarkCard : kFigmaCream2,
+        borderRadius: BorderRadius.circular(24.r),
+        border: Border.all(
+          color: isDark ? kFigmaWhite.withValues(alpha: 0.08) : kFigmaLine,
+        ),
+      ),
+      child: Row(
+        children: List.generate(steps.length, (index) {
+          final stepNum = index + 1;
+          final isActive = stepNum == currentStepNum;
+          final isCompleted = stepNum < currentStepNum;
+
+          final title = steps[index]['title']!;
+
+          return Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 2.w),
+              margin: EdgeInsets.symmetric(horizontal: 2.w),
+              decoration: BoxDecoration(
+                color: isActive
+                    ? kFigmaTerracotta
+                    : isCompleted
+                        ? (isDark ? kFigmaSage.withValues(alpha: 0.2) : kFigmaSage.withValues(alpha: 0.15))
+                        : Colors.transparent,
+                borderRadius: BorderRadius.circular(18.r),
+                boxShadow: isActive
+                    ? [
+                        BoxShadow(
+                          color: kFigmaTerracotta.withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : [],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (isCompleted) ...[
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 14.sp,
+                      color: kFigmaSage,
+                    ),
+                    SizedBox(width: 3.w),
+                  ] else ...[
+                    Container(
+                      width: 16.w,
+                      height: 16.w,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isActive
+                            ? kFigmaWhite.withValues(alpha: 0.25)
+                            : (isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaLine),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '$stepNum',
+                          style: GoogleFonts.workSans(
+                            fontSize: 10.sp,
+                            fontWeight: FontWeight.w800,
+                            color: isActive
+                                ? kFigmaWhite
+                                : (isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 4.w),
+                  ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      title,
+                      style: GoogleFonts.workSans(
+                        fontSize: 11.sp,
+                        fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                        color: isActive
+                            ? kFigmaWhite
+                            : isCompleted
+                                ? (isDark ? kFigmaSage : kFigmaSage)
+                                : (isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  // ── STEP 1: Select Scale Sensor ─────────────────────────────────────────────
 
   Widget _buildPickScale(bool isDark) {
     final sensors = widget.device.sensors;
@@ -90,31 +216,35 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _StepHeader(
+        _StepHeader(
           step: 1,
-          title: 'Select Scale to Calibrate',
-          subtitle: 'Choose which scale (sensor) you want to calibrate.',
+          title: 'Select Load Sensor',
+          subtitle: 'Choose which scale channel on "${widget.device.name}" you want to calibrate.',
         ),
         SizedBox(height: 24.h),
         ...List.generate(count, (i) {
-          final name = sensors.length > i ? sensors[i].materialName : 'Sensor ${i + 1}';
+          final name = sensors.length > i && sensors[i].materialName.isNotEmpty
+              ? sensors[i].materialName
+              : 'Scale Channel ${i + 1}';
           final accent = figmaMaterialAccent(i);
           final selected = _selectedScale == i;
+
           return Padding(
-            padding: EdgeInsets.only(bottom: 12.h),
+            padding: EdgeInsets.only(bottom: 14.h),
             child: GestureDetector(
               onTap: () {
                 HapticFeedback.selectionClick();
                 setState(() => _selectedScale = i);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.all(20.w),
                 decoration: BoxDecoration(
                   color: selected
-                      ? accent.withValues(alpha: 0.12)
+                      ? (isDark ? accent.withValues(alpha: 0.15) : accent.withValues(alpha: 0.08))
                       : (isDark ? kFigmaDarkCard : kFigmaWhite),
-                  borderRadius: BorderRadius.circular(16.r),
+                  borderRadius: BorderRadius.circular(24.r),
                   border: Border.all(
                     color: selected ? accent : (isDark ? kFigmaDarkLine : kFigmaLine),
                     width: selected ? 2 : 1,
@@ -122,58 +252,134 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                   boxShadow: selected
                       ? [
                           BoxShadow(
-                            color: accent.withValues(alpha: 0.18),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                            color: accent.withValues(alpha: 0.25),
+                            blurRadius: 20,
+                            offset: const Offset(0, 6),
                           ),
                         ]
-                      : null,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40.w,
-                      height: 40.w,
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${i + 1}',
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16.sp,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 16.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            style: GoogleFonts.workSans(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15.sp,
-                              color: textColor,
-                            ),
-                          ),
-                          Text(
-                            'Scale ${i + 1}',
-                            style: TextStyle(
-                              color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
-                              fontSize: 12.sp,
-                            ),
+                      : [
+                          BoxShadow(
+                            color: kFigmaCharcoal.withValues(alpha: 0.03),
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
                           ),
                         ],
-                      ),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        // Squircle Icon Badge with Pulse Glow
+                        Container(
+                          width: 48.w,
+                          height: 48.w,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: selected ? 0.25 : 0.15),
+                            borderRadius: BorderRadius.circular(16.r),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.scale_rounded,
+                              color: accent,
+                              size: 24.sp,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 16.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                style: GoogleFonts.fraunces(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17.sp,
+                                  color: textColor,
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              Text(
+                                selected
+                                    ? 'Ready for load cell calibration'
+                                    : 'Tap to select this load cell',
+                                style: GoogleFonts.workSans(
+                                  color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                                  fontSize: 12.sp,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Custom Interactive Radio Core
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: 24.w,
+                          height: 24.w,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: selected ? accent : Colors.transparent,
+                            border: Border.all(
+                              color: selected
+                                  ? accent
+                                  : (isDark ? kFigmaWhite.withValues(alpha: 0.3) : kFigmaCharcoalSoft),
+                              width: 2,
+                            ),
+                          ),
+                          child: selected
+                              ? Icon(Icons.check_rounded, color: kFigmaWhite, size: 16.sp)
+                              : null,
+                        ),
+                      ],
                     ),
-                    if (selected)
-                      Icon(Icons.check_circle_rounded, color: accent, size: 24.sp),
+                    if (selected) ...[
+                      SizedBox(height: 16.h),
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                        decoration: BoxDecoration(
+                          color: isDark ? kFigmaWhite.withValues(alpha: 0.05) : kFigmaWhite,
+                          borderRadius: BorderRadius.circular(14.r),
+                          border: Border.all(
+                            color: isDark ? kFigmaWhite.withValues(alpha: 0.08) : kFigmaLine,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 6.w,
+                                  height: 6.w,
+                                  decoration: const BoxDecoration(
+                                    color: kFigmaSage,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                SizedBox(width: 8.w),
+                                Text(
+                                  'Sensor Node Online',
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 11.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              'Target: Zero & Mass',
+                              style: GoogleFonts.workSans(
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ).animate().fade(duration: 200.ms).slideY(begin: -0.1),
+                    ],
                   ],
                 ),
               ),
@@ -184,8 +390,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         SizedBox(
           width: double.infinity,
           child: FigmaPrimaryButton(
-            icon: Icons.tune_rounded,
-            text: 'Start Calibration',
+            icon: Icons.arrow_forward_rounded,
+            text: 'Begin Calibration Wizard',
             onPressed: () async {
               await _sendCommand('calib_start_$_selectedScale', 'calibration_started');
               if (_errorMsg == null) _nextStep();
@@ -196,56 +402,107 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     );
   }
 
+  // ── STEP 2: Tare Zero Balance ───────────────────────────────────────────────
+
   Widget _buildTare(bool isDark) {
-    final name = widget.device.sensors.length > _selectedScale
+    final name = widget.device.sensors.length > _selectedScale &&
+            widget.device.sensors[_selectedScale].materialName.isNotEmpty
         ? widget.device.sensors[_selectedScale].materialName
-        : 'Sensor ${_selectedScale + 1}';
+        : 'Scale ${_selectedScale + 1}';
     final accent = figmaMaterialAccent(_selectedScale);
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _StepHeader(
           step: 2,
-          title: 'Empty the Container',
-          subtitle: 'Remove ALL contents from "$name" container, then tap Tare.',
+          title: 'Zero Balance (Tare)',
+          subtitle: 'Completely remove all items from "$name" scale container so it reads zero mass.',
         ),
-        SizedBox(height: 40.h),
-        // Animated scale icon
+        SizedBox(height: 36.h),
+        
+        // Digital Instrument Display Gauge
         AnimatedBuilder(
           animation: _pulseCtrl,
-          builder: (_, __) => Transform.scale(
-            scale: 0.96 + 0.04 * _pulseCtrl.value,
-            child: Container(
-              width: 120.w,
-              height: 120.w,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [
-                  accent.withValues(alpha: 0.18),
-                  accent.withValues(alpha: 0.04),
-                ]),
-                border: Border.all(color: accent.withValues(alpha: 0.3), width: 2),
+          builder: (_, __) => Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(28.w),
+            decoration: BoxDecoration(
+              color: isDark ? kFigmaDarkCard : kFigmaWhite,
+              borderRadius: BorderRadius.circular(24.r),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.4),
+                width: 2,
               ),
-              child: Icon(Icons.scale_rounded, size: 56.sp, color: accent),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.15 * _pulseCtrl.value),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8.w,
+                        height: 8.w,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      Text(
+                        'ZERO TARGET LOAD',
+                        style: GoogleFonts.workSans(
+                          fontSize: 10.sp,
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 20.h),
+                Text(
+                  '0.00 g',
+                  style: GoogleFonts.fraunces(
+                    fontSize: 48.sp,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    letterSpacing: -1.0,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  'Make sure scale platform is 100% empty',
+                  style: GoogleFonts.workSans(
+                    fontSize: 13.sp,
+                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        SizedBox(height: 16.h),
-        Text(
-          'Container must be EMPTY',
-          style: GoogleFonts.workSans(
-            fontWeight: FontWeight.w700,
-            fontSize: 14.sp,
-            color: accent,
-            letterSpacing: 0.5,
-          ),
-        ),
-        SizedBox(height: 40.h),
+
+        SizedBox(height: 36.h),
         SizedBox(
           width: double.infinity,
           child: FigmaPrimaryButton(
-            icon: Icons.balance_rounded,
-            text: 'Tare (Zero) Scale',
+            icon: Icons.scale_rounded,
+            text: 'Tare Scale to 0.0g',
             isLoading: _busy,
             onPressed: _busy
                 ? null
@@ -259,6 +516,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     );
   }
 
+  // ── STEP 3: Place Known Mass & Calibrate ────────────────────────────────────
+
   Widget _buildPlaceWeight(bool isDark) {
     final accent = figmaMaterialAccent(_selectedScale);
     final textColor = isDark ? kFigmaWhite : kFigmaCharcoal;
@@ -266,91 +525,114 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     final fillColor = isDark ? kFigmaDarkElevated : kFigmaCream2;
     final borderColor = isDark ? kFigmaDarkLine : kFigmaLine;
 
+    final presetWeights = [100, 250, 500, 1000];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _StepHeader(
           step: 3,
-          title: 'Place Known Weight',
-          subtitle: 'Place an object of known weight on the scale, then enter the weight below.',
-        ),
-        SizedBox(height: 32.h),
-        // Illustration card
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.all(20.w),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(16.r),
-            border: Border.all(color: accent.withValues(alpha: 0.25)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.kitchen_rounded, size: 40.sp, color: accent),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Tip: Use a calibration weight',
-                        style: GoogleFonts.workSans(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.sp,
-                            color: textColor)),
-                    SizedBox(height: 4.h),
-                    Text(
-                      'Or use a household item with a known weight (e.g. a 500 g bag of sugar).',
-                      style: TextStyle(fontSize: 12.sp, color: hintColor),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          title: 'Place Calibration Mass',
+          subtitle: 'Place an object with a known weight on the scale platform, then specify its exact weight.',
         ),
         SizedBox(height: 24.h),
+
+        // Quick Preset Mass Chips
+        Text(
+          'QUICK WEIGHT PRESETS',
+          style: GoogleFonts.workSans(
+            fontSize: 10.sp,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.0,
+            color: hintColor,
+          ),
+        ),
+        SizedBox(height: 10.h),
+        Row(
+          children: presetWeights.map((w) {
+            final isSelected = _weightCtrl.text == '$w';
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4.w),
+                child: GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _weightCtrl.text = '$w');
+                  },
+                  child: Container(
+                    padding: EdgeInsets.symmetric(vertical: 12.h),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? accent
+                          : (isDark ? kFigmaDarkCard : kFigmaWhite),
+                      borderRadius: BorderRadius.circular(14.r),
+                      border: Border.all(
+                        color: isSelected ? accent : borderColor,
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${w}g',
+                        style: GoogleFonts.workSans(
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? kFigmaWhite : textColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+
+        SizedBox(height: 24.h),
+
+        // Input Field
         TextField(
           controller: _weightCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: TextStyle(color: textColor, fontSize: 16.sp),
+          style: GoogleFonts.workSans(color: textColor, fontSize: 18.sp, fontWeight: FontWeight.w700),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
           decoration: InputDecoration(
-            labelText: 'Known Weight',
-            hintText: 'e.g. 500',
+            labelText: 'Known Weight Value',
+            hintText: 'Enter mass in grams (e.g. 500)',
             labelStyle: TextStyle(color: hintColor),
             hintStyle: TextStyle(color: hintColor),
-            prefixIcon: Icon(Icons.scale_rounded, color: accent, size: 20.sp),
-            suffixText: 'grams',
-            suffixStyle: TextStyle(color: hintColor, fontWeight: FontWeight.w600),
+            prefixIcon: Icon(Icons.balance_rounded, color: accent, size: 22.sp),
+            suffixText: 'GRAMS',
+            suffixStyle: GoogleFonts.workSans(color: accent, fontWeight: FontWeight.w800, fontSize: 12.sp),
             filled: true,
             fillColor: fillColor,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.r),
+              borderRadius: BorderRadius.circular(16.r),
               borderSide: BorderSide(color: borderColor),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.r),
+              borderRadius: BorderRadius.circular(16.r),
               borderSide: BorderSide(color: borderColor),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.r),
-              borderSide: BorderSide(color: accent, width: 1.5),
+              borderRadius: BorderRadius.circular(16.r),
+              borderSide: BorderSide(color: accent, width: 2),
             ),
           ),
         ),
+
         SizedBox(height: 32.h),
         SizedBox(
           width: double.infinity,
           child: FigmaPrimaryButton(
-            icon: Icons.check_rounded,
-            text: 'Confirm & Save Calibration',
+            icon: Icons.check_circle_rounded,
+            text: 'Calibrate & Save Mass',
             isLoading: _busy,
             onPressed: _busy
                 ? null
                 : () async {
                     final w = double.tryParse(_weightCtrl.text.trim());
                     if (w == null || w <= 0) {
-                      setState(() => _errorMsg = 'Please enter a valid weight in grams.');
+                      setState(() => _errorMsg = 'Please enter a valid calibration mass in grams.');
                       return;
                     }
                     setState(() => _step = _CalibStep.confirming);
@@ -367,46 +649,77 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     );
   }
 
+  // ── STEP 4: Confirming / Saving ─────────────────────────────────────────────
+
   Widget _buildConfirming() {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(color: kFigmaTerracotta, strokeWidth: 2.5),
-          SizedBox(height: 24.h),
-          Text(
-            'Saving calibration…',
-            style: GoogleFonts.workSans(
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w600,
-              color: kFigmaCharcoalSoft,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: 40.h),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: kFigmaTerracotta, strokeWidth: 3),
+            SizedBox(height: 24.h),
+            Text(
+              'Writing Load Cell Multiplier…',
+              style: GoogleFonts.fraunces(
+                fontSize: 20.sp,
+                fontWeight: FontWeight.w700,
+                color: kFigmaCharcoalSoft,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
+  // ── STEP 5: Restore Scale Contents ──────────────────────────────────────────
+
   Widget _buildRestore(bool isDark) {
-    return Column(children: [
-      const _StepHeader(step: 4, title: 'Restore Contents', subtitle: 'Remove the test weight, restore contents, then finish. No inventory event will be recorded.'),
-      SizedBox(height: 36.h),
-      Icon(Icons.inventory_2_rounded, size: 72.sp, color: kFigmaTerracotta),
-      SizedBox(height: 28.h),
-      SizedBox(width: double.infinity, child: FigmaPrimaryButton(
-        icon: Icons.done_rounded, text: 'Finish Calibration', isLoading: _busy,
-        onPressed: _busy ? null : () async {
-          await _sendCommand('calib_finish_$_selectedScale', 'calibration_finished');
-          if (_errorMsg == null) setState(() => _step = _CalibStep.done);
-        },
-      )),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const _StepHeader(
+          step: 4,
+          title: 'Restore Container Contents',
+          subtitle: 'Remove the test weight and place your ingredients back into the container.',
+        ),
+        SizedBox(height: 36.h),
+        Container(
+          padding: EdgeInsets.all(24.w),
+          decoration: BoxDecoration(
+            color: kFigmaSage.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(Icons.inventory_2_rounded, size: 64.sp, color: kFigmaSage),
+        ),
+        SizedBox(height: 36.h),
+        SizedBox(
+          width: double.infinity,
+          child: FigmaPrimaryButton(
+            icon: Icons.done_all_rounded,
+            text: 'Finish Calibration',
+            isLoading: _busy,
+            onPressed: _busy
+                ? null
+                : () async {
+                    await _sendCommand('calib_finish_$_selectedScale', 'calibration_finished');
+                    if (_errorMsg == null) setState(() => _step = _CalibStep.done);
+                  },
+          ),
+        ),
+      ],
+    );
   }
 
+  // ── STEP 6: Completion Certificate Screen ──────────────────────────────────
+
   Widget _buildDone(bool isDark) {
-    final name = widget.device.sensors.length > _selectedScale
+    final name = widget.device.sensors.length > _selectedScale &&
+            widget.device.sensors[_selectedScale].materialName.isNotEmpty
         ? widget.device.sensors[_selectedScale].materialName
-        : 'Sensor ${_selectedScale + 1}';
+        : 'Scale ${_selectedScale + 1}';
 
     return Center(
       child: Column(
@@ -416,44 +729,53 @@ class _CalibrationScreenState extends State<CalibrationScreen>
             width: 100.w,
             height: 100.w,
             decoration: BoxDecoration(
-              color: kFigmaSage.withValues(alpha: 0.12),
+              color: kFigmaSage.withValues(alpha: 0.15),
               shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: kFigmaSage.withValues(alpha: 0.25),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-            child: Icon(Icons.check_circle_rounded, size: 56.sp, color: kFigmaSage),
+            child: Icon(Icons.verified_rounded, size: 56.sp, color: kFigmaSage),
           ).animate().scale(
                 begin: const Offset(0.5, 0.5),
-                duration: 400.ms,
+                duration: 450.ms,
                 curve: Curves.elasticOut,
               ),
           SizedBox(height: 24.h),
           Text(
-            'Calibration Complete!',
+            'Calibration Successful!',
             style: GoogleFonts.fraunces(
-              fontSize: 24.sp,
-              fontWeight: FontWeight.w700,
+              fontSize: 26.sp,
+              fontWeight: FontWeight.w800,
               color: isDark ? kFigmaWhite : kFigmaCharcoal,
+              letterSpacing: -0.5,
             ),
           ).animate().fade(delay: 200.ms),
-          SizedBox(height: 12.h),
+          SizedBox(height: 8.h),
           Text(
-            '"$name" is now calibrated and ready.',
+            '"$name" load cell has been calibrated with zero balance accuracy.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15.sp,
+            style: GoogleFonts.workSans(
+              fontSize: 14.sp,
               color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+              height: 1.4,
             ),
           ).animate().fade(delay: 300.ms),
-          SizedBox(height: 40.h),
+          SizedBox(height: 36.h),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FigmaPrimaryButton(
                 icon: Icons.scale_rounded,
-                text: 'Tare & Sync Menu',
+                text: 'Go to Zero Scale & Tare Menu',
                 onPressed: () {
                   final store = Provider.of<KitchenStore>(context, listen: false);
                   if (store.activeDevice != null) {
-                    Navigator.push(
+                    Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
                         builder: (_) => TareSyncScreen(device: store.activeDevice!),
@@ -482,7 +804,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                   Expanded(
                     child: FigmaSecondaryButton(
                       icon: Icons.done_rounded,
-                      text: 'Done',
+                      text: 'Done / Exit',
                       onPressed: () => Navigator.pop(context),
                     ),
                   ),
@@ -495,69 +817,81 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     );
   }
 
-  // ── build ─────────────────────────────────────────────────────────────────
+  // ── BUILD MAIN SCREEN ───────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Progress bar value (0.0 → 1.0)
-    final progressValues = {
-      _CalibStep.pickScale: 0.2,
-      _CalibStep.tare: 0.5,
-      _CalibStep.placeWeight: 0.8,
-      _CalibStep.confirming: 0.9,
-      _CalibStep.restore: 0.95,
-      _CalibStep.done: 1.0,
-    };
-
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: isDark ? kFigmaDarkBg : kFigmaWhite,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'Scale Calibration',
-            style: GoogleFonts.fraunces(
-              fontSize: 20.sp,
-              fontWeight: FontWeight.w700,
-              color: isDark ? kFigmaWhite : kFigmaCharcoal,
-            ),
+        automaticallyImplyLeading: false,
+        title: Text(
+          'Scale Calibration Studio',
+          style: GoogleFonts.fraunces(
+            fontSize: 20.sp,
+            fontWeight: FontWeight.w700,
+            color: isDark ? kFigmaWhite : kFigmaCharcoal,
+            letterSpacing: -0.3,
           ),
         ),
-        iconTheme: IconThemeData(color: isDark ? kFigmaWhite : kFigmaCharcoal),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOut,
-            height: 4,
-            child: LinearProgressIndicator(
-              value: progressValues[_step] ?? 0.2,
-              backgroundColor: isDark ? kFigmaDarkLine : kFigmaLine,
-              color: kFigmaTerracotta,
-              minHeight: 4,
+        actions: [
+          Center(
+            child: GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: Container(
+                margin: EdgeInsets.only(right: 16.w),
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? kFigmaWhite.withValues(alpha: 0.1)
+                      : kFigmaWhite,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isDark
+                        ? kFigmaWhite.withValues(alpha: 0.15)
+                        : kFigmaLine,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: kFigmaCharcoal.withValues(alpha: isDark ? 0.25 : 0.08),
+                      blurRadius: 12,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 20.sp,
+                  color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 40.h),
+          padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 40.h),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Error banner
+              // Interactive Step Breadcrumbs
+              _buildBreadcrumbs(isDark),
+              SizedBox(height: 24.h),
+
+              // Error Banner
               if (_errorMsg != null) ...[
                 Container(
                   width: double.infinity,
                   padding: EdgeInsets.all(14.w),
                   decoration: BoxDecoration(
                     color: kFigmaDanger.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12.r),
-                    border: Border.all(color: kFigmaDanger.withValues(alpha: 0.4)),
+                    borderRadius: BorderRadius.circular(16.r),
+                    border: Border.all(color: kFigmaDanger.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
@@ -567,7 +901,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                       Expanded(
                         child: Text(
                           _errorMsg!,
-                          style: TextStyle(
+                          style: GoogleFonts.workSans(
                             color: kFigmaDanger,
                             fontSize: 13.sp,
                             fontWeight: FontWeight.w600,
@@ -584,7 +918,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                 ),
                 SizedBox(height: 20.h),
               ],
-              // Current step content
+
+              // Animated Step Switcher
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 350),
                 switchInCurve: Curves.easeOut,
@@ -592,12 +927,12 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                 child: KeyedSubtree(
                   key: ValueKey(_step),
                   child: switch (_step) {
-                    _CalibStep.pickScale  => _buildPickScale(isDark),
-                    _CalibStep.tare       => _buildTare(isDark),
+                    _CalibStep.pickScale => _buildPickScale(isDark),
+                    _CalibStep.tare => _buildTare(isDark),
                     _CalibStep.placeWeight => _buildPlaceWeight(isDark),
-                    _CalibStep.confirming  => _buildConfirming(),
-                    _CalibStep.restore     => _buildRestore(isDark),
-                    _CalibStep.done        => _buildDone(isDark),
+                    _CalibStep.confirming => _buildConfirming(),
+                    _CalibStep.restore => _buildRestore(isDark),
+                    _CalibStep.done => _buildDone(isDark),
                   },
                 ),
               ),
@@ -609,7 +944,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   }
 }
 
-// ── Reusable step header ──────────────────────────────────────────────────────
+// ── Step Header Helper ───────────────────────────────────────────────────────
 
 class _StepHeader extends StatelessWidget {
   final int step;
@@ -631,11 +966,11 @@ class _StepHeader extends StatelessWidget {
         Container(
           padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
           decoration: BoxDecoration(
-            color: kFigmaTerracotta.withValues(alpha: 0.1),
+            color: kFigmaTerracotta.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(20.r),
           ),
           child: Text(
-            'STEP $step',
+            'CALIBRATION STEP $step',
             style: GoogleFonts.workSans(
               color: kFigmaTerracotta,
               fontWeight: FontWeight.w800,
@@ -657,10 +992,10 @@ class _StepHeader extends StatelessWidget {
         SizedBox(height: 6.h),
         Text(
           subtitle,
-          style: TextStyle(
+          style: GoogleFonts.workSans(
             fontSize: 14.sp,
             color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
-            height: 1.5,
+            height: 1.4,
           ),
         ),
       ],

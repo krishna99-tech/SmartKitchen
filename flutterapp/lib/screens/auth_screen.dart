@@ -23,7 +23,11 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
       );
       break;
     case AuthenticatorStep.confirmSignUp:
-      formWidget = ConfirmSignUpForm();
+      formWidget = ConfirmSignUpForm.custom(
+        fields: [
+          ConfirmSignUpFormField.verificationCode(),
+        ],
+      );
       break;
     case AuthenticatorStep.resetPassword:
       formWidget = ResetPasswordForm();
@@ -36,13 +40,14 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
   }
 
   final isSignIn = state.currentStep == AuthenticatorStep.signIn;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
 
   return Scaffold(
     resizeToAvoidBottomInset: true,
-    backgroundColor: kFigmaCharcoal,
+    backgroundColor: isDark ? kFigmaDarkBg : kFigmaWhite,
     body: Stack(
       children: [
-        // 1. Edge-to-edge Background Image
+        // ── 1. Edge-to-edge Background Image ──
         Positioned.fill(
           child: Image.asset(
             'assets/images/auth_bg.png',
@@ -50,14 +55,14 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
           ),
         ),
         
-        // 2. Dim overlay for readability
+        // ── 2. Dim overlay for readability ──
         Positioned.fill(
           child: Container(
             color: Colors.black.withValues(alpha: 0.65),
           ),
         ),
 
-        // 3. Main Content
+        // ── 3. Main Scrollable Content ──
         SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -66,7 +71,7 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // ── Logo ───────────────────────────────────────────────
+                  // Logo
                   Container(
                     width: 80.w,
                     height: 80.w,
@@ -81,16 +86,12 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
                         ),
                       ],
                     ),
-                    child: Icon(Icons.kitchen_rounded,
-                        color: kFigmaWhite, size: 38.sp),
-                  )
-                      .animate()
-                      .scale(duration: 450.ms, curve: Curves.easeOutBack)
-                      .fade(duration: 300.ms),
+                    child: Icon(Icons.kitchen_rounded, color: kFigmaWhite, size: 38.sp),
+                  ).animate().scale(duration: 450.ms, curve: Curves.easeOutBack).fade(duration: 300.ms),
 
                   SizedBox(height: 24.h),
 
-                  // ── Headline ────────────────────────────────────────────
+                  // Headline
                   Text(
                     'KitchenOS',
                     style: GoogleFonts.fraunces(
@@ -99,10 +100,7 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
                       color: kFigmaWhite,
                       letterSpacing: -0.8,
                     ),
-                  )
-                      .animate()
-                      .fade(delay: 100.ms, duration: 400.ms)
-                      .slideY(begin: 0.15),
+                  ).animate().fade(delay: 100.ms, duration: 400.ms).slideY(begin: 0.15),
 
                   SizedBox(height: 6.h),
 
@@ -117,159 +115,208 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
                       color: kFigmaCream2.withValues(alpha: 0.8),
                       height: 1.4,
                     ),
-                  )
-                      .animate()
-                      .fade(delay: 150.ms, duration: 400.ms),
+                  ).animate().fade(delay: 150.ms, duration: 400.ms),
 
                   SizedBox(height: 32.h),
 
-                  // ── Glassmorphic Form Card ──────────────────────────────
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(24.r),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
-                      child: Container(
-                        width: double.infinity,
-                        padding:
-                            EdgeInsets.symmetric(horizontal: 24.w, vertical: 28.h),
-                        decoration: BoxDecoration(
-                          color: kFigmaWhite.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(24.r),
-                          border: Border.all(color: kFigmaWhite.withValues(alpha: 0.15), width: 1.5),
+                  // ── Floating Transparent Form ──
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                    child: Theme(
+                      data: Theme.of(context).copyWith(
+                        brightness: Brightness.dark,
+                        disabledColor: Colors.white.withValues(alpha: 0.5), // Forces disabled text (like the email) to be visible white
+                        colorScheme: const ColorScheme.dark(
+                          primary: kFigmaTerracotta,
+                          onSurface: Colors.white, 
+                          onSurfaceVariant: Colors.white,
+                          onBackground: Colors.white,
                         ),
-                        child: Theme(
-                          data: Theme.of(context).copyWith(
-                            scaffoldBackgroundColor: Colors.transparent,
-                            textTheme: Theme.of(context).textTheme.apply(
-                                  bodyColor: kFigmaWhite,
-                                  displayColor: kFigmaWhite,
-                                ),
-                            inputDecorationTheme: InputDecorationTheme(
-                              filled: true,
-                              fillColor: kFigmaWhite.withValues(alpha: 0.08),
-                              floatingLabelBehavior: FloatingLabelBehavior.never,
-                              labelStyle: GoogleFonts.workSans(
-                                  color: kFigmaCream2.withValues(alpha: 0.8),
-                                  fontWeight: FontWeight.w500),
-                              hintStyle: GoogleFonts.workSans(
-                                  color: kFigmaCream2.withValues(alpha: 0.6)),
-                              contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 20.w, vertical: 18.h),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16.r),
-                                borderSide: BorderSide(color: kFigmaWhite.withValues(alpha: 0.1)),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16.r),
-                                borderSide: BorderSide(color: kFigmaWhite.withValues(alpha: 0.1)),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16.r),
-                                borderSide: const BorderSide(
-                                    color: kFigmaTerracotta, width: 2),
-                              ),
-                              errorBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16.r),
-                                borderSide: const BorderSide(
-                                    color: kFigmaDanger, width: 2),
-                              ),
-                              focusedErrorBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16.r),
-                                borderSide: const BorderSide(
-                                    color: kFigmaDanger, width: 2),
-                              ),
-                            ),
-                            elevatedButtonTheme: ElevatedButtonThemeData(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: kFigmaTerracotta,
-                                foregroundColor: kFigmaWhite,
-                                elevation: 8,
-                                shadowColor: kFigmaTerracotta.withValues(alpha: 0.5),
-                                padding: EdgeInsets.symmetric(vertical: 18.h),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16.r)),
-                                textStyle: GoogleFonts.workSans(
-                                    fontSize: 16.sp, fontWeight: FontWeight.w700, letterSpacing: 0.5),
-                              ),
-                            ),
-                            textButtonTheme: TextButtonThemeData(
-                              style: TextButton.styleFrom(
-                                foregroundColor: kFigmaWhite,
-                                textStyle: GoogleFonts.workSans(
-                                    fontWeight: FontWeight.w600, fontSize: 14.sp),
-                              ),
-                            ),
+                        scaffoldBackgroundColor: Colors.transparent,
+                        textTheme: Theme.of(context).textTheme.copyWith(
+                          titleMedium: GoogleFonts.workSans(color: Colors.white),
+                          titleSmall: GoogleFonts.workSans(color: Colors.white),
+                          bodyLarge: GoogleFonts.workSans(color: Colors.white),
+                          bodyMedium: GoogleFonts.workSans(color: Colors.white),
+                        ),
+                        inputDecorationTheme: InputDecorationTheme(
+                          filled: true,
+                          fillColor: WidgetStateColor.resolveWith((states) {
+                            if (states.contains(WidgetState.disabled)) {
+                              return Colors.transparent;
+                            }
+                            return Colors.white.withValues(alpha: 0.12);
+                          }),
+                          floatingLabelBehavior: FloatingLabelBehavior.auto,
+                          labelStyle: GoogleFonts.workSans(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w500,
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              formWidget,
-                              SizedBox(height: 20.h),
-                              Row(
-                                children: [
-                                  Expanded(child: Divider(color: kFigmaWhite.withValues(alpha: 0.2))),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 12.w),
-                                    child: Text(
-                                      'OR',
-                                      style: GoogleFonts.workSans(
-                                        color: kFigmaWhite.withValues(alpha: 0.5),
-                                        fontSize: 11.sp,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.8,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(child: Divider(color: kFigmaWhite.withValues(alpha: 0.2))),
-                                ],
+                          floatingLabelStyle: GoogleFonts.workSans(
+                            color: kFigmaWhite,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          hintStyle: GoogleFonts.workSans(
+                              color: Colors.white54),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 18.h),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                          ),
+                          disabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                            borderSide: const BorderSide(color: kFigmaTerracotta, width: 2),
+                          ),
+                          errorBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                            borderSide: const BorderSide(color: kFigmaDanger, width: 2),
+                          ),
+                          focusedErrorBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                            borderSide: const BorderSide(color: kFigmaDanger, width: 2),
+                          ),
+                        ),
+                        elevatedButtonTheme: ElevatedButtonThemeData(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: kFigmaTerracotta,
+                            foregroundColor: kFigmaWhite,
+                            elevation: 0,
+                            padding: EdgeInsets.symmetric(vertical: 18.h),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
+                            textStyle: GoogleFonts.workSans(
+                                fontSize: 16.sp, fontWeight: FontWeight.w700, letterSpacing: 0.5),
+                          ),
+                        ),
+                        textButtonTheme: TextButtonThemeData(
+                          style: TextButton.styleFrom(
+                            foregroundColor: kFigmaTerracotta,
+                            textStyle: GoogleFonts.workSans(
+                                fontWeight: FontWeight.w600, fontSize: 14.sp),
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (state.currentStep == AuthenticatorStep.confirmSignUp && state.username.isNotEmpty) ...[
+                            TextFormField(
+                              initialValue: state.username,
+                              enabled: false,
+                              style: GoogleFonts.workSans(
+                                color: Colors.white,
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w500,
                               ),
-                              SizedBox(height: 12.h),
-                              if (isSignIn)
-                                TextButton(
-                                  onPressed: () => state.changeStep(AuthenticatorStep.signUp),
-                                  child: Text(
-                                    "Don't have an account? Sign Up",
-                                    style: GoogleFonts.workSans(
-                                      color: kFigmaWhite,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14.sp,
-                                    ),
-                                  ),
-                                )
-                              else if (state.currentStep == AuthenticatorStep.signUp)
-                                TextButton(
-                                  onPressed: () => state.changeStep(AuthenticatorStep.signIn),
-                                  child: Text(
-                                    'Already have an account? Sign In',
-                                    style: GoogleFonts.workSans(
-                                      color: kFigmaWhite,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14.sp,
-                                    ),
-                                  ),
-                                )
-                              else if (state.currentStep == AuthenticatorStep.confirmSignUp)
-                                TextButton(
-                                  onPressed: () => state.changeStep(AuthenticatorStep.signIn),
-                                  child: Text(
-                                    'Back to Sign In',
-                                    style: GoogleFonts.workSans(
-                                      color: kFigmaWhite,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14.sp,
-                                    ),
+                              decoration: InputDecoration(
+                                labelText: 'Email',
+                                floatingLabelBehavior: FloatingLabelBehavior.always,
+                                disabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16.r),
+                                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 16.h),
+                          ],
+                          formWidget,
+                          
+                          SizedBox(height: 20.h),
+                          
+                          // Footer Toggles
+                          Row(
+                            children: [
+                              Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.15))),
+                              Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 16.w),
+                                child: Text(
+                                  'OR',
+                                  style: GoogleFonts.workSans(
+                                    color: Colors.white.withValues(alpha: 0.5),
+                                    fontSize: 12.sp,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.8,
                                   ),
                                 ),
+                              ),
+                              Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.15))),
                             ],
                           ),
-                        ),
+                          
+                          SizedBox(height: 12.h),
+
+                          if (isSignIn)
+                            TextButton(
+                              onPressed: () => state.changeStep(AuthenticatorStep.signUp),
+                              child: RichText(
+                                text: TextSpan(
+                                  text: "Don't have an account? ",
+                                  style: GoogleFonts.workSans(
+                                    color: Colors.white70,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 14.sp,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: "Sign Up",
+                                      style: GoogleFonts.workSans(
+                                        color: kFigmaTerracotta,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (state.currentStep == AuthenticatorStep.signUp)
+                            TextButton(
+                              onPressed: () => state.changeStep(AuthenticatorStep.signIn),
+                              child: RichText(
+                                text: TextSpan(
+                                  text: "Already have an account? ",
+                                  style: GoogleFonts.workSans(
+                                    color: Colors.white70,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 14.sp,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: "Sign In",
+                                      style: GoogleFonts.workSans(
+                                        color: kFigmaTerracotta,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (state.currentStep == AuthenticatorStep.confirmSignUp)
+                            TextButton(
+                              onPressed: () => state.changeStep(AuthenticatorStep.signIn),
+                              child: Text(
+                                'Back to Sign In',
+                                style: GoogleFonts.workSans(
+                                  color: kFigmaTerracotta,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14.sp,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ).animate().fade(delay: 200.ms, duration: 450.ms).slideY(begin: 0.12),
 
-                  SizedBox(height: 20.h),
+                  SizedBox(height: 24.h),
 
-                  // Footer
                   Text(
                     'Your smart kitchen, beautifully organised.',
                     style: GoogleFonts.workSans(

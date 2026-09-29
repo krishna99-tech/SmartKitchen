@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Figma Design Tokens — Light (Primary) - Vibrant Accents with Original Backgrounds
@@ -89,3 +90,24 @@ Color cupertinoMaterialAccent(int i) =>
 
 Color figmaMaterialAccent(int i) =>
     kMaterialAccents[i % kMaterialAccents.length];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Global Typography Standards — Consistent Header Title Styles
+// ─────────────────────────────────────────────────────────────────────────────
+TextStyle kPageHeaderStyle({required bool isDark, double fontSize = 22}) {
+  return GoogleFonts.fraunces(
+    fontSize: fontSize,
+    fontWeight: FontWeight.w700,
+    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+    letterSpacing: -0.5,
+  );
+}
+
+TextStyle kSectionHeaderStyle({required bool isDark, double fontSize = 18}) {
+  return GoogleFonts.fraunces(
+    fontSize: fontSize,
+    fontWeight: FontWeight.w700,
+    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+    letterSpacing: -0.3,
+  );
+}

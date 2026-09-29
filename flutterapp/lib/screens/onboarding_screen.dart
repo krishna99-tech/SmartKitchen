@@ -268,7 +268,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
 
-          const Spacer(),
+          Expanded(
+            child: Center(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // App Node (Phone)
+                  _buildConnectionNode(
+                    icon: Icons.smartphone_rounded,
+                    color: isConnected ? kFigmaSage : kFigmaCharcoalSoft,
+                    isPulsing: false,
+                  ),
+                  
+                  // Connection Line 1
+                  _buildConnectionLine(isConnected),
+
+                  // Action Node (QR)
+                  _buildConnectionNode(
+                    icon: isConnected ? Icons.check_circle_outline_rounded : Icons.qr_code_scanner_rounded,
+                    color: isConnected ? kFigmaSage : kFigmaTerracotta,
+                    isPulsing: !isConnected,
+                  ),
+                  
+                  // Connection Line 2
+                  _buildConnectionLine(isConnected),
+
+                  // Hardware Node (Kitchen/Scale)
+                  _buildConnectionNode(
+                    icon: Icons.kitchen_rounded,
+                    color: isConnected ? kFigmaSage : kFigmaCharcoalSoft,
+                    isPulsing: false,
+                  ),
+                ],
+              ),
+            ),
+          ),
 
           if (isConnected)
             FigmaPrimaryButton(
@@ -329,7 +363,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               style: GoogleFonts.workSans(
                 fontSize: 15, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
               )),
-          const Spacer(),
+          Expanded(
+            child: Center(
+              child: Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: kFigmaTerracotta.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.2)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: kFigmaTerracotta.withValues(alpha: 0.15),
+                      blurRadius: 40,
+                      spreadRadius: 10,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.wifi_rounded,
+                  size: 64,
+                  color: kFigmaTerracotta,
+                ),
+              ).animate(onPlay: (controller) => controller.repeat(reverse: true))
+               .scale(begin: const Offset(0.95, 0.95), end: const Offset(1.05, 1.05), duration: 1500.ms, curve: Curves.easeInOut)
+               .fade(begin: 0.8, end: 1.0, duration: 1500.ms),
+            ),
+          ),
           FigmaPrimaryButton(
             text: 'Set up Wi-Fi via Bluetooth',
             onPressed: () async {
@@ -371,21 +431,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 60),
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              color: kFigmaSage.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(color: kFigmaSage.withValues(alpha: 0.3)),
+          Expanded(
+            child: Center(
+              child: Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: kFigmaSage.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kFigmaSage.withValues(alpha: 0.2)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: kFigmaSage.withValues(alpha: 0.15),
+                      blurRadius: 40,
+                      spreadRadius: 10,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 64,
+                  color: kFigmaSage,
+                ),
+              ).animate()
+               .scale(begin: const Offset(0.5, 0.5), duration: 600.ms, curve: Curves.elasticOut)
+               .fade(duration: 400.ms),
             ),
-            child: const Icon(Icons.check_rounded, color: kFigmaSage, size: 44),
-          )
-              .animate()
-              .scale(duration: 500.ms, curve: Curves.elasticOut)
-              .fade(duration: 300.ms),
-          const SizedBox(height: 28),
+          ),
           Text(
             'You\'re all set.',
             style: GoogleFonts.fraunces(
@@ -412,6 +484,48 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ).animate().fade(delay: 400.ms).slideY(begin: 0.15),
         ],
       ),
+    );
+  }
+  Widget _buildConnectionNode({required IconData icon, required Color color, required bool isPulsing}) {
+    final node = Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        shape: BoxShape.circle,
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+        boxShadow: isPulsing
+            ? [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.15),
+                  blurRadius: 20,
+                  spreadRadius: 4,
+                ),
+              ]
+            : null,
+      ),
+      child: Icon(icon, size: 28, color: color),
+    );
+
+    if (isPulsing) {
+      return node
+          .animate(onPlay: (controller) => controller.repeat(reverse: true))
+          .scale(
+              begin: const Offset(0.95, 0.95),
+              end: const Offset(1.05, 1.05),
+              duration: 1200.ms,
+              curve: Curves.easeInOut)
+          .fade(begin: 0.8, end: 1.0, duration: 1200.ms);
+    }
+    return node;
+  }
+
+  Widget _buildConnectionLine(bool isConnected) {
+    return Container(
+      width: 32,
+      height: 2,
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      color: (isConnected ? kFigmaSage : kFigmaLine).withValues(alpha: 0.6),
     );
   }
 }

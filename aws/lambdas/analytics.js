@@ -115,7 +115,7 @@ async function getHealthMetrics(deviceId, range, dateStr, userId, { docClient, r
 }
 
 async function getActivityTimeline(deviceId, { docClient, respond, ACTIVITY_TABLE }) {
-    const res = await docClient.send(new QueryCommand({ TableName: ACTIVITY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ScanIndexForward: false, Limit: 50 }));
+    const res = await docClient.send(new QueryCommand({ TableName: ACTIVITY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ScanIndexForward: false, Limit: 500 }));
     return respond(200, (res.Items || []).map(i => {
         const nutrition = getNutrition(i.material, i.amount || 0);
         return {
