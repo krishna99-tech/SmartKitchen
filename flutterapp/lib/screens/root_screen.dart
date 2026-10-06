@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:amplify_authenticator/amplify_authenticator.dart';
 import '../providers/kitchen_store.dart';
-import '../core/theme/colors.dart';
 import 'main_shell.dart';
 import 'splash_screen.dart';
-import 'auth_screen.dart';
 
 class RootScreen extends StatefulWidget {
   const RootScreen({super.key});
@@ -48,9 +45,9 @@ class _RootScreenState extends State<RootScreen> {
       return const SplashScreen(); // Just use our animated splash widget as a normal view
     }
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 400),
-      child: const MainShell(),
+    return const AnimatedSwitcher(
+      duration: Duration(milliseconds: 400),
+      child: MainShell(),
     );
   }
 }

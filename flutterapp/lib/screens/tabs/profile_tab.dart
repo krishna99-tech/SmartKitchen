@@ -1776,7 +1776,7 @@ class _ProfileTabState extends State<ProfileTab> {
                           ),
                         ),
                         if (isActive)
-                          Icon(Icons.check_circle_rounded, color: kFigmaTerracotta),
+                          const Icon(Icons.check_circle_rounded, color: kFigmaTerracotta),
                       ],
                     ),
                   ),

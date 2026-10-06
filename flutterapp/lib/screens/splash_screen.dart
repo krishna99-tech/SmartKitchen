@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'root_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -90,7 +89,7 @@ class _SplashScreenState extends State<SplashScreen>
                         style: GoogleFonts.inter(
                           fontSize: 15.sp,
                           fontWeight: FontWeight.w500,
-                          color: Colors.white.withOpacity(0.8),
+                          color: Colors.white.withValues(alpha: 0.8),
                         ),
                       ),
                     ],
@@ -103,11 +102,11 @@ class _SplashScreenState extends State<SplashScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _UtilityChip(Icons.inventory_2_rounded, 'Inventory', const Color(0xFF7DD3FC)),
+                  const _UtilityChip(Icons.inventory_2_rounded, 'Inventory', Color(0xFF7DD3FC)),
                   SizedBox(width: 10.w),
-                  _UtilityChip(Icons.kitchen_rounded, 'Smart Scales', const Color(0xFFFDBA74)),
+                  const _UtilityChip(Icons.kitchen_rounded, 'Smart Scales', Color(0xFFFDBA74)),
                   SizedBox(width: 10.w),
-                  _UtilityChip(Icons.analytics_rounded, 'Analytics', const Color(0xFFFDE047)),
+                  const _UtilityChip(Icons.analytics_rounded, 'Analytics', Color(0xFFFDE047)),
                 ],
               ),
 
@@ -123,7 +122,7 @@ class _SplashScreenState extends State<SplashScreen>
                     height: 6.h,
                     child: LinearProgressIndicator(
                       value: _progress.value,
-                      backgroundColor: Colors.white.withOpacity(0.2),
+                      backgroundColor: Colors.white.withValues(alpha: 0.2),
                       valueColor: const AlwaysStoppedAnimation(Color(0xFFFFB84D)),
                     ),
                   ),
@@ -132,12 +131,12 @@ class _SplashScreenState extends State<SplashScreen>
               SizedBox(height: 20.h),
               Text(
                 'Powered by PadmiSmartVentures.Pvt.Ltd.',
-                style: GoogleFonts.inter(fontSize: 12.sp, color: Colors.white.withOpacity(0.6), fontWeight: FontWeight.w500),
+                style: GoogleFonts.inter(fontSize: 12.sp, color: Colors.white.withValues(alpha: 0.6), fontWeight: FontWeight.w500),
               ),
               SizedBox(height: 4.h),
               Text(
                 'v1.0.0',
-                style: GoogleFonts.inter(fontSize: 10.sp, color: Colors.white.withOpacity(0.4)),
+                style: GoogleFonts.inter(fontSize: 10.sp, color: Colors.white.withValues(alpha: 0.4)),
               ),
               SizedBox(height: 16.h),
             ],
@@ -163,14 +162,14 @@ class _UtilityChip extends StatelessWidget {
           height: 56.w,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white.withOpacity(0.12),
+            color: Colors.white.withValues(alpha: 0.12),
           ),
           child: Icon(icon, size: 24.sp, color: color),
         ),
         SizedBox(height: 8.h),
         Text(
           label,
-          style: GoogleFonts.inter(fontSize: 11.sp, color: Colors.white.withOpacity(0.7)),
+          style: GoogleFonts.inter(fontSize: 11.sp, color: Colors.white.withValues(alpha: 0.7)),
         ),
       ],
     );

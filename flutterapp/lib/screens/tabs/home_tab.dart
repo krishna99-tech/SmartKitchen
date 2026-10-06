@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../../providers/kitchen_store.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/formatters.dart';
@@ -32,9 +31,13 @@ class _HomeTabState extends State<HomeTab> {
   String _getSmartMealPrompt(List<KMaterialStock> inventory) {
     final hour = DateTime.now().hour;
     String meal = 'dinner';
-    if (hour >= 5 && hour < 11) meal = 'breakfast';
-    else if (hour >= 11 && hour < 15) meal = 'lunch';
-    else if (hour >= 15 && hour < 18) meal = 'snacks';
+    if (hour >= 5 && hour < 11) {
+      meal = 'breakfast';
+    } else if (hour >= 11 && hour < 15) {
+      meal = 'lunch';
+    } else if (hour >= 15 && hour < 18) {
+      meal = 'snacks';
+    }
 
     if (meal == 'breakfast') {
       return "Let's make breakfast!";
@@ -115,9 +118,6 @@ class _HomeTabState extends State<HomeTab> {
         ? (store.inventoryAsync as AsyncData<List<KMaterialStock>>).value 
         : <KMaterialStock>[];
 
-    final dayName = todayWithDay().split(' ').length > 1
-        ? todayWithDay().split(' ')[1].replaceAll('(', '').replaceAll(')', '')
-        : 'Today';
 
     final firstName =
         store.userName.isNotEmpty ? store.userName.split(' ').first : '';
@@ -254,7 +254,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
       actions: [
         IconButton(
-          icon: Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
+          icon: const Icon(Icons.qr_code_scanner_rounded, color: kFigmaWhite),
           onPressed: () => showModalBottomSheet(
             context: context,
             isScrollControlled: true,
@@ -266,7 +266,7 @@ class _HomeTabState extends State<HomeTab> {
           alignment: Alignment.center,
           children: [
             IconButton(
-              icon: Icon(Icons.notifications_none_rounded, color: kFigmaWhite),
+              icon: const Icon(Icons.notifications_none_rounded, color: kFigmaWhite),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(

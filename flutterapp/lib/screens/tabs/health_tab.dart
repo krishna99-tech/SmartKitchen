@@ -474,49 +474,6 @@ class _HealthTabState extends State<HealthTab> {
 
     return widgets;
   }
-
-  Widget _buildStatChip(BuildContext context, IconData icon, String value, String label) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      decoration: BoxDecoration(
-        color: kFigmaWhite.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: kFigmaWhite.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: kFigmaWhite, size: 16.sp),
-          SizedBox(width: 8.w),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                value,
-                style: GoogleFonts.workSans(
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w700,
-                  color: kFigmaWhite,
-                  height: 1.0,
-                ),
-              ),
-              SizedBox(height: 2.h),
-              Text(
-                label,
-                style: GoogleFonts.workSans(
-                  fontSize: 10.sp,
-                  fontWeight: FontWeight.w500,
-                  color: kFigmaWhite.withValues(alpha: 0.8),
-                  height: 1.0,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _InlineErrorChip extends StatelessWidget {

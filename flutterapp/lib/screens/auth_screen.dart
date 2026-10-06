@@ -4,7 +4,6 @@ import 'package:amplify_authenticator/amplify_authenticator.dart';
 import '../core/theme/colors.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'dart:ui';
 
 Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
   Widget formWidget;
@@ -130,7 +129,6 @@ Widget? customAuthBuilder(BuildContext context, AuthenticatorState state) {
                           primary: kFigmaTerracotta,
                           onSurface: Colors.white, 
                           onSurfaceVariant: Colors.white,
-                          onBackground: Colors.white,
                         ),
                         scaffoldBackgroundColor: Colors.transparent,
                         textTheme: Theme.of(context).textTheme.copyWith(
