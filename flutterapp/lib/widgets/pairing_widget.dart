@@ -21,8 +21,11 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
   ({String deviceId, int sensorCount}) _parseQr(String raw) {
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      final rawCount = j['dataCount'] ?? j['sensorCount'];
+      // Sometimes QR codes might use single quotes or have slight JSON issues.
+      // Replace single quotes with double quotes for a better chance at parsing.
+      final sanitized = raw.replaceAll("'", '"');
+      final j = jsonDecode(sanitized) as Map<String, dynamic>;
+      final rawCount = j['dataCount'] ?? j['sensorCount'] ?? j['deviceCount'];
       final count = rawCount is num
           ? rawCount.toInt()
           : (rawCount is String ? int.tryParse(rawCount) : null) ?? 1;
@@ -31,7 +34,21 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
         sensorCount: count,
       );
     } catch (_) {
-      return (deviceId: raw, sensorCount: 1);
+      // Fallback: use regex to extract deviceId and count if JSON parsing totally fails
+      String did = raw;
+      int count = 1;
+      
+      final idMatch = RegExp(r'(?:deviceId|id)["\s:]+([^",}\s]+)').firstMatch(raw);
+      if (idMatch != null && idMatch.groupCount >= 1) {
+        did = idMatch.group(1)!;
+      }
+      
+      final countMatch = RegExp(r'(?:dataCount|sensorCount|deviceCount)["\s:]+(\d+)').firstMatch(raw);
+      if (countMatch != null && countMatch.groupCount >= 1) {
+        count = int.tryParse(countMatch.group(1)!) ?? 1;
+      }
+      
+      return (deviceId: did, sensorCount: count);
     }
   }
 

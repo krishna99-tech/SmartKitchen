@@ -230,21 +230,23 @@ void TaskCommsA(void *pvParameters) {
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
-                activeScaleCount = NUM_SCALES;
-                #if NUM_SCALES == 1
-                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN };
-                #elif NUM_SCALES == 2
-                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN };
-                #elif NUM_SCALES == 3
-                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
-                #else
-                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
-                #endif
+                int parsedCount = mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
+                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
+                  activeScaleCount = parsedCount;
+                } else {
+                  int count = 0;
+                  for (int i = 0; i < NUM_SCALES; i++) {
+                    if (mqttDoc.containsKey("d" + String(i) + "_name")) count++;
+                  }
+                  activeScaleCount = count > 0 ? count : 1;
+                }
+                
+                int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
                 multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
                 String name = mqttDoc["d0_name"] | "Sensor";
                 name.toCharArray(materialName, 32);
 
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < NUM_SCALES; i++) {
                   String keyName = "d" + String(i) + "_name";
                   String sn = mqttDoc[keyName] | String("Sensor " + String(i));
                   sn.toCharArray(materialNames[i], 32);

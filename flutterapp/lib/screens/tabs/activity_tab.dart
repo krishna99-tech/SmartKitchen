@@ -248,6 +248,7 @@ class _ActivityTabState extends State<ActivityTab> {
           icon: Icons.timeline_outlined,
           title: 'No activity yet',
           subtitle: 'Use your kitchen scale to record consumption and refill events.',
+          showIconBorder: false,
         ));
 
       case AsyncData(value: final events):

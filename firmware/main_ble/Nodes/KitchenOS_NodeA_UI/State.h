@@ -28,7 +28,7 @@ struct UpdateMessage {
 };
 
 extern char materialName[32];
-extern char materialNames[6][32]; 
+extern char materialNames[NUM_SCALES][32]; 
 // dailyLimit / dailyLimits removed — limits live in the backend only.
 extern float currentWeight[NUM_SCALES];
 extern float lastStableWeight[NUM_SCALES];
@@ -39,7 +39,7 @@ extern int activeScaleCount;
 extern uint32_t seqCounter;
 
 extern float oledLastConsumedWeight;
-extern float lastConsumedWeights[6];
+extern float lastConsumedWeights[NUM_SCALES];
 extern char oledLastConsumedDay[10];
 extern char oledLastConsumedTime[10];
 

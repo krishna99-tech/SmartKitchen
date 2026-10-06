@@ -238,7 +238,7 @@ void drawPairingMode() {
 }
 
 // Shows all configured sensor names on pairing success
-void drawPairingConfirm(char allNames[6][32]) {
+void drawPairingConfirm(char allNames[6][32], int scaleCount) {
   tft.fillScreen(COLOR_BG);
   drawHeader("PAIRED!", NULL);
 
@@ -247,7 +247,7 @@ void drawPairingConfirm(char allNames[6][32]) {
   const int rowH   = 26;
   int drawn = 0;
 
-  for (int i = 0; i < NUM_SCALES && drawn < 6; i++) {   // change 1 to 3 or 6 based on the usage of scales
+  for (int i = 0; i < scaleCount; i++) {
     String n = String(allNames[i]);
     if (n.length() == 0 || n == "Sensor " + String(i) || n == "Sensor") continue;
 
@@ -275,16 +275,36 @@ void drawPairingConfirm(char allNames[6][32]) {
   }
 
   if (drawn == 0) {
+    tft.setFont(&FreeSansBold12pt7b);
     tft.setTextColor(COLOR_ACCENT);
-    tft.setCursor(10, 100);
-    tft.print("Paired!");
+    tft.setCursor(10, 80);
+    tft.print("Setup Complete!");
+    
+    tft.setTextColor(ILI9341_WHITE);
+    tft.setCursor(10, 120);
+    tft.print(scaleCount);
+    tft.print(" scales activated.");
+    
+    tft.setFont(&FreeSans9pt7b);
+    tft.setTextColor(tft.color565(180, 180, 180));
+    tft.setCursor(10, 160);
+    tft.print("Configure labels in the app.");
+  } else {
+    tft.setFont();
+    tft.setTextSize(1);
+    tft.setTextColor(COLOR_ACCENT);
+    tft.setCursor(20, 210);
+    tft.print(drawn); 
+    tft.print(" of "); 
+    tft.print(scaleCount);
+    tft.print(" scales configured successfully!");
   }
 
   tft.setFont();
   tft.setTextSize(1);
   tft.setTextColor(tft.color565(140, 200, 140));
   tft.setCursor(20, 225);
-  tft.print("All sensors connected successfully");
+  tft.print("Ready to tare via app");
 }
 
 void drawTareComplete(const char* mName) {
@@ -371,7 +391,7 @@ void drawDashboardGrid(char names[6][32], float weights[6],
   // 2-row × 3-col grid positions
   const int cx[6] = {6, 110, 214, 6, 110, 214};
   const int cy[6] = {44, 44, 44, 132, 132, 132};
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < NUM_SCALES; i++) {
     String nStr   = String(names[i]);
     String defStr = "Sensor " + String(i);
     if (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) {
@@ -420,9 +440,9 @@ void TaskDisplay(void* pvParameters) {
     bool paired = isPaired;
 
     // Per-slot: material name + last-consumed grams for the dashboard grid
-    char  names[6][32];
-    float weights[6];
-    for (int i = 0; i < 6; i++) {
+    char  names[NUM_SCALES][32];
+    float weights[NUM_SCALES];
+    for (int i = 0; i < NUM_SCALES; i++) {
       strncpy(names[i], materialNames[i], 31);
       names[i][31] = '\0';
       weights[i] = lastConsumedWeights[i];
@@ -527,7 +547,7 @@ void TaskDisplay(void* pvParameters) {
     if (uiChanged) {
       lastUI   = ui;
       lastWifi = (wl_status_t)255;           // force Wi-Fi icon redraw
-      for (int i = 0; i < 6; i++) oldWeights[i] = -1.0f;
+      for (int i = 0; i < NUM_SCALES; i++) oldWeights[i] = -1.0f;
       oldTime[0] = '\0';
     }
 
@@ -536,7 +556,7 @@ void TaskDisplay(void* pvParameters) {
     // ═══════════════════════════════════════════════════════════════════════
     if (ui == UI_PAIR_CONFIRM) {
       // List every configured sensor name so the user can verify pairing
-      if (uiChanged) drawPairingConfirm(names);
+      if (uiChanged) drawPairingConfirm(names, enabledScales);
 
     } else if (ui == UI_TARE_COMPLETE) {
       if (uiChanged) drawTareComplete(lastTaredMaterial);
@@ -599,20 +619,20 @@ void TaskDisplay(void* pvParameters) {
       } else {
         // Main dashboard — only redraw when data changed
         bool dataChanged = (strcmp(timeStr, oldTime) != 0);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < NUM_SCALES; i++) {
           if (weights[i] != oldWeights[i]) dataChanged = true;
         }
 
         if (uiChanged) {
           // Full redraw: clear screen + header + cards + footer
           drawDashboardGrid(names, weights, dayStr, timeStr, true);
-          for (int i = 0; i < 6; i++) oldWeights[i] = weights[i];
+          for (int i = 0; i < NUM_SCALES; i++) oldWeights[i] = weights[i];
           strncpy(oldTime, timeStr, 9); oldTime[9] = '\0';
           lastWifi = (wl_status_t)255;
         } else if (dataChanged) {
           // Partial update: only redraw cards + footer (no fillScreen)
           drawDashboardGrid(names, weights, dayStr, timeStr, false);
-          for (int i = 0; i < 6; i++) oldWeights[i] = weights[i];
+          for (int i = 0; i < NUM_SCALES; i++) oldWeights[i] = weights[i];
           strncpy(oldTime, timeStr, 9); oldTime[9] = '\0';
         }
       }

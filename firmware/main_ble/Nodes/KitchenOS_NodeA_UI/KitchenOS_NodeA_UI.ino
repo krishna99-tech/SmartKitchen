@@ -38,15 +38,7 @@ void setup() {
   loadStateFromEEPROM();
 
   // Initialize HX711
-  #if NUM_SCALES == 1
-    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN };
-  #elif NUM_SCALES == 2
-    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN };
-  #elif NUM_SCALES == 3
-    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN };
-  #else
-    int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
-  #endif
+  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
   multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
 
   for (int i = 0; i < NUM_SCALES; i++) {

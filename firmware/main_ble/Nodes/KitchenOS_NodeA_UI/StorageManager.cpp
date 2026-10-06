@@ -23,9 +23,9 @@ void loadConfigFromSPIFFS() {
   if (!error) {
     strcpy(materialName, doc["name"] | "Sensor");
     isPaired = doc["paired"] | false;
-    activeScaleCount = NUM_SCALES; // Force all 3 sensors to initialize
+    activeScaleCount = doc["scaleCount"] | 1; // Load dynamic scale count, default to 1
 
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < NUM_SCALES; i++) {
       String kName   = "d" + String(i) + "_name";
       String kWeight = "d" + String(i) + "_w";
       String defName = "Sensor " + String(i);
@@ -53,7 +53,7 @@ void saveConfigToSPIFFS() {
   doc["scaleCount"] = activeScaleCount;
   // Limits removed from ESP32 storage — backend owns them
 
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < NUM_SCALES; i++) {
     String kName = "d" + String(i) + "_name";
     String kWeight = "d" + String(i) + "_w";
     doc[kName] = materialNames[i];

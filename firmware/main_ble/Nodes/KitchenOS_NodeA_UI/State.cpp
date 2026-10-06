@@ -12,7 +12,7 @@ SemaphoreHandle_t displayMutex;
 QueueHandle_t eventQueue;
 
 char materialName[32] = "Sensor";
-char materialNames[6][32]; 
+char materialNames[NUM_SCALES][32]; 
 // dailyLimit and dailyLimits removed — limits are managed by the backend only.
 float currentWeight[NUM_SCALES] = {0.0};
 float lastStableWeight[NUM_SCALES] = {0.0};
@@ -23,7 +23,7 @@ int activeScaleCount = NUM_SCALES;
 uint32_t seqCounter = 0;
 
 float oledLastConsumedWeight = 0.0;
-float lastConsumedWeights[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float lastConsumedWeights[NUM_SCALES] = {0.0};
 char oledLastConsumedDay[10] = "--";
 char oledLastConsumedTime[10] = "--:--";
 
