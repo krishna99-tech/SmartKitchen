@@ -549,6 +549,7 @@ class EmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onSecondaryAction;
   final String? secondaryActionLabel;
+  final bool showIconBorder;
 
   const EmptyState({
     super.key,
@@ -559,6 +560,7 @@ class EmptyState extends StatelessWidget {
     this.actionLabel,
     this.onSecondaryAction,
     this.secondaryActionLabel,
+    this.showIconBorder = false,
   });
 
   @override
@@ -576,9 +578,9 @@ class EmptyState extends StatelessWidget {
               width: 88.w,
               height: 88.w,
               decoration: BoxDecoration(
-                color: isDark ? kFigmaDarkElevated : kFigmaCream2,
+                color: showIconBorder ? (isDark ? kFigmaDarkElevated : kFigmaCream2) : Colors.transparent,
                 shape: BoxShape.circle,
-                border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+                border: showIconBorder ? Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine) : null,
               ),
               child: Icon(icon, size: 40.sp, color: iconColor),
             ),

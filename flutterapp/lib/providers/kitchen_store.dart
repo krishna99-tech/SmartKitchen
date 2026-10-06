@@ -227,11 +227,16 @@ class KitchenStore extends ChangeNotifier {
       _userName  = info['name']  ?? _userName;
       _userEmail = info['email'] ?? _userEmail;
       
-      if (_activeDeviceId == null && _devices is AsyncIdle) {
-        _loadUserSettings();
-        _loadDevices();
-      }
-      _setupFcm();
+      // Run async boot sequence to prevent race conditions with user settings
+      Future(() async {
+        if (_activeDeviceId == null && _devices is AsyncIdle) {
+          await _loadUserSettings();
+          _loadDevices();
+        }
+        if (_userSettings.pushEnabled) {
+          _setupFcm();
+        }
+      });
     }
     notifyListeners();
   }
@@ -254,6 +259,8 @@ class KitchenStore extends ChangeNotifier {
       default: return ThemeMode.system;
     }
   }
+
+
 
   // ── Boot sequence ─────────────────────────────────────────────────────────
   Future<void> boot() async {
@@ -280,7 +287,9 @@ class KitchenStore extends ChangeNotifier {
     notifyListeners();
 
     // FCM push setup
-    _setupFcm();
+    if (auth.isSignedIn && _userSettings.pushEnabled) {
+      _setupFcm();
+    }
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -350,6 +359,17 @@ class KitchenStore extends ChangeNotifier {
 
     try {
       await api.saveUserSettings(newSettings);
+      if (pushEnabled != null) {
+        if (pushEnabled) {
+          _setupFcm();
+        } else {
+          final token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 2));
+          if (token != null) {
+            await api.unregisterFcmToken(token).timeout(const Duration(seconds: 2));
+          }
+          await FirebaseMessaging.instance.deleteToken().timeout(const Duration(seconds: 2));
+        }
+      }
     } catch (e) {
       debugPrint('Failed to save settings to cloud: $e');
     }
@@ -451,12 +471,20 @@ class KitchenStore extends ChangeNotifier {
   final Map<String, int> _pairedSensorCounts = {};
 
   Future<void> pairDevice(String deviceId, int sensorCount) async {
-    _pairedSensorCounts[deviceId] = sensorCount;
-    _activeDeviceId = deviceId;
+    // Prevent duplicate pairing if the device is already owned
+    if (_devices case AsyncData(value: final list)) {
+      if (list.any((d) => d.id == deviceId)) {
+        _notify('Device is already paired! Switching to it.', 'info', showPush: true);
+        await switchDevice(deviceId);
+        return;
+      }
+    }
+
     _notify('Pairing device...', 'info', showPush: true);
     try {
       final ok = await api.pairDevice(deviceId, sensorCount);
       if (ok) {
+        _pairedSensorCounts[deviceId] = sensorCount;
         _notify('Device paired! Configure sensors next.', 'success', showPush: true);
         await _loadDevices();
         await switchDevice(deviceId);
@@ -730,7 +758,7 @@ class KitchenStore extends ChangeNotifier {
     if (_notifications.length > 50) _notifications.removeLast();
     notifyListeners();
     
-    if (showPush) {
+    if (showPush && _userSettings.pushEnabled) {
       NotificationService().showNotification(
         id: notif.id.hashCode,
         title: notif.title.isEmpty ? 'Kitchen Alert' : notif.title,
@@ -760,6 +788,7 @@ class KitchenStore extends ChangeNotifier {
   
 
   Future<void> _setupFcm() async {
+    if (!_userSettings.pushEnabled) return;
     try {
       await FirebaseMessaging.instance.requestPermission();
       

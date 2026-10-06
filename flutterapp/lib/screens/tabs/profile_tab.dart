@@ -12,6 +12,8 @@ import '../calibration_screen.dart';
 import '../tare_sync_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../about_app_screen.dart';
+import '../../models/kitchen_models.dart';
+import '../../widgets/pairing_widget.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -34,6 +36,26 @@ class _ProfileTabState extends State<ProfileTab> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          if (store.activeDevice != null) {
+            _showDeviceSwitcher(context, store, isDark);
+          } else {
+            showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => const QrPairingSheet(),
+            );
+          }
+        },
+        backgroundColor: kFigmaTerracotta,
+        foregroundColor: kFigmaWhite,
+        child: Icon(
+          store.activeDevice != null ? Icons.kitchen_rounded : Icons.add_rounded, 
+          size: 24.sp
+        ),
+      ).animate().fade(delay: 400.ms).slideY(begin: 0.2),
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -435,18 +457,27 @@ class _ProfileTabState extends State<ProfileTab> {
                                           ),
                                         ),
                                         SizedBox(width: 6.w),
-                                        Container(
-                                          padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                                          decoration: BoxDecoration(
-                                            color: kFigmaSage.withValues(alpha: 0.15),
-                                            borderRadius: BorderRadius.circular(6.r),
-                                          ),
-                                          child: Text(
-                                            'ACTIVE',
-                                            style: GoogleFonts.workSans(
-                                              fontSize: 9.sp,
-                                              fontWeight: FontWeight.w800,
-                                              color: kFigmaSage,
+                                        GestureDetector(
+                                          onTap: () => _showDeviceSwitcher(context, store, isDark),
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                                            decoration: BoxDecoration(
+                                              color: kAppleBlue.withValues(alpha: 0.15),
+                                              borderRadius: BorderRadius.circular(6.r),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Text(
+                                                  'SWITCH',
+                                                  style: GoogleFonts.workSans(
+                                                    fontSize: 9.sp,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: kAppleBlue,
+                                                  ),
+                                                ),
+                                                SizedBox(width: 4.w),
+                                                Icon(Icons.expand_more_rounded, size: 12.sp, color: kAppleBlue),
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -719,11 +750,11 @@ class _ProfileTabState extends State<ProfileTab> {
                         child: SizedBox(
                           height: 135,
                           child: _buildCompactTile(
-                            icon: Icons.notifications_active_rounded,
-                            iconColor: kFigmaGold,
+                            icon: store.userSettings.pushEnabled ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
+                            iconColor: store.userSettings.pushEnabled ? kFigmaGold : kFigmaCharcoalSoft,
                             title: 'Notifications',
-                            subtitle: 'Alerts & reviews',
-                            statusBadge: 'Active',
+                            subtitle: store.userSettings.pushEnabled ? 'Alerts & reviews' : 'All alerts muted',
+                            statusBadge: store.userSettings.pushEnabled ? 'Active' : 'Muted',
                             isDark: isDark,
                             onTap: () => _showNotificationsSheet(context, store, isDark),
                           ),
@@ -1651,6 +1682,154 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDeviceSwitcher(BuildContext context, KitchenStore store, bool isDark) {
+    if (store.devicesAsync is! AsyncData) return;
+    final devices = (store.devicesAsync as AsyncData<List<KDevice>>).value;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: EdgeInsets.all(24.w),
+        decoration: BoxDecoration(
+          color: isDark ? kFigmaDarkBg : kFigmaWhite,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32.r)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Switch Device',
+              style: GoogleFonts.fraunces(
+                fontSize: 24.sp,
+                fontWeight: FontWeight.w800,
+                color: isDark ? kFigmaWhite : kFigmaCharcoal,
+              ),
+            ),
+            SizedBox(height: 8.h),
+            Text(
+              'Select a KitchenOS device to manage',
+              style: GoogleFonts.workSans(
+                fontSize: 14.sp,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+              ),
+            ),
+            SizedBox(height: 24.h),
+            ...devices.map((d) {
+              final isActive = d.id == store.activeDeviceId;
+              return Padding(
+                padding: EdgeInsets.only(bottom: 12.h),
+                child: InkWell(
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    if (!isActive) store.switchDevice(d.id);
+                  },
+                  borderRadius: BorderRadius.circular(16.r),
+                  child: Container(
+                    padding: EdgeInsets.all(16.w),
+                    decoration: BoxDecoration(
+                      color: isActive 
+                          ? kFigmaTerracotta.withValues(alpha: 0.1) 
+                          : (isDark ? kFigmaDarkCard : kFigmaCream2),
+                      border: Border.all(
+                        color: isActive 
+                            ? kFigmaTerracotta 
+                            : (isDark ? kFigmaDarkLine : kFigmaLine),
+                      ),
+                      borderRadius: BorderRadius.circular(16.r),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.kitchen_rounded, 
+                          color: isActive ? kFigmaTerracotta : (isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+                        ),
+                        SizedBox(width: 16.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                d.id,
+                                style: GoogleFonts.workSans(
+                                  fontSize: 16.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                                ),
+                              ),
+                              if (isActive)
+                                Text(
+                                  'Currently Active',
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 12.sp,
+                                    color: kFigmaTerracotta,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (isActive)
+                          Icon(Icons.check_circle_rounded, color: kFigmaTerracotta),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+            SizedBox(height: 16.h),
+            InkWell(
+              onTap: () {
+                Navigator.pop(ctx);
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => const QrPairingSheet(),
+                );
+              },
+              borderRadius: BorderRadius.circular(16.r),
+              child: Container(
+                padding: EdgeInsets.all(16.w),
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  border: Border.all(
+                    color: isDark ? kFigmaDarkLine : kFigmaLine,
+                  ),
+                  borderRadius: BorderRadius.circular(16.r),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(8.w),
+                      decoration: BoxDecoration(
+                        color: kFigmaTerracotta.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.add_rounded, color: kFigmaTerracotta, size: 20.sp),
+                    ),
+                    SizedBox(width: 16.w),
+                    Expanded(
+                      child: Text(
+                        'Pair New Device',
+                        style: GoogleFonts.workSans(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w700,
+                          color: kFigmaTerracotta,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(height: 16.h),
           ],
         ),
       ),
