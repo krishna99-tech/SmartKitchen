@@ -21,7 +21,6 @@ import 'services/auth_service.dart';
 import 'services/api_client.dart';
 import 'services/notification_service.dart';
 import 'screens/root_screen.dart';
-import 'screens/splash_screen.dart';
 import 'screens/auth_screen.dart';
 import 'amplifyconfiguration.dart';
 

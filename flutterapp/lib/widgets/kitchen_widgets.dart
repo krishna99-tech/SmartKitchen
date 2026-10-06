@@ -1101,30 +1101,4 @@ class BentoMaterialCard extends StatelessWidget {
       ),
     ).animate().fade(duration: 350.ms).scale(begin: const Offset(0.95, 0.95));
   }
-
-  Widget _microStat(BuildContext context, String label, String value, Color color) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.workSans(
-            fontSize: 8.sp,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
-            color: kFigmaCharcoalSoft,
-          ),
-        ),
-        SizedBox(height: 2.h),
-        Text(
-          value,
-          style: GoogleFonts.workSans(
-            fontSize: 10.sp,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
 }
