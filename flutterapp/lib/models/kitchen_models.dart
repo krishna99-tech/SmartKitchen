@@ -169,9 +169,9 @@ class KLiveReading {
                 ?.map((e) => (e as num?)?.toDouble())
                 .toList() ??
             [],
-        type: j['type']?.toString(),
+        type: (j['event'] ?? j['type'])?.toString(),
         material: j['material']?.toString(),
-        amount: (j['amount'] as num?)?.toDouble(),
+        amount: (j['amountGrams'] ?? j['amount'] as num?)?.toDouble(),
         currentWeightGrams: (j['currentWeightGrams'] as num?)?.toDouble(),
         sensorIndex: (j['sensorIndex'] as num?)?.toInt(),
         calibrationFactor: (j['factor'] as num?)?.toDouble(),

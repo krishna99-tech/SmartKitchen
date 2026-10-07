@@ -646,7 +646,7 @@ class KApiClient {
                 receivedAt: DateTime.now(),
                 weights: mappedWeights,
                 currentWeightGrams: (data['currentWeightGrams'] as num?)?.toDouble(),
-                type: data['type']?.toString(),
+                type: (data['event'] ?? data['type'])?.toString(),
                 material: data['material']?.toString(),
                 amount: (data['amountGrams'] as num?)?.toDouble() ?? (data['amount'] as num?)?.toDouble(),
                 status: data['status']?.toString(),

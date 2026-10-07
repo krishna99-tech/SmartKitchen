@@ -21,6 +21,10 @@ void setup() {
   eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
   displayQueue = xQueueCreate(8, sizeof(UiCommand));
 
+  // Init SPIFFS and EEPROM BEFORE creating tasks so storage is mounted!
+  loadConfigFromSPIFFS();
+  loadStateFromEEPROM();
+
   // Create Comms Task immediately so we don't miss messages during boot!
   xTaskCreatePinnedToCore(TaskCommsA,  "CommsA",  4096, NULL, 1, NULL, 0); // Core 0
 
@@ -32,10 +36,6 @@ void setup() {
   tft.fillScreen(ILI9341_BLACK);
 
   lastActivityTime = millis();
-
-  // Init SPIFFS and EEPROM for Calibration data
-  loadConfigFromSPIFFS();
-  loadStateFromEEPROM();
 
   // Initialize HX711
   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
