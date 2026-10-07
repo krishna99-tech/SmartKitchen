@@ -292,7 +292,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
       lastActivityTime = millis();
       saveConfigToSPIFFS();
     }
-
+    forceRedraw = true;
     xSemaphoreGive(stateMutex);
   }
 }

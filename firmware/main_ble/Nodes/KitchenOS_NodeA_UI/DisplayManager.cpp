@@ -156,10 +156,18 @@ void drawFooter(const char* timeStr, const char* dateStr) {
   tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
   tft.setFont();
   tft.setTextSize(1);
+  
   tft.setTextColor(ILI9341_WHITE);
-  tft.setCursor(10,  225); tft.print(timeStr);
-  tft.setCursor(80,  225); tft.print("Today's kitchen consumption");
-  tft.setCursor(250, 225); tft.print(dateStr);
+  tft.setCursor(10,  225); 
+  tft.print(timeStr); 
+  
+  tft.setTextColor(ILI9341_YELLOW);
+  tft.setCursor(75, 225); 
+  tft.print("Welcome to Smart Kitchen!");
+  
+  tft.setTextColor(ILI9341_WHITE);
+  tft.setCursor(250, 225); 
+  tft.print(dateStr);
 }
 
 // =============================================================================
@@ -314,7 +322,7 @@ void drawTareComplete(const char* mName) {
   tft.setTextColor(COLOR_SUCCESS);
   tft.setCursor(10, 90);
   tft.print(mName);
-  tft.print(" zeroed!");
+  tft.print("zeroed!");
   tft.setTextColor(COLOR_TEXT);
   tft.setCursor(10, 140);
   tft.print("Syncing...");

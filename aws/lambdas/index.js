@@ -263,6 +263,8 @@ async function handleIotEvent(event) {
         let isConsumption = false;
         let oldWeight = 0;
         let stockPercentValue = 0;
+        let resetToday = false;
+        let resetWeek = false;
 
         while (retries < MAX_RETRIES) {
             // 2. Fetch current inventory state
@@ -282,8 +284,8 @@ async function handleIotEvent(event) {
             // Dedupe check per-material instead of per-device to handle rapid parallel boot_syncs
             const lastSeenSeq = currentInv.lastSeq || 0;
             if (incomingSeq !== undefined && incomingSeq <= lastSeenSeq) {
-                console.log(`Duplicate/replayed event ignored. seq=${incomingSeq}, lastSeen=${lastSeenSeq}, device=${deviceId}, material=${material}`);
-                return { statusCode: 200, body: "Duplicate event ignored" };
+                console.log(`Warning: Event seq=${incomingSeq} is <= lastSeen=${lastSeenSeq}. Device may have been reflashed. Allowing event to proceed.`);
+                // return { statusCode: 200, body: "Duplicate event ignored" };
             }
 
             oldWeight = currentInv.currentWeight || 0;
@@ -346,8 +348,8 @@ async function handleIotEvent(event) {
             const lastEventTime = currentInv.lastEventAt || currentInv.lastConsumedAt || 0;
             const lastIST = new Date(lastEventTime > 0 ? lastEventTime + tzOffset : 0);
 
-            let resetToday = false;
-            let resetWeek = false;
+            resetToday = false;
+            resetWeek = false;
 
             if (lastEventTime > 0) {
                 if (nowIST.getUTCDate() !== lastIST.getUTCDate() || nowIST.getUTCMonth() !== lastIST.getUTCMonth() || nowIST.getUTCFullYear() !== lastIST.getUTCFullYear()) {
@@ -500,13 +502,10 @@ async function handleIotEvent(event) {
             await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
 
             if (resetWeek) {
-                await iotClient.send(new PublishCommand({
-                    topic: `kitchen/${deviceId}/commands`,
-                    payload: Buffer.from(JSON.stringify({
-                        action: "alert",
-                        message: "clear"
-                    }))
-                }));
+                await sendMqtt(`kitchen/${deviceId}/commands`, {
+                    action: "alert",
+                    message: "clear"
+                });
             }
 
             if (isConsumption && currentWeeklyLimit > 0 && updatedInventory.consumedThisWeek > currentWeeklyLimit) {
@@ -514,14 +513,11 @@ async function handleIotEvent(event) {
                 // We pad the first line to exactly 18 chars so the material name starts cleanly on line 2.
                 const line1 = "Limit Exceeded: "; // exactly 18 chars
                 const excess = Math.round(updatedInventory.consumedThisWeek - currentWeeklyLimit);
-                await iotClient.send(new PublishCommand({
-                    topic: `kitchen/${deviceId}/commands`,
-                    payload: Buffer.from(JSON.stringify({
-                        action: "alert",
-                        message: `${line1}${material} by ${excess}g`,
-                        sensorIndex: sIdx
-                    }))
-                }));
+                await sendMqtt(`kitchen/${deviceId}/commands`, {
+                    action: "alert",
+                    message: `${line1}${material} by ${excess}g`,
+                    sensorIndex: sIdx
+                });
             }
 
             const wsPayload = {
@@ -573,10 +569,7 @@ async function handleIotEvent(event) {
             lastConsumedTime: timeStr
         };
 
-        await iotClient.send(new PublishCommand({
-            topic: `kitchen/${deviceId}/commands`,
-            payload: Buffer.from(JSON.stringify(oledPayload))
-        }));
+        await sendMqtt(`kitchen/${deviceId}/commands`, oledPayload);
 
         return { statusCode: 200, body: "IoT Event processed successfully" };
     } catch (err) {
