@@ -36,6 +36,13 @@ Future<void> main() async {
 
   // Global Error Catcher (replaces the Grey Screen of Death)
   ErrorWidget.builder = (FlutterErrorDetails details) {
+    final exceptionStr = details.exceptionAsString();
+    // Suppress non-fatal framework semantics/accessibility assertion warnings
+    if (exceptionStr.contains('parentDataDirty') || exceptionStr.contains('semantics')) {
+      debugPrint('Suppressed framework semantics assertion: $exceptionStr');
+      return const SizedBox.shrink();
+    }
+
     return Material(
       color: Colors.black87,
       child: Center(

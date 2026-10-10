@@ -21,12 +21,8 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   void initState() {
     super.initState();
     final store = context.read<KitchenStore>();
-    final info = store.auth.userInfo();
-    final currentName = store.userName.isEmpty ? (info['name'] ?? '') : store.userName;
-    final currentEmail = store.userEmail.isEmpty ? (info['email'] ?? '') : store.userEmail;
-    
-    _nameController = TextEditingController(text: currentName);
-    _emailController = TextEditingController(text: currentEmail);
+    _nameController = TextEditingController(text: store.displayName);
+    _emailController = TextEditingController(text: store.displayEmail);
   }
 
   @override

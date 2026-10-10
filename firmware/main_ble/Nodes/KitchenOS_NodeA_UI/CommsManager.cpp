@@ -241,7 +241,7 @@ void TaskCommsA(void *pvParameters) {
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
-                int parsedCount = mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
+                int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
                 if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
                   activeScaleCount = parsedCount;
                 } else {

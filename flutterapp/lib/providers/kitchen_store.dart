@@ -57,6 +57,39 @@ class KitchenStore extends ChangeNotifier {
   }
   String get userEmail  => _userEmail;
 
+  String get displayName {
+    if (_userName.isNotEmpty) return _userName;
+    final info = auth.userInfo();
+    final n = info['name'];
+    return (n != null && n.isNotEmpty) ? n : 'User';
+  }
+
+  String get displayEmail {
+    if (_userEmail.isNotEmpty) return _userEmail;
+    final info = auth.userInfo();
+    return info['email'] ?? '';
+  }
+
+  String get userInitials {
+    final email = displayEmail;
+    final name = displayName;
+    if (email.isNotEmpty) return email[0].toUpperCase();
+    if (name.isNotEmpty && name != 'User') return name[0].toUpperCase();
+    return 'K';
+  }
+
+  DateTime? _joinedDate;
+  DateTime? get memberSinceDate => _joinedDate ?? auth.memberSinceDate;
+
+  String get memberSinceFormatted {
+    final date = memberSinceDate;
+    if (date != null) {
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return 'Joined ${months[date.month - 1]} ${date.year}';
+    }
+    return 'Joined 2024';
+  }
+
   final _storage = const FlutterSecureStorage();
 
   // ── User Settings ──────────────────────────────────────────────────────────
@@ -220,6 +253,7 @@ class KitchenStore extends ChangeNotifier {
             happenedAt: DateTime.now(),
             title: title,
             detail: body,
+            occupied: isOccupied,
           );
           _activity = AsyncData([newEvent, ...list]);
         }
@@ -303,6 +337,20 @@ class KitchenStore extends ChangeNotifier {
       final info = auth.userInfo();
       _userName  = info['name']  ?? '';
       _userEmail = info['email'] ?? '';
+      
+      // Ensure joined date is persisted across logins
+      final savedJoined = await _storage.read(key: 'user_joined_date_${info['userId'] ?? 'default'}');
+      if (savedJoined != null) {
+        _joinedDate = DateTime.tryParse(savedJoined);
+      } else {
+        final initialDate = auth.memberSinceDate ?? DateTime.now();
+        _joinedDate = initialDate;
+        await _storage.write(
+          key: 'user_joined_date_${info['userId'] ?? 'default'}',
+          value: initialDate.toIso8601String(),
+        );
+      }
+
       await _loadUserSettings();
       await _loadDevices();
     }

@@ -137,15 +137,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                         ? (isDark ? kFigmaSage.withValues(alpha: 0.2) : kFigmaSage.withValues(alpha: 0.15))
                         : Colors.transparent,
                 borderRadius: BorderRadius.circular(18.r),
-                boxShadow: isActive
-                    ? [
-                        BoxShadow(
-                          color: kFigmaTerracotta.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : [],
+                boxShadow: const [],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -209,6 +201,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   // ── STEP 1: Select Scale Sensor ─────────────────────────────────────────────
 
   Widget _buildPickScale(bool isDark) {
+    final store = context.watch<KitchenStore>();
     final sensors = widget.device.sensors;
     final count = widget.device.sensorCount;
     final textColor = isDark ? kFigmaWhite : kFigmaCharcoal;
@@ -249,21 +242,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                     color: selected ? accent : (isDark ? kFigmaDarkLine : kFigmaLine),
                     width: selected ? 2 : 1,
                   ),
-                  boxShadow: selected
-                      ? [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.25),
-                            blurRadius: 20,
-                            offset: const Offset(0, 6),
-                          ),
-                        ]
-                      : [
-                          BoxShadow(
-                            color: kFigmaCharcoal.withValues(alpha: 0.03),
-                            blurRadius: 10,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                  boxShadow: const [],
                 ),
                 child: Column(
                   children: [
@@ -352,14 +331,14 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                                 Container(
                                   width: 6.w,
                                   height: 6.w,
-                                  decoration: const BoxDecoration(
-                                    color: kFigmaSage,
+                                  decoration: BoxDecoration(
+                                    color: store.isHardwareOnline ? kFigmaSage : kFigmaDanger,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
                                 SizedBox(width: 8.w),
                                 Text(
-                                  'Sensor Node Online',
+                                  store.isHardwareOnline ? 'Sensor Node Online' : 'Sensor Node Offline',
                                   style: GoogleFonts.workSans(
                                     fontSize: 11.sp,
                                     fontWeight: FontWeight.w600,
@@ -434,13 +413,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                 color: accent.withValues(alpha: 0.4),
                 width: 2,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.15 * _pulseCtrl.value),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              boxShadow: const [],
             ),
             child: Column(
               children: [
@@ -731,13 +704,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
             decoration: BoxDecoration(
               color: kFigmaSage.withValues(alpha: 0.15),
               shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: kFigmaSage.withValues(alpha: 0.25),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+              boxShadow: const [],
             ),
             child: Icon(Icons.verified_rounded, size: 56.sp, color: kFigmaSage),
           ).animate().scale(

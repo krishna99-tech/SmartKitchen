@@ -118,11 +118,20 @@ async function getActivityTimeline(deviceId, { docClient, respond, ACTIVITY_TABL
     const res = await docClient.send(new QueryCommand({ TableName: ACTIVITY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ScanIndexForward: false, Limit: 500 }));
     return respond(200, (res.Items || []).map(i => {
         const nutrition = getNutrition(i.material, i.amount || 0);
+        const isPresence = i.type === 'presence' || i.isPresence === true;
+        const isOccupied = i.occupied !== undefined ? Boolean(i.occupied) : (i.title?.includes('Entered') || i.title?.includes('Occupied'));
         return {
-            id: `${i.deviceId}_${i.timestamp}`, happenedAt: new Date(i.timestamp).toISOString(),
-            isConsumption: i.type === 'consumption', isRefill: i.type === 'refill',
-            isPresence: i.type === 'presence',
-            amountGrams: i.amount || 0, material: i.material, title: i.title, description: i.description,
+            id: `${i.deviceId}_${i.timestamp}`, 
+            happenedAt: new Date(i.timestamp).toISOString(),
+            type: isPresence ? 'presence' : (i.type || 'consumption'),
+            isConsumption: i.type === 'consumption', 
+            isRefill: i.type === 'refill',
+            isPresence: isPresence,
+            occupied: isOccupied,
+            amountGrams: i.amount || 0, 
+            material: i.material || (isPresence ? 'Kitchen Area' : ''), 
+            title: i.title, 
+            description: i.description,
             calories: nutrition.calories,
             sodiumMg: nutrition.sodiumMg,
             sugarGrams: nutrition.sugarGrams,
