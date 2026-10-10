@@ -92,7 +92,7 @@ void TaskCommsA(void *pvParameters) {
             xSemaphoreTake(stateMutex, portMAX_DELAY);
             msg.toCharArray(cloudAlertMessage, 128);
             xSemaphoreGive(stateMutex);
-            setUIState(UI_CLOUD_ALERT, 10000);
+            setUIState(UI_SYSTEM_ALERT, 10000);
             
             // Wait to allow display to render, then restart
             vTaskDelay(pdMS_TO_TICKS(2000));
@@ -128,8 +128,9 @@ void TaskCommsA(void *pvParameters) {
                 String msg = innerDoc["message"] | "EVENT";
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 msg.toCharArray(cloudAlertMessage, 128);
+                strcpy(cloudAlertTitle, "ATTENTION");
                 xSemaphoreGive(stateMutex);
-                setUIState(UI_CLOUD_ALERT, 10000);
+                setUIState(UI_APP_ALERT, 10000);
               }
             }
           }
@@ -140,14 +141,16 @@ void TaskCommsA(void *pvParameters) {
             if (!deserializeJson(mqttDoc, message)) {
               String action = mqttDoc["action"] | "";
               
-              if (action.startsWith("tare_start_")) {
-                int sIdx = action.substring(11).toInt();
+              if (action.startsWith("tare_start_d")) {
+                int sIdx = action.substring(12).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   taringScaleIndex = sIdx;
                   xSemaphoreGive(stateMutex);
                   setUIState(UI_TARE_PROMPT, 0); // show prompt indefinitely until Tare is pressed
                 }
+              } else if (action == "tare_cancel") {
+                setUIState(UI_NORMAL, 0);
               } else if (action.startsWith("calib_start_")) {
                 int sIdx = action.substring(12).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
@@ -227,6 +230,14 @@ void TaskCommsA(void *pvParameters) {
                   if (finished) setUIState(UI_NORMAL, 0);
                   publishCalibrationStatus(finished ? "calibration_finished" : "calibration_error", sIdx);
                 }
+              } else if (action == "calib_cancel") {
+                xSemaphoreTake(stateMutex, portMAX_DELAY);
+                for (int i = 0; i < NUM_SCALES; i++) {
+                  calibrationActive[i] = false;
+                }
+                calibratingScaleIndex = -1;
+                xSemaphoreGive(stateMutex);
+                setUIState(UI_NORMAL, 0);
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -314,6 +325,7 @@ void TaskCommsA(void *pvParameters) {
                     hasSensorAlert[sIdx] = true;
                     altMsg.toCharArray(sensorAlertMessage[sIdx], 128);
                     altMsg.toCharArray(cloudAlertMessage, 128);
+                    snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "Alert for %s", materialNames[sIdx]);
                     showGlobal = true;
                   }
                 } else if (altMsg == "clear") {
@@ -324,12 +336,13 @@ void TaskCommsA(void *pvParameters) {
                   cloudAlertMessage[0] = '\0';
                 } else if (altMsg.length() > 0 && altMsg != "clear") {
                   altMsg.toCharArray(cloudAlertMessage, 128);
+                  strcpy(cloudAlertTitle, "ATTENTION");
                   showGlobal = true;
                 }
                 xSemaphoreGive(stateMutex);
 
                 if (showGlobal) {
-                  setUIState(UI_CLOUD_ALERT, 10000);
+                  setUIState(UI_APP_ALERT, 10000);
                 }
               }
               else if (action == "sync") {

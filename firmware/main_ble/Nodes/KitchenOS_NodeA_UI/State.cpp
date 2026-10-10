@@ -32,6 +32,7 @@ int historyIndex[NUM_SCALES] = {0};
 bool scaleIsStable[NUM_SCALES] = {false};
 
 char lastTaredMaterial[32] = "Container";
+char cloudAlertTitle[32] = "CLOUD ALERT";
 char cloudAlertMessage[128] = "";
 char sensorAlertMessage[NUM_SCALES][128] = {""};
 bool hasSensorAlert[NUM_SCALES] = {false};

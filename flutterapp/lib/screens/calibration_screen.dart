@@ -823,9 +823,19 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Scaffold(
-      backgroundColor: isDark ? kFigmaDarkBg : kFigmaWhite,
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        if (_step != _CalibStep.done) {
+          final store = context.read<KitchenStore>();
+          await store.calibrateCancelDevice(widget.device.id);
+        }
+        if (context.mounted) Navigator.pop(context);
+      },
+      child: Scaffold(
+        backgroundColor: isDark ? kFigmaDarkBg : kFigmaWhite,
+        appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -841,7 +851,13 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         actions: [
           Center(
             child: GestureDetector(
-              onTap: () => Navigator.pop(context),
+              onTap: () async {
+                if (_step != _CalibStep.done) {
+                  final store = context.read<KitchenStore>();
+                  await store.calibrateCancelDevice(widget.device.id);
+                }
+                if (context.mounted) Navigator.pop(context);
+              },
               child: Container(
                 margin: EdgeInsets.only(right: 16.w),
                 padding: EdgeInsets.all(8.w),
@@ -940,7 +956,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

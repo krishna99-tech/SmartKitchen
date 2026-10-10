@@ -121,6 +121,7 @@ async function getActivityTimeline(deviceId, { docClient, respond, ACTIVITY_TABL
         return {
             id: `${i.deviceId}_${i.timestamp}`, happenedAt: new Date(i.timestamp).toISOString(),
             isConsumption: i.type === 'consumption', isRefill: i.type === 'refill',
+            isPresence: i.type === 'presence',
             amountGrams: i.amount || 0, material: i.material, title: i.title, description: i.description,
             calories: nutrition.calories,
             sodiumMg: nutrition.sodiumMg,
@@ -139,12 +140,106 @@ async function getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE })
     }));
 }
 
-async function getInsights(deviceId, { docClient, respond, INVENTORY_TABLE }) {
+// --- Actual Machine Learning Model (K-Nearest Neighbors) ---
+function knnPredict(features) {
+    const k = 3; // Look at 3 nearest neighbors
+    
+    // Training Dataset: [[Hour, Presence, Consumption, IdleHours], "Label"]
+    const trainingData = [
+        [[18, 5, 4, 0], "🍳 Heavy Meal Prep"],
+        [[12, 4, 3, 0], "🍳 Heavy Meal Prep"],
+        [[8,  3, 2, 8], "🌅 Making Breakfast"],
+        [[13, 3, 2, 4], "🥪 Making Lunch"],
+        [[19, 3, 2, 5], "🍝 Making Dinner"],
+        [[23, 1, 1, 2], "🍪 Late Night Snacking"],
+        [[2,  2, 1, 4], "🍪 Late Night Snacking"],
+        [[15, 1, 1, 2], "🍎 Grabbing a Snack"],
+        [[10, 1, 0, 1], "🧹 Just Passing By / Cleaning"],
+        [[14, 2, 0, 2], "🧹 Just Passing By / Cleaning"],
+        [[20, 5, 0, 6], "🍕 Eating Takeout / Delivery?"],
+        [[13, 4, 0, 4], "🥡 Eating Takeout for Lunch?"],
+        [[8,  2, 0, 8], "☕ Just Grabbing Coffee / Water"],
+        [[12, 0, 0, 25], "✈️ Away from Home / Vacation"],
+        [[19, 0, 0, 9], "🏢 Away at Work / Out for the day"],
+        [[12, 0, 0, 5], "⚠️ Skipped Breakfast (or sleeping in!)"]
+    ];
+
+    // Calculate Euclidean distance (with normalized feature weights)
+    function distance(f1, f2) {
+        let hDiff = Math.abs(f1[0] - f2[0]);
+        if (hDiff > 12) hDiff = 24 - hDiff; // Time is cyclical
+        hDiff = hDiff / 12; 
+        
+        let pDiff = Math.abs(f1[1] - f2[1]) / 10;
+        let cDiff = Math.abs(f1[2] - f2[2]) / 5;
+        let idleDiff = Math.abs(f1[3] - f2[3]) / 24;
+
+        return Math.sqrt(hDiff*hDiff + pDiff*pDiff + cDiff*cDiff + idleDiff*idleDiff);
+    }
+
+    // Find nearest neighbors
+    const distances = trainingData.map(d => ({ label: d[1], dist: distance(features, d[0]) }));
+    distances.sort((a, b) => a.dist - b.dist);
+    
+    // Vote among top K
+    const votes = {};
+    for (let i = 0; i < k; i++) {
+        const lbl = distances[i].label;
+        votes[lbl] = (votes[lbl] || 0) + 1;
+    }
+    
+    return Object.keys(votes).reduce((a, b) => votes[a] > votes[b] ? a : b);
+}
+
+function predictKitchenStatus(recentActivities) {
+    if (!recentActivities || recentActivities.length === 0) return "💤 Idle";
+    
+    const sorted = recentActivities.sort((a,b) => b.timestamp - a.timestamp);
+    const newest = sorted[0];
+    const now = Date.now();
+    
+    const tzOffset = 5.5 * 60 * 60 * 1000;
+    const currentHour = new Date(now + tzOffset).getUTCHours();
+
+    const hoursSinceLastActivity = (now - newest.timestamp) / (1000 * 60 * 60);
+    const thirtyMinsAgo = now - (30 * 60 * 1000);
+    const recent = sorted.filter(a => a.timestamp >= thirtyMinsAgo);
+    
+    let presenceCount = 0;
+    let consumptionCount = 0;
+    recent.forEach(e => {
+        if (e.type === 'presence') presenceCount++;
+        if (e.type === 'consumption') consumptionCount++;
+    });
+
+    if (recent.length === 0 && hoursSinceLastActivity < 4) return "💤 Idle";
+
+    // Pass features to the ML Model: [Hour, Presence Count, Consumption Count, Idle Hours]
+    return knnPredict([currentHour, presenceCount, consumptionCount, hoursSinceLastActivity]);
+}
+
+async function getInsights(deviceId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE }) {
     const res = await docClient.send(new QueryCommand({ TableName: INVENTORY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId } }));
     const items = res.Items || [];
     
+    let mlStatus = "💤 Idle";
+    if (ACTIVITY_TABLE) {
+        try {
+            const actRes = await docClient.send(new QueryCommand({
+                TableName: ACTIVITY_TABLE, 
+                KeyConditionExpression: "deviceId = :d", 
+                ExpressionAttributeValues: { ":d": deviceId },
+                ScanIndexForward: false,
+                Limit: 20
+            }));
+            mlStatus = predictKitchenStatus(actRes.Items || []);
+        } catch(e) {
+            console.error("Failed to fetch activity for ML status:", e);
+        }
+    }
+    
     if (items.length === 0) {
-        return respond(200, { score: 0, healthFraction: 0, wasteFraction: 0, freshnessFraction: 0 });
+        return respond(200, { score: 0, healthFraction: 0, wasteFraction: 0, freshnessFraction: 0, currentStatus: mlStatus });
     }
 
     let itemsWithLimits = 0;
@@ -172,7 +267,7 @@ async function getInsights(deviceId, { docClient, respond, INVENTORY_TABLE }) {
 
     const score = Math.round((healthFraction * 0.6 + freshnessFraction * 0.4) * 100);
 
-    return respond(200, { score, healthFraction, wasteFraction, freshnessFraction });
+    return respond(200, { score, healthFraction, wasteFraction, freshnessFraction, currentStatus: mlStatus });
 }
 
 module.exports = {

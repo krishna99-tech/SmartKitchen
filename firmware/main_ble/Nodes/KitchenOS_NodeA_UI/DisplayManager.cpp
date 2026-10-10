@@ -32,7 +32,6 @@ bool enqueueUiCommand(const UiCommand& cmd) {
 
 // ---------- Forward declarations ----------
 void drawHeader(const char* title, const char* subtitle);
-void drawWiFiSymbol(bool connected, int x, int y);
 
 // ---------- Per-slot card/accent colors ----------
 const uint16_t CARD_COLORS[6] = {
@@ -67,16 +66,16 @@ void setUIState(UIState s, unsigned long durationMs) {
 // Helper drawing functions
 // =============================================================================
 
-void drawWiFiSymbol(bool connected, int x, int y) {
+void drawWiFiSymbol(bool connected, int x, int y, uint16_t bgColor) {
   uint16_t col = connected ? COLOR_SUCCESS : tft.color565(150, 150, 150);
-  tft.fillRect(x - 16, y - 14, 32, 32, COLOR_HEADER);
+  tft.fillRect(x - 16, y - 14, 32, 32, bgColor);
   int cy = y + 4;
   tft.drawCircle(x, cy, 14, col); tft.drawCircle(x, cy, 13, col);
   tft.drawCircle(x, cy,  9, col); tft.drawCircle(x, cy,  8, col);
   tft.drawCircle(x, cy,  4, col); tft.drawCircle(x, cy,  3, col);
-  tft.fillRect(x - 16, cy, 32, 16, COLOR_HEADER);
-  tft.fillTriangle(x, cy, x - 16, cy, x - 16, cy - 16, COLOR_HEADER);
-  tft.fillTriangle(x, cy, x + 16, cy, x + 16, cy - 16, COLOR_HEADER);
+  tft.fillRect(x - 16, cy, 32, 16, bgColor);
+  tft.fillTriangle(x, cy, x - 16, cy, x - 16, cy - 16, bgColor);
+  tft.fillTriangle(x, cy, x + 16, cy, x + 16, cy - 16, bgColor);
   tft.fillCircle(x, cy - 2, 2, col);
   if (!connected) {
     tft.drawLine(x - 10, y + 6, x + 10, y - 14, COLOR_ERROR);
@@ -94,6 +93,7 @@ void drawLogoFullScreen() {
     for (int x = 0; x < padmi_logo_width; x++) {
       uint16_t color = pgm_read_word(&padmi_logo[y * padmi_logo_width + x]);
       tft.fillRect(startX + (x * scale), startY + (y * scale), scale, scale, color);
+      
     }
   }
 }
@@ -176,44 +176,71 @@ void drawFooter(const char* timeStr, const char* dateStr) {
 
 void drawCalibrating(int scaleIdx, const char* step) {
   tft.fillScreen(COLOR_BG);
-  char header[32];
-  snprintf(header, sizeof(header), "CALIBRATING SCALE %d", scaleIdx + 1);
-  drawHeader(header, NULL);
-  tft.setFont(&FreeSans12pt7b);
+  
+  drawHeader("CALIBRATION", NULL);
+  
+  int16_t x1, y1; uint16_t w, h;
+  
+  // Display material name prominently
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(COLOR_ACCENT);
+  tft.getTextBounds(materialNames[scaleIdx], 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 100);
+  tft.print(materialNames[scaleIdx]);
+  
+  // Display instruction step
+  tft.setFont(&FreeSans9pt7b);
   tft.setTextColor(COLOR_TEXT);
-  int len = strlen(step);
-  int x = max(10, (320 - len * 9) / 2);
-  tft.setCursor(x, 120);
+  tft.getTextBounds(step, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 140);
   tft.print(step);
+  
+  // Progress Bar
   int barW = 260, barH = 12;
   int barX = (320 - barW) / 2, barY = 180;
   tft.fillRoundRect(barX, barY, barW, barH, 6, tft.color565(50, 50, 70));
   tft.fillRoundRect(barX, barY, barW / 3, barH, 6, COLOR_ACCENT);
-  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
+  
+  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawTarePrompt(int scaleIdx) {
   tft.fillScreen(COLOR_BG);
-  char header[32];
-  snprintf(header, sizeof(header), "TARING SCALE %d", scaleIdx + 1);
-  drawHeader(header, NULL);
+  
+  drawHeader("TARING", NULL);
+  
+  int16_t x1, y1; uint16_t w, h;
+  
+  // "Empty the container" instruction
   tft.setFont(&FreeSans12pt7b);
   tft.setTextColor(COLOR_TEXT);
   const char* step = "Empty the container";
-  int len = strlen(step);
-  int x = max(10, (320 - len * 9) / 2);
-  tft.setCursor(x, 100);
+  tft.getTextBounds(step, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 75);
   tft.print(step);
   
+  // "Taring waiting for" text
+  const char* line1 = "Taring waiting for:";
+  tft.getTextBounds(line1, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 115);
+  tft.print(line1);
+  
+  // Display material name prominently
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(COLOR_ACCENT);
+  tft.getTextBounds(materialNames[scaleIdx], 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 155);
+  tft.print(materialNames[scaleIdx]);
+  
+  // Sub-instruction at the bottom
   tft.setFont(&FreeSans9pt7b);
   tft.setTextColor(tft.color565(150, 150, 150));
   const char* sub = "Tap Tare in App when empty";
-  len = strlen(sub);
-  x = max(10, (320 - len * 8) / 2);
-  tft.setCursor(x, 140);
+  tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 200);
   tft.print(sub);
   
-  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
+  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawCalibrationDone(int scaleIdx, float factor) {
@@ -235,14 +262,31 @@ void drawCalibrationDone(int scaleIdx, float factor) {
 void drawPairingMode() {
   tft.fillScreen(COLOR_BG);
   drawHeader("PAIRING MODE", NULL);
-  tft.setFont(&FreeSans12pt7b);
+  
+  int16_t x1, y1; uint16_t w, h;
+  
+  // Row 1: Label
+  const char* label = "DEVICE ID";
+  tft.setFont(&FreeSans9pt7b);
   tft.setTextColor(COLOR_TEXT);
-  tft.setCursor(10, 90);
-  tft.print("Scan QR with App");
+  tft.getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 100);
+  tft.print(label);
+  
+  // Row 2: Actual ID
+  tft.setFont(&FreeSansBold12pt7b); // Reduced from 18pt to prevent overflow
   tft.setTextColor(COLOR_ACCENT);
-  tft.setCursor(10, 140);
-  tft.print("ID: ");
+  tft.getTextBounds(DEVICE_ID.c_str(), 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 150);
   tft.print(DEVICE_ID.c_str());
+  
+  // Row 3: Subtitle
+  const char* sub = "Scan in app to pair";
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(150, 150, 150));
+  tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 200);
+  tft.print(sub);
 }
 
 // Shows all configured sensor names on pairing success
@@ -318,14 +362,30 @@ void drawPairingConfirm(char allNames[6][32], int scaleCount) {
 void drawTareComplete(const char* mName) {
   tft.fillScreen(COLOR_BG);
   drawHeader("TARE COMPLETE", NULL);
-  tft.setFont(&FreeSans12pt7b);
+  
+  int16_t x1, y1; uint16_t w, h;
+  
+  // Material name (e.g. Flour)
+  tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(COLOR_SUCCESS);
-  tft.setCursor(10, 90);
+  tft.getTextBounds(mName, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 110);
   tft.print(mName);
-  tft.print("zeroed!");
+  
+  // Successfully zeroed message
+  const char* msg2 = "successfully zeroed!";
+  tft.setFont(&FreeSans9pt7b);
   tft.setTextColor(COLOR_TEXT);
-  tft.setCursor(10, 140);
-  tft.print("Syncing...");
+  tft.getTextBounds(msg2, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 150);
+  tft.print(msg2);
+  
+  // Syncing status
+  const char* syncMsg = "Syncing with cloud...";
+  tft.setTextColor(tft.color565(150, 150, 150));
+  tft.getTextBounds(syncMsg, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 190);
+  tft.print(syncMsg);
 }
 
 void drawBleProvision() {
@@ -340,23 +400,12 @@ void drawBleProvision() {
   tft.print(DEVICE_ID.c_str());
 }
 
-void drawCloudAlert(const char* message) {
-  tft.fillScreen(COLOR_BG);
-  drawHeader("CLOUD ALERT", NULL);
-  
-  // Draw red alert box
-  tft.fillRoundRect(10, 60, 300, 140, 8, COLOR_ERROR);
-  tft.drawRoundRect(10, 60, 300, 140, 8, ILI9341_WHITE);
-  
-  tft.setFont(&FreeSans12pt7b);
-  tft.setTextColor(ILI9341_WHITE);
-  
+void drawWrappedText(const char* message, int startX, int startY, int maxWidth, int lineHeight) {
   String msg = String(message);
-  int yPos = 95;
+  int yPos = startY;
   String currentLine = "";
   String word = "";
   
-  // Basic word-wrap based on text pixel width
   for (unsigned int i = 0; i <= msg.length(); i++) {
     char c = (i < msg.length()) ? msg[i] : ' ';
     if (c == ' ' || i == msg.length()) {
@@ -364,13 +413,12 @@ void drawCloudAlert(const char* message) {
         String testLine = currentLine + (currentLine.length() > 0 ? " " : "") + word;
         int16_t x1, y1;
         uint16_t w, h;
-        tft.getTextBounds(testLine.c_str(), 20, yPos, &x1, &y1, &w, &h);
+        tft.getTextBounds(testLine.c_str(), startX, yPos, &x1, &y1, &w, &h);
         
-        if (w > 260 && currentLine.length() > 0) {
-          // Line too long, print currentLine and start new one with the current word
-          tft.setCursor(20, yPos);
+        if (w > maxWidth && currentLine.length() > 0) {
+          tft.setCursor(startX, yPos);
           tft.print(currentLine);
-          yPos += 28; // Line spacing
+          yPos += lineHeight;
           currentLine = word;
         } else {
           currentLine = testLine;
@@ -381,12 +429,111 @@ void drawCloudAlert(const char* message) {
       word += c;
     }
   }
-  
-  // Print any remaining text
   if (currentLine.length() > 0) {
-    tft.setCursor(20, yPos);
+    tft.setCursor(startX, yPos);
     tft.print(currentLine);
   }
+}
+
+void drawInventoryAlert(const char* title, const char* message) {
+  tft.fillScreen(COLOR_BG);
+  
+  // Determine if it's a warning (Orange) or critical limit exceeded (Red)
+  String t = String(title);
+  t.toUpperCase();
+  String m = String(message);
+  m.toUpperCase();
+  uint16_t headerColor = tft.color565(240, 100, 20); // Orange by default
+  if (t.indexOf("EXCEEDED") >= 0 || t.indexOf("LIMIT") >= 0 || m.indexOf("EXCEEDED") >= 0 || m.indexOf("LIMIT") >= 0) {
+    headerColor = COLOR_ERROR; // Bright Red
+  }
+  
+  // Full-bleed Top Header
+  tft.fillRect(0, 0, 320, 80, headerColor);
+  tft.drawLine(0, 80, 320, 80, ILI9341_WHITE);
+  tft.drawLine(0, 81, 320, 81, ILI9341_WHITE);
+  
+  // Exclamation icon (simple)
+  tft.fillCircle(160, 25, 12, ILI9341_WHITE);
+  tft.fillCircle(160, 25, 10, headerColor);
+  tft.fillRect(158, 18, 5, 10, ILI9341_WHITE);
+  tft.fillRect(158, 30, 5, 4, ILI9341_WHITE);
+
+  // Title
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
+  int16_t x1, y1; uint16_t w, h;
+  tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 65);
+  tft.print(title);
+  
+  // Message
+  tft.setFont(&FreeSans12pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  drawWrappedText(message, 20, 120, 280, 28);
+  
+  // Wi-Fi Symbol blends into the colored header
+  drawWiFiSymbol(isWifiConnected, 290, 20, headerColor);
+}
+
+void drawAppAlert(const char* title, const char* message) {
+  tft.fillScreen(COLOR_BG);
+  
+  // Full-bleed Top Header in deep Slate Blue
+  uint16_t slate = tft.color565(30, 60, 100);
+  uint16_t border = tft.color565(60, 150, 255);
+  tft.fillRect(0, 0, 320, 80, slate);
+  tft.drawLine(0, 80, 320, 80, border);
+  tft.drawLine(0, 81, 320, 81, border);
+  
+  // 'i' Info icon
+  tft.fillCircle(160, 25, 12, border);
+  tft.fillCircle(160, 25, 10, slate);
+  tft.fillRect(158, 17, 4, 4, border);
+  tft.fillRect(158, 23, 4, 10, border);
+  
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE); 
+  
+  int16_t x1, y1; uint16_t w, h;
+  tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 65);
+  tft.print(title);
+  
+  tft.setFont(&FreeSans12pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  drawWrappedText(message, 20, 120, 280, 28);
+}
+
+void drawSystemAlert(const char* message) {
+  tft.fillScreen(COLOR_BG); 
+  
+  // Outer hazard border (Red and Yellow)
+  for(int i = 0; i < 4; i++) {
+    tft.drawRect(i, i, 320 - 2*i, 240 - 2*i, COLOR_ERROR);
+  }
+  for(int i = 4; i < 8; i++) {
+    tft.drawRect(i, i, 320 - 2*i, 240 - 2*i, tft.color565(255, 200, 0)); // Yellow/Orange
+  }
+  
+  // Icon: Warning Triangle
+  tft.fillTriangle(160, 15, 140, 50, 180, 50, tft.color565(255, 200, 0));
+  tft.fillTriangle(160, 19, 144, 47, 176, 47, COLOR_BG);
+  tft.fillRect(158, 26, 4, 12, tft.color565(255, 200, 0));
+  tft.fillRect(158, 41, 4, 4, tft.color565(255, 200, 0));
+  
+  tft.setFont(&FreeSansBold18pt7b);
+  tft.setTextColor(COLOR_ERROR);
+  
+  const char* title = "SYSTEM ERROR";
+  int16_t x1, y1; uint16_t w, h;
+  tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 85);
+  tft.print(title);
+  
+  tft.setFont(&FreeSans12pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  drawWrappedText(message, 20, 130, 280, 28);
 }
 
 void drawDashboardGrid(char names[6][32], float weights[6],
@@ -572,8 +719,14 @@ void TaskDisplay(void* pvParameters) {
     } else if (ui == UI_BLE_PROVISION) {
       if (uiChanged) drawBleProvision();
 
-    } else if (ui == UI_CLOUD_ALERT) {
-      if (uiChanged) drawCloudAlert(cloudAlertMessage);
+    } else if (ui == UI_INVENTORY_ALERT) {
+      if (uiChanged) drawInventoryAlert(cloudAlertTitle, cloudAlertMessage);
+
+    } else if (ui == UI_APP_ALERT) {
+      if (uiChanged) drawAppAlert(cloudAlertTitle, cloudAlertMessage);
+
+    } else if (ui == UI_SYSTEM_ALERT) {
+      if (uiChanged) drawSystemAlert(cloudAlertMessage);
 
     } else if (ui == UI_TARE_PROMPT) {
       if (uiChanged) drawTarePrompt(taringScaleIndex);

@@ -28,43 +28,57 @@ class _HomeTabState extends State<HomeTab> {
   }
 
 
+  // ── Smart ML Prompts (K-Nearest Neighbors) ───────────────────────────
   String _getSmartMealPrompt(List<KMaterialStock> inventory) {
-    final hour = DateTime.now().hour;
-    String meal = 'dinner';
-    if (hour >= 5 && hour < 11) {
-      meal = 'breakfast';
-    } else if (hour >= 11 && hour < 15) {
-      meal = 'lunch';
-    } else if (hour >= 15 && hour < 18) {
-      meal = 'snacks';
+    final hour = DateTime.now().hour.toDouble();
+    
+    // Training Data: [Hour, Prompt]
+    final trainingData = [
+      [8.0, "Let's make breakfast!"],
+      [10.0, "Let's make breakfast!"],
+      [13.0, "How about some lunch?"],
+      [14.0, "How about some lunch?"],
+      [16.0, "Time for a quick snack!"],
+      [19.0, "What's the plan for dinner?"],
+      [21.0, "What's the plan for dinner?"],
+    ];
+
+    double dist(double h1, double h2) {
+      var d = (h1 - h2).abs();
+      if (d > 12) d = 24 - d; // Cyclical time distance
+      return d;
     }
 
-    if (meal == 'breakfast') {
-      return "Let's make breakfast!";
-    } else if (meal == 'lunch') {
-      return "How about some lunch?";
-    } else if (meal == 'snacks') {
-      return "Time for a quick snack!";
-    } else if (meal == 'dinner') {
-      return "What's the plan for dinner?";
-    }
-
-    return "What's the plan for $meal?";
+    trainingData.sort((a, b) => dist(hour, a[0] as double).compareTo(dist(hour, b[0] as double)));
+    return trainingData.first[1] as String;
   }
 
-  // ── Time-of-day greeting ───────────────────────────────────────────────
-  // Returns (salutation, icon, accent color) based on the current hour.
+  // ── Time-of-day greeting (ML K-Nearest Neighbors) ────────────────────
   (String, IconData, Color) _getTimeOfDayMeta() {
-    final hour = DateTime.now().hour;
-    if (hour >= 5 && hour < 12) {
-      return ('Good morning', Icons.wb_sunny_rounded, kFigmaGold);
-    } else if (hour >= 12 && hour < 17) {
-      return ('Good afternoon', Icons.wb_sunny_outlined, kFigmaTerracotta);
-    } else if (hour >= 17 && hour < 21) {
-      return ('Good evening', Icons.wb_twilight_rounded, kFigmaTerraDeep);
-    } else {
-      return ('Good night', Icons.nights_stay_rounded, kFigmaCharcoalSoft);
+    final hour = DateTime.now().hour.toDouble();
+    
+    // Training Data: [Hour, Salutation, Icon, Color]
+    final trainingData = [
+      [7.0, 'Good morning', Icons.wb_sunny_rounded, kFigmaGold],
+      [11.0, 'Good morning', Icons.wb_sunny_rounded, kFigmaGold],
+      [14.0, 'Good afternoon', Icons.wb_sunny_outlined, kFigmaTerracotta],
+      [16.0, 'Good afternoon', Icons.wb_sunny_outlined, kFigmaTerracotta],
+      [18.0, 'Good evening', Icons.wb_twilight_rounded, kFigmaTerraDeep],
+      [20.0, 'Good evening', Icons.wb_twilight_rounded, kFigmaTerraDeep],
+      [23.0, 'Good night', Icons.nights_stay_rounded, kFigmaCharcoalSoft],
+      [3.0, 'Good night', Icons.nights_stay_rounded, kFigmaCharcoalSoft],
+    ];
+
+    double dist(double h1, double h2) {
+      var d = (h1 - h2).abs();
+      if (d > 12) d = 24 - d; // Cyclical time distance
+      return d;
     }
+
+    trainingData.sort((a, b) => dist(hour, a[0] as double).compareTo(dist(hour, b[0] as double)));
+    
+    final nearest = trainingData.first;
+    return (nearest[1] as String, nearest[2] as IconData, nearest[3] as Color);
   }
 
   @override
@@ -344,14 +358,47 @@ class _HomeTabState extends State<HomeTab> {
                     ),
                   ).animate().fade(delay: 150.ms).slideX(begin: -0.05),
                   SizedBox(height: 16.h),
-                  Text(
-                    _getSmartMealPrompt(inventory),
-                    style: GoogleFonts.workSans(
-                      fontSize: 18.sp,
-                      fontWeight: FontWeight.w500,
-                      color: kFigmaWhite.withValues(alpha: 0.9),
-                    ),
-                  ).animate().fade(delay: 250.ms).slideX(begin: -0.05),
+                  Builder(
+                    builder: (context) {
+                      final hasCloud = store.scoreAsync is AsyncData<KKitchenScore>;
+                      final cloudStatus = hasCloud ? (store.scoreAsync as AsyncData<KKitchenScore>).value.currentStatus : '';
+                      
+                      // Dynamic highlight color based on ML status
+                      Color statusColor = kFigmaWhite;
+                      if (cloudStatus.contains('Idle') || cloudStatus.contains('💤')) {
+                        statusColor = kFigmaWhite.withValues(alpha: 0.7);
+                      } else if (cloudStatus.contains('Missing') || cloudStatus.contains('Skipped')) {
+                        statusColor = kFigmaGold; // Warning/Alert color
+                      } else if (cloudStatus.contains('Making') || cloudStatus.contains('Cooking')) {
+                        statusColor = const Color(0xFF64DFDF); // Vibrant cyan/teal
+                      } else if (cloudStatus.contains('Snack')) {
+                        statusColor = kFigmaSage; // Fresh green
+                      }
+
+                      return RichText(
+                        text: TextSpan(
+                          style: GoogleFonts.workSans(
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.w500,
+                            color: kFigmaWhite.withValues(alpha: 0.8),
+                          ),
+                          children: [
+                            if (hasCloud) ...[
+                              TextSpan(
+                                text: cloudStatus,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const TextSpan(text: "  •  "),
+                            ],
+                            TextSpan(text: _getSmartMealPrompt(inventory)),
+                          ],
+                        ),
+                      ).animate().fade(delay: 250.ms).slideX(begin: -0.05);
+                    }
+                  ),
                 ],
               ),
             ),

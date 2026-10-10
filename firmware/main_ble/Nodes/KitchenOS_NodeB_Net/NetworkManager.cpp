@@ -10,6 +10,22 @@
 #include <Preferences.h>
 #include "CommsManager.h"
 
+QueueHandle_t mqttPublishQueue = NULL;
+
+bool enqueueMqttPublish(const char* topic, const char* payload) {
+    if (mqttPublishQueue == NULL) {
+        mqttPublishQueue = xQueueCreate(10, sizeof(MqttPublishMsg));
+    }
+    MqttPublishMsg msg;
+    strncpy(msg.topic, topic, sizeof(msg.topic) - 1);
+    msg.topic[sizeof(msg.topic) - 1] = '\0';
+    
+    strncpy(msg.payload, payload, sizeof(msg.payload) - 1);
+    msg.payload[sizeof(msg.payload) - 1] = '\0';
+    
+    return xQueueSend(mqttPublishQueue, &msg, 0) == pdTRUE;
+}
+
 static void publishCalibrationStatus(const char* eventName, int scaleIdx, float factor = 0.0f) {
   StaticJsonDocument<1024> status;
   status["device"] = DEVICE_ID.c_str();
@@ -265,6 +281,15 @@ void TaskNetwork(void* pvParameters) {
           Serial.printf("[MQTT] Published sensor=d%d name='%s' weight=%.1f seq=%u isTare=%d isBootSync=%d ok=%d\n",
                         msg.sensorIndex, nameBuf, msg.weight, msg.seq,
                         (int)msg.isTare, (int)msg.isBootSync, (int)ok);
+        }
+
+        // ── Drain generic MQTT publish queue ──────────────────
+        if (mqttPublishQueue != NULL) {
+          MqttPublishMsg pMsg;
+          while (xQueueReceive(mqttPublishQueue, &pMsg, 0) == pdPASS) {
+            bool ok = mqttClient.publish(pMsg.topic, pMsg.payload);
+            Serial.printf("[MQTT] Raw publish topic=%s ok=%d payload=%s\n", pMsg.topic, (int)ok, pMsg.payload);
+          }
         }
       }
     }
