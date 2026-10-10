@@ -446,6 +446,171 @@ class _StatCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// KitchenSessionTile — Smart paired kitchen session block
+// ─────────────────────────────────────────────────────────────────────────────
+
+class KitchenSessionTile extends StatelessWidget {
+  final DateTime startTime;
+  final DateTime? endTime;
+  final bool isOngoing;
+  final int itemCount;
+  final VoidCallback? onTap;
+
+  const KitchenSessionTile({
+    super.key,
+    required this.startTime,
+    this.endTime,
+    this.isOngoing = false,
+    this.itemCount = 0,
+    this.onTap,
+  });
+
+  Duration get duration {
+    final end = endTime ?? (isOngoing ? DateTime.now() : startTime);
+    final diff = end.difference(startTime);
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  String get durationString {
+    if (isOngoing) {
+      final elapsed = DateTime.now().difference(startTime);
+      final m = elapsed.inMinutes;
+      return m <= 0 ? 'Just started' : '${m}m active';
+    }
+    final mins = duration.inMinutes;
+    if (mins < 1) {
+      final secs = duration.inSeconds;
+      return secs <= 0 ? '< 1 min' : '${secs}s';
+    }
+    if (mins < 60) return '$mins min${mins > 1 ? 's' : ''}';
+    final hrs = mins ~/ 60;
+    final remMins = mins % 60;
+    return remMins > 0 ? '${hrs}h ${remMins}m' : '${hrs}h';
+  }
+
+  String _timeOnly(DateTime dt) {
+    final h = dt.hour;
+    final m = dt.minute.toString().padLeft(2, '0');
+    final ampm = h >= 12 ? 'PM' : 'AM';
+    final hr12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+    return '$hr12:$m $ampm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isOngoing ? kFigmaTerracotta : kFigmaSage;
+    final borderColor = isDark ? kFigmaDarkLine : kFigmaLine;
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 0.h), // No margin to look like continuous ledger lines
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+      decoration: BoxDecoration(
+        color: Colors.transparent,
+        border: Border(
+          bottom: BorderSide(color: borderColor, width: 1.w),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // ── Timestamp (Monospaced) ──
+          SizedBox(
+            width: 75.w,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _timeOnly(startTime),
+                  style: GoogleFonts.courierPrime(
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                  ),
+                ),
+                if (endTime != null) ...[
+                  SizedBox(height: 4.h),
+                  Text(
+                    _timeOnly(endTime!),
+                    style: GoogleFonts.courierPrime(
+                      fontSize: 10.sp,
+                      fontWeight: FontWeight.w400,
+                      color: isDark ? kFigmaCream2.withValues(alpha: 0.7) : kFigmaCharcoalSoft,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          
+          SizedBox(width: 12.w),
+          
+          // ── Vertical Ledger Line ──
+          Container(
+            width: 1.w,
+            height: 36.h,
+            color: borderColor,
+          ),
+          
+          SizedBox(width: 16.w),
+          
+          // ── Session Event Description ──
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      isOngoing ? Icons.sensors_rounded : Icons.history_rounded,
+                      size: 14.sp,
+                      color: accent,
+                    ),
+                    SizedBox(width: 6.w),
+                    Text(
+                      isOngoing ? 'ACTIVE SESSION' : 'LOGGED SESSION',
+                      style: GoogleFonts.workSans(
+                        fontSize: 10.sp,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 6.h),
+                Text(
+                  isOngoing 
+                      ? 'Currently in kitchen' 
+                      : itemCount > 0 ? '$itemCount items weighed' : 'Area vacated',
+                  style: GoogleFonts.fraunces(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          
+          // ── Duration ──
+          Text(
+            isOngoing ? 'Live' : durationString,
+            style: GoogleFonts.courierPrime(
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w700,
+              color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+            ),
+          ),
+        ],
+      ),
+    ).animate().fade(duration: 300.ms).slideY(begin: 0.05);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // EventTile — warm farmhouse row
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -461,112 +626,167 @@ class EventTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (event.isPresence) {
-      final isOccupied = event.title.contains('Occupied') || event.title.contains('Entered');
-      final imagePath = isOccupied ? 'assets/images/kitchen_entered.jpg' : 'assets/images/kitchen_left.jpg';
-      final caption = isOccupied ? 'User entered the kitchen! Time to cook something delicious! 🍳✨' : 'User left the kitchen. Lights out! 🌙';
+      final isOccupied = event.isOccupied;
+      final accent = isOccupied ? kFigmaSage : kFigmaTerracotta;
+      final statusLabel = isOccupied ? 'KITCHEN ENTERED' : 'KITCHEN VACATED';
+      final titleText = isOccupied ? 'User Entered Kitchen' : 'User Left Kitchen';
+      final detailText = isOccupied
+          ? 'Motion detected near smart scale. Session active.'
+          : 'No motion detected. Kitchen area clear.';
+      final statusIcon = isOccupied ? Icons.sensor_occupied : Icons.sensor_door_outlined;
 
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: 24.h),
-        child: Container(
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF000000) : Colors.white,
-            border: Border.symmetric(horizontal: BorderSide(color: isDark ? Colors.grey.shade900 : Colors.grey.shade300, width: 0.5)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16.r,
-                      backgroundColor: Colors.blueAccent,
-                      child: Icon(Icons.sensor_door, color: Colors.white, size: 18.sp),
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Timeline & Timestamp ──
+            SizedBox(
+              width: 70.w,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  SizedBox(height: 16.h),
+                  Text(
+                    _timeOnly(event.happenedAt),
+                    style: GoogleFonts.workSans(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.sp,
+                      color: isDark ? kFigmaWhite : kFigmaCharcoal,
                     ),
-                    SizedBox(width: 10.w),
-                    Text(
-                      'kitchen_os',
-                      style: GoogleFonts.roboto(
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : Colors.black,
-                      ),
+                  ),
+                  Text(
+                    _dateOnly(event.happenedAt),
+                    style: GoogleFonts.workSans(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 10.sp,
+                      color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
                     ),
-                    const Spacer(),
-                    Icon(Icons.more_vert, size: 20.sp, color: isDark ? Colors.white : Colors.black),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+
+            SizedBox(width: 14.w),
+
+            // ── Connecting Line & Radar/Sensor Node ──
+            Column(
+              children: [
+                Container(
+                  width: 2.w,
+                  height: 18.h,
+                  color: accent.withValues(alpha: 0.3),
                 ),
-              ),
-              // Image
-              Image.asset(
-                imagePath,
-                width: double.infinity,
-                fit: BoxFit.cover,
-              ),
-              // Action Bar
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
-                child: Row(
-                  children: [
-                    Icon(Icons.favorite_border, size: 28.sp, color: isDark ? Colors.white : Colors.black),
-                    SizedBox(width: 16.w),
-                    Icon(Icons.chat_bubble_outline, size: 26.sp, color: isDark ? Colors.white : Colors.black),
-                    SizedBox(width: 16.w),
-                    Icon(Icons.send, size: 26.sp, color: isDark ? Colors.white : Colors.black),
-                    const Spacer(),
-                    Icon(Icons.bookmark_border, size: 28.sp, color: isDark ? Colors.white : Colors.black),
-                  ],
-                ),
-              ),
-              // Likes
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14.w),
-                child: Text(
-                  'Liked by smart_fridge and 12 others',
-                  style: GoogleFonts.roboto(
-                    fontSize: 13.sp,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : Colors.black,
+                Container(
+                  width: 22.w,
+                  height: 22.w,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: accent, width: 2.w),
+                    boxShadow: [
+                      BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 6, spreadRadius: 1),
+                    ],
+                  ),
+                  child: Icon(
+                    statusIcon,
+                    size: 12.sp,
+                    color: accent,
                   ),
                 ),
-              ),
-              // Caption
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
-                child: RichText(
-                  text: TextSpan(
-                    style: GoogleFonts.roboto(
-                      fontSize: 14.sp,
-                      color: isDark ? Colors.white : Colors.black,
+                Expanded(
+                  child: Container(
+                    width: 2.w,
+                    color: accent.withValues(alpha: 0.2),
+                  ),
+                ),
+              ],
+            ),
+
+            SizedBox(width: 14.w),
+
+            // ── Sleek Compact Smart Sensor Info Card (No Image/Social UI) ──
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 16.h, right: 16.w),
+                child: Container(
+                  padding: EdgeInsets.all(14.w),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.only(
+                      topRight: Radius.circular(20.r),
+                      bottomRight: Radius.circular(20.r),
+                      bottomLeft: Radius.circular(20.r),
+                      topLeft: Radius.circular(4.r),
                     ),
+                    border: Border.all(color: accent.withValues(alpha: 0.25), width: 1.w),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const TextSpan(
-                        text: 'kitchen_os ',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      Row(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(14.r),
+                              border: Border.all(color: accent.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isOccupied ? Icons.motion_photos_on_rounded : Icons.nightlight_round,
+                                  size: 11.sp,
+                                  color: accent,
+                                ),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  statusLabel,
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 10.sp,
+                                    fontWeight: FontWeight.w800,
+                                    color: accent,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.sensors_rounded,
+                            size: 15.sp,
+                            color: accent,
+                          ),
+                        ],
                       ),
-                      TextSpan(text: caption),
+                      SizedBox(height: 8.h),
+                      Text(
+                        titleText,
+                        style: GoogleFonts.fraunces(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                        ),
+                      ),
+                      SizedBox(height: 4.h),
+                      Text(
+                        detailText,
+                        style: GoogleFonts.workSans(
+                          fontSize: 12.sp,
+                          color: isDark ? kFigmaCream2.withValues(alpha: 0.8) : kFigmaCharcoalSoft,
+                          height: 1.35,
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
-              // Timestamp
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14.w),
-                child: Text(
-                  _timeOnly(event.happenedAt).toUpperCase(),
-                  style: GoogleFonts.roboto(
-                    fontSize: 11.sp,
-                    color: Colors.grey,
-                  ),
-                ),
-              ),
-              SizedBox(height: 12.h),
-            ],
-          ),
+            ),
+          ],
         ),
-      );
+      ).animate().fade(duration: 300.ms).slideX(begin: 0.05);
     }
 
     final accent = event.isPresence
@@ -1134,5 +1354,108 @@ class BentoMaterialCard extends StatelessWidget {
         ],
       ),
     ).animate().fade(duration: 350.ms).scale(begin: const Offset(0.95, 0.95));
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OopsSomethingWentWrongWidget — Unified Cloud & API Error Page
+// ─────────────────────────────────────────────────────────────────────────────
+
+class OopsSomethingWentWrongWidget extends StatelessWidget {
+  final String? message;
+  final VoidCallback? onRetry;
+
+  const OopsSomethingWentWrongWidget({
+    super.key,
+    this.message,
+    this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 32.h),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Glowing Warning Icon Badge
+                Container(
+                  width: 96.w,
+                  height: 96.w,
+                  decoration: BoxDecoration(
+                    color: kFigmaTerracotta.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: kFigmaTerracotta.withValues(alpha: 0.3), width: 2.w),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kFigmaTerracotta.withValues(alpha: 0.2),
+                        blurRadius: 16,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.cloud_off_rounded,
+                    size: 44.sp,
+                    color: kFigmaTerracotta,
+                  ),
+                ),
+                SizedBox(height: 24.h),
+                Text(
+                  'Oops! Something went wrong',
+                  style: GoogleFonts.fraunces(
+                    fontSize: 22.sp,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                    letterSpacing: -0.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 10.h),
+                Text(
+                  message != null && message!.isNotEmpty
+                      ? message!
+                      : 'We couldn\'t fetch data from the cloud. Please check your network connection or try again.',
+                  style: GoogleFonts.workSans(
+                    fontSize: 13.sp,
+                    color: isDark ? kFigmaCream2.withValues(alpha: 0.8) : kFigmaCharcoalSoft,
+                    height: 1.4,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 28.h),
+                if (onRetry != null)
+                  ElevatedButton.icon(
+                    onPressed: onRetry,
+                    icon: Icon(Icons.refresh_rounded, size: 18.sp),
+                    label: Text(
+                      'Try Again',
+                      style: GoogleFonts.workSans(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kFigmaTerracotta,
+                      foregroundColor: kFigmaWhite,
+                      padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20.r),
+                      ),
+                      elevation: 2,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

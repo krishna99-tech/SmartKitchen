@@ -184,7 +184,7 @@ async function handleIotEvent(event) {
                         };
                         mqttPayload.d0_name = "Sensor 0";
                         for (let i = 0; i < labels.length && i < 6; i++) {
-                            mqttPayload[`d${i}_name`] = labels[i].name || labels[i].materialName || `Sensor ${i}`;
+                            mqttPayload[`d${i}_name`] = labels[i].name || labels[i].material || labels[i].materialName || `Sensor ${i}`;
                         }
                         await sendMqtt(`kitchen/${deviceId}/commands`, mqttPayload);
                     }
@@ -209,28 +209,31 @@ async function handleIotEvent(event) {
         }
 
         // Intercept presence events from Node B
-        if (event.event === 'presence') {
-            const isOccupied = event.occupied;
+        if (event.event === 'presence' || event.event === 'presence_update' || event.type === 'presence') {
+            const isOccupied = event.occupied !== undefined ? Boolean(event.occupied) : true;
             
-            // Save to Activity Timeline
+            // Save to Activity Timeline with standard presence fields
             await docClient.send(new PutCommand({
                 TableName: ACTIVITY_TABLE,
                 Item: {
                     deviceId,
                     timestamp: Date.now(),
                     type: 'presence',
-                    material: 'System',
+                    material: 'Kitchen Area',
                     amount: 0,
                     title: isOccupied ? "User Entered" : "User Left",
-                    description: isOccupied ? "Motion detected in the kitchen." : "No motion for 5 minutes."
+                    description: isOccupied ? "Motion detected in the kitchen." : "No motion for 5 minutes.",
+                    occupied: isOccupied,
+                    isPresence: true
                 }
             }));
             
             // Broadcast via WebSockets for instant app UI updates
             await broadcastWebSocketMessage(deviceId, {
                 deviceId,
-                type: 'presence_update',
+                type: 'presence',
                 occupied: isOccupied,
+                isPresence: true,
                 timestamp: Date.now()
             });
             
@@ -852,7 +855,7 @@ async function saveDeviceConfig(deviceId, labels) {
 
     // Initialize Inventory for each configured label
     for (const label of labels) {
-        const name = label.name || label.materialName;
+        const name = label.name || label.material || label.materialName;
         const capacity = label.capacity || label.containerCapacity;
         const weeklyLimit = label.weeklyLimit || label.weeklyHealthLimit;
 
@@ -890,7 +893,7 @@ async function saveDeviceConfig(deviceId, labels) {
     mqttPayload.d0_name = "Sensor 0";
 
     for (let i = 0; i < labels.length && i < 6; i++) {
-        mqttPayload[`d${i}_name`] = labels[i].name || labels[i].materialName || `Sensor ${i}`;
+        mqttPayload[`d${i}_name`] = labels[i].name || labels[i].material || labels[i].materialName || `Sensor ${i}`;
     }
 
     await sendMqtt(topic, mqttPayload);

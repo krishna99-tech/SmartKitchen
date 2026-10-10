@@ -29,7 +29,7 @@ class KDevice {
   bool get needsSetup => isPaired && !isConfigured;
 
   factory KDevice.fromJson(Map<String, dynamic> j) {
-    final rawCount = j['dataCount'] ?? j['sensorCount'];
+    final rawCount = j['scaleCount'] ?? j['dataCount'] ?? j['sensorCount'];
     final count = rawCount is num
         ? rawCount.toInt()
         : (rawCount is String ? int.tryParse(rawCount) : null) ?? 1;
@@ -351,12 +351,13 @@ enum HealthLevel { good, warning, exceeded, noLimit }
 
 /// One event (consumption or refill) in the activity feed
 class KEvent {
-  final String type; // 'consumption' | 'refill' | 'alert'
+  final String type; // 'consumption' | 'refill' | 'alert' | 'presence'
   final String material;
   final double amountGrams;
   final DateTime happenedAt;
   final String title;
   final String detail;
+  final bool occupied;
   final double calories;
   final double sodiumMg;
   final double sugarGrams;
@@ -369,6 +370,7 @@ class KEvent {
     required this.happenedAt,
     this.title = '',
     this.detail = '',
+    this.occupied = false,
     this.calories = 0,
     this.sodiumMg = 0,
     this.sugarGrams = 0,
@@ -379,6 +381,11 @@ class KEvent {
   bool get isRefill => type == 'refill';
   bool get isAlert => type == 'alert';
   bool get isPresence => type == 'presence';
+  bool get isOccupied => occupied || 
+      title.contains('Occupied') || 
+      title.contains('Entered') || 
+      detail.toLowerCase().contains('entered') || 
+      detail.toLowerCase().contains('occupied');
 
   factory KEvent.fromJson(Map<String, dynamic> j) {
     DateTime dt;
@@ -398,25 +405,37 @@ class KEvent {
       dt = DateTime.now();
     }
 
-    // Support both API format and raw DB format
+    final isPresenceEvent = (j['type']?.toString() == 'presence') ||
+        (j['type']?.toString() == 'presence_update') ||
+        (j['isPresence'] == true) ||
+        (j['material']?.toString() == 'System') ||
+        (j['title']?.toString().contains('Occupied') ?? false) ||
+        (j['title']?.toString().contains('Entered') ?? false) ||
+        (j['title']?.toString().contains('Left') ?? false);
+
     String eventType = j['type']?.toString() ?? 'consumption';
-    if (j.containsKey('isRefill') && j['isRefill'] == true) {
+    if (isPresenceEvent) {
+      eventType = 'presence';
+    } else if (j.containsKey('isRefill') && j['isRefill'] == true) {
       eventType = 'refill';
     } else if (j.containsKey('isConsumption') && j['isConsumption'] == true) {
       eventType = 'consumption';
-    } else if (j.containsKey('isPresence') && j['isPresence'] == true) {
-      eventType = 'presence';
-    } else if (j['material']?.toString() == 'System' || (j['title']?.toString().contains('Occupied') ?? false) || (j['title']?.toString().contains('Entered') ?? false) || (j['title']?.toString().contains('Left') ?? false)) {
-      eventType = 'presence';
     }
+
+    final bool occupiedState = (j['occupied'] == true) ||
+        (j['isOccupied'] == true) ||
+        (j['title']?.toString().contains('Entered') ?? false) ||
+        (j['title']?.toString().contains('Occupied') ?? false) ||
+        (j['description']?.toString().toLowerCase().contains('entered') ?? false);
 
     return KEvent(
       type: eventType,
-      material: j['material']?.toString() ?? '',
+      material: j['material']?.toString() ?? (isPresenceEvent ? 'Kitchen Area' : ''),
       amountGrams: (j['amountGrams'] ?? j['amount'] as num?)?.toDouble() ?? 0,
       happenedAt: dt,
       title: j['title']?.toString() ?? '',
-      detail: j['description']?.toString() ?? '',
+      detail: j['description']?.toString() ?? j['detail']?.toString() ?? '',
+      occupied: occupiedState,
       calories: (j['calories'] as num?)?.toDouble() ?? 0,
       sodiumMg: (j['sodiumMg'] as num?)?.toDouble() ?? 0,
       sugarGrams: (j['sugarGrams'] as num?)?.toDouble() ?? 0,

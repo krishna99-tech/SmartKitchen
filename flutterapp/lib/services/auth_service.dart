@@ -91,10 +91,30 @@ class KAuthService extends ChangeNotifier {
       }
       
       if (data['sub'] != null) info['userId'] = data['sub'].toString();
+      
+      // Extract original creation / joined timestamp if available
+      final joinedEpoch = data['custom:created_at'] ?? data['auth_time'] ?? data['iat'];
+      if (joinedEpoch != null) {
+        info['joinedEpoch'] = joinedEpoch.toString();
+      }
       return info;
     } catch (_) {
       return {};
     }
+  }
+
+  /// Returns the parsed DateTime when the account joined or authenticated.
+  DateTime? get memberSinceDate {
+    final info = userInfo();
+    final epochStr = info['joinedEpoch'];
+    if (epochStr == null) return null;
+    final parsed = int.tryParse(epochStr);
+    if (parsed != null) {
+      // If in seconds (standard JWT timestamp), convert to ms
+      final ms = parsed < 10000000000 ? parsed * 1000 : parsed;
+      return DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+    return DateTime.tryParse(epochStr);
   }
 
   // ── Group Checking ──────────────────────────────────────────────────────────
