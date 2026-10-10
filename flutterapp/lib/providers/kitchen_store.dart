@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -114,6 +115,10 @@ class KitchenStore extends ChangeNotifier {
   Async<List<KShoppingItem>> _shopping = const AsyncIdle();
   Async<List<KShoppingItem>> get shoppingAsync => _shopping;
 
+  // ── Score ─────────────────────────────────────────────────────────────────
+  Async<KKitchenScore> _score = const AsyncIdle();
+  Async<KKitchenScore> get scoreAsync => _score;
+
 
   // ── Notifications ─────────────────────────────────────────────────────────
   final List<KNotification> _notifications = [];
@@ -189,13 +194,19 @@ class KitchenStore extends ChangeNotifier {
       }
 
 
-      if (reading.type == 'consumption' || reading.type == 'refill' || reading.type == 'tare') {
-        final action = reading.type == 'tare' ? 'Zeroed' : (reading.type == 'consumption' ? 'Used' : 'Refilled');
-        final material = reading.material ?? 'Unknown Material';
+      if (reading.type == 'consumption' || reading.type == 'refill' || reading.type == 'tare' || reading.type == 'presence' || reading.type == 'presence_update') {
+        final action = reading.type == 'tare' ? 'Zeroed' : 
+                       (reading.type == 'presence' || reading.type == 'presence_update' ? 'Motion Detected' : 
+                       (reading.type == 'consumption' ? 'Used' : 'Refilled'));
+        final material = reading.material ?? (reading.type == 'presence' || reading.type == 'presence_update' ? 'Kitchen Area' : 'Unknown Material');
         final amount = reading.amount?.toInt() ?? 0;
         
-        final title = reading.type == 'tare' ? 'Device Zeroed' : '$action $material';
-        final body = reading.type == 'tare' ? 'The device was zeroed (Tared).' : '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
+        final isOccupied = reading.occupied ?? true;
+        final title = reading.type == 'tare' ? 'Device Zeroed' : 
+                      (reading.type == 'presence' || reading.type == 'presence_update' ? (isOccupied ? 'User Entered' : 'User Left') : '$action $material');
+        final body = reading.type == 'tare' ? 'The device was zeroed (Tared).' : 
+                     (reading.type == 'presence' || reading.type == 'presence_update' ? (isOccupied ? 'Someone entered the kitchen.' : 'No motion detected.') : 
+                     '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}');
         
         // Add to internal notifications feed but do NOT show system push (prevents double push with FCM)
         _notify(body, 'info', title: title, showPush: false);
@@ -203,14 +214,26 @@ class KitchenStore extends ChangeNotifier {
         // Mutate activity locally
         if (_activity case AsyncData(value: final list)) {
           final newEvent = KEvent(
-            type: reading.type!,
-            material: reading.material ?? 'Unknown',
+            type: (reading.type == 'presence_update') ? 'presence' : reading.type!,
+            material: material,
             amountGrams: reading.amount ?? 0,
             happenedAt: DateTime.now(),
             title: title,
             detail: body,
           );
           _activity = AsyncData([newEvent, ...list]);
+        }
+        
+        // The ML Model banner on the home tab depends on recent activity.
+        // Update the prediction instantly without waiting for a cloud refresh.
+        final mlStatus = _predictKitchenStatus();
+        if (_score case AsyncData(value: final s)) {
+          _score = AsyncData(s.copyWith(currentStatus: mlStatus));
+        } else {
+          _score = AsyncData(KKitchenScore(
+            score: 80,
+            currentStatus: mlStatus,
+          ));
         }
       }
       // Ensure UI updates with the newly mutated inventory and activity
@@ -312,6 +335,7 @@ class KitchenStore extends ChangeNotifier {
     _consumption = const AsyncIdle();
     _predictions = const AsyncIdle();
     _shopping    = const AsyncIdle();
+    _score       = const AsyncIdle();
     _liveReading = null;
     _activeDeviceId = null;
     await _storage.delete(key: 'active_device');
@@ -454,6 +478,7 @@ class KitchenStore extends ChangeNotifier {
       _loadConsumption('week'),
       _loadPredictions(),
       _loadShopping(),
+      _loadScore(),
     ]);
     await _storage.write(key: 'active_device', value: id);
   }
@@ -465,6 +490,7 @@ class KitchenStore extends ChangeNotifier {
     _consumption  = const AsyncLoading();
     _predictions  = const AsyncLoading();
     _shopping     = const AsyncLoading();
+    _score        = const AsyncLoading();
   }
 
   // Temporary cache for sensor counts of newly paired devices
@@ -587,6 +613,16 @@ class KitchenStore extends ChangeNotifier {
     }
   }
 
+  Future<void> tareCancelDevice([String? deviceId]) async {
+    final id = deviceId ?? _activeDeviceId;
+    if (id == null) return;
+    try {
+      await api.sendDeviceCommand(id, 'tare_cancel');
+    } catch (e) {
+      debugPrint('Failed to send tare_cancel: $e');
+    }
+  }
+
   Future<void> tareDevice([String? deviceId, String slotId = 'd0']) async {
     final id = deviceId ?? _activeDeviceId;
     if (id == null) return;
@@ -627,6 +663,14 @@ class KitchenStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('calibrateDevice error: $e');
       return false;
+    }
+  }
+
+  Future<void> calibrateCancelDevice(String deviceId) async {
+    try {
+      await api.sendDeviceCommand(deviceId, 'calib_cancel');
+    } catch (e) {
+      debugPrint('Failed to send calib_cancel: $e');
     }
   }
 
@@ -748,6 +792,7 @@ class KitchenStore extends ChangeNotifier {
       _loadConsumption('week'),
       _loadPredictions(),
       _loadShopping(),
+      _loadScore(),
     ]);
   }
 
@@ -774,6 +819,101 @@ class KitchenStore extends ChangeNotifier {
     _notifications.clear();
     NotificationService().cancelAll();
     notifyListeners();
+  }
+
+  Future<void> _loadScore() async {
+    final id = _activeDeviceId;
+    if (id == null) return;
+    try {
+      var s = await api.fetchKitchenScore(id);
+      if (s != null) {
+        final mlStatus = _predictKitchenStatus();
+        s = s.copyWith(currentStatus: mlStatus);
+        _score = AsyncData(s);
+      }
+    } catch (e) {
+      _score = AsyncError(e.toString());
+    }
+    notifyListeners();
+  }
+  
+  String _predictKitchenStatus() {
+    final acts = activityAsync is AsyncData<List<KEvent>> 
+        ? (activityAsync as AsyncData<List<KEvent>>).value 
+        : <KEvent>[];
+        
+    if (acts.isEmpty) return "💤 Idle";
+    
+    final sorted = List<KEvent>.from(acts)..sort((a, b) => b.happenedAt.compareTo(a.happenedAt));
+    final newest = sorted.first;
+    
+    // If the most recent event is the user leaving, instantly revert to Idle
+    if (newest.isPresence && (newest.title.contains('Left') || newest.title.contains('Empty'))) {
+      return "💤 Idle";
+    }
+    
+    final now = DateTime.now();
+    final currentHour = now.hour;
+    
+    final hoursSinceLast = now.difference(newest.happenedAt).inMinutes / 60.0;
+    final thirtyMinsAgo = now.subtract(const Duration(minutes: 30));
+    final recent = sorted.where((a) => a.happenedAt.isAfter(thirtyMinsAgo)).toList();
+    
+    int pCount = 0;
+    int cCount = 0;
+    for (final e in recent) {
+      if (e.isPresence) pCount++;
+      if (e.isConsumption) cCount++;
+    }
+    
+    if (recent.isEmpty && hoursSinceLast < 4) return "💤 Idle";
+    
+    return _knnPredict(currentHour.toDouble(), pCount.toDouble(), cCount.toDouble(), hoursSinceLast);
+  }
+  
+  String _knnPredict(double h, double p, double c, double idle) {
+    const k = 3;
+    final trainingData = [
+      [ [12.0, 4.0, 3.0, 0.0], "🍳 Heavy Meal Prep"],
+      [ [8.0,  3.0, 2.0, 8.0], "🌅 Making Breakfast"],
+      [ [13.0, 3.0, 2.0, 4.0], "🥪 Making Lunch"],
+      [ [19.0, 3.0, 2.0, 5.0], "🍝 Making Dinner"],
+      [ [23.0, 1.0, 1.0, 2.0], "🍪 Late Night Snacking"],
+      [ [2.0,  2.0, 1.0, 4.0], "🍪 Late Night Snacking"],
+      [ [15.0, 1.0, 1.0, 2.0], "🍎 Grabbing a Snack"],
+      [ [10.0, 1.0, 0.0, 1.0], "🧹 Just Passing By / Cleaning"],
+      [ [14.0, 2.0, 0.0, 2.0], "🧹 Just Passing By / Cleaning"],
+      [ [20.0, 5.0, 0.0, 6.0], "🍕 Eating Takeout / Delivery?"],
+      [ [13.0, 4.0, 0.0, 4.0], "🥡 Eating Takeout for Lunch?"],
+      [ [8.0,  2.0, 0.0, 8.0], "☕ Just Grabbing Coffee / Water"],
+      [ [12.0, 0.0, 0.0, 25.0], "✈️ Away from Home / Vacation"],
+      [ [19.0, 0.0, 0.0, 9.0], "🏢 Away at Work / Out for the day"],
+      [ [12.0, 0.0, 0.0, 5.0], "⚠️ Skipped Breakfast (or sleeping in!)"]
+    ];
+    
+    double dist(List<double> f1, List<double> f2) {
+      double hDiff = (f1[0] - f2[0]).abs();
+      if (hDiff > 12) hDiff = 24 - hDiff;
+      hDiff = hDiff / 12.0;
+      double pDiff = (f1[1] - f2[1]).abs() / 10.0;
+      double cDiff = (f1[2] - f2[2]).abs() / 5.0;
+      double iDiff = (f1[3] - f2[3]).abs() / 24.0;
+      return math.sqrt(hDiff*hDiff + pDiff*pDiff + cDiff*cDiff + iDiff*iDiff);
+    }
+    
+    final distances = trainingData.map((d) {
+      return {'label': d[1], 'dist': dist([h, p, c, idle], d[0] as List<double>)};
+    }).toList();
+    
+    distances.sort((a, b) => (a['dist'] as double).compareTo(b['dist'] as double));
+    
+    final votes = <String, int>{};
+    for (int i = 0; i < k; i++) {
+      final lbl = distances[i]['label'] as String;
+      votes[lbl] = (votes[lbl] ?? 0) + 1;
+    }
+    
+    return votes.keys.reduce((a, b) => votes[a]! > votes[b]! ? a : b);
   }
 
   void removeNotification(String id) {

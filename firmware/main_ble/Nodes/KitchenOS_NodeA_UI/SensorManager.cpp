@@ -102,6 +102,7 @@ void TaskSensor(void* pvParameters) {
       if (currentState[sIdx] != STATE_REMOVED && actualWeight < MIN_WEIGHT_THRESHOLD) {
         if (hasSensorAlert[sIdx]) {
           strcpy(cloudAlertMessage, sensorAlertMessage[sIdx]);
+          snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "Alert for %s", materialNames[sIdx]);
           triggerAlert = true;
         }
       }
@@ -185,7 +186,7 @@ void TaskSensor(void* pvParameters) {
 
     if (triggerAlert) {
       Serial2.println("{\"type\":\"trigger_buzzer\"}");
-      setUIState(UI_CLOUD_ALERT, 10000);
+      setUIState(UI_INVENTORY_ALERT, 10000);
     }
   }
 }

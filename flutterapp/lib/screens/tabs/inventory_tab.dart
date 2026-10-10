@@ -599,23 +599,20 @@ class _StockDetailCard extends StatelessWidget {
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
                       decoration: BoxDecoration(
-                        color: invColor,
+                        color: isDark ? kFigmaWhite : kFigmaCharcoal,
                         borderRadius: BorderRadius.circular(10.r),
-                        boxShadow: [
-                          BoxShadow(color: invColor.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
-                        ],
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.add_shopping_cart_rounded, size: 14.sp, color: kFigmaWhite),
+                          Icon(Icons.add_shopping_cart_rounded, size: 14.sp, color: isDark ? kFigmaCharcoal : kFigmaWhite),
                           SizedBox(width: 4.w),
                           Text(
                             'ADD',
                             style: GoogleFonts.workSans(
                               fontWeight: FontWeight.w800,
                               fontSize: 11.sp,
-                              color: kFigmaWhite,
+                              color: isDark ? kFigmaCharcoal : kFigmaWhite,
                             ),
                           ),
                         ],

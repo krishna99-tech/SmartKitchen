@@ -11,6 +11,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
+  pinMode(PIR_PIN, INPUT); // Initialize PIR Sensor
   Serial.println("KitchenOS Node B (Network & Gateway) Booting...");
 
   // Generate reliable unique DEVICE_ID from hardware MAC

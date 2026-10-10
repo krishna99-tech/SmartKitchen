@@ -3,6 +3,8 @@
 
 #include <Arduino.h>
 
+#define PIR_PIN 33
+
 extern const char* AWS_IOT_ENDPOINT;
 extern String DEVICE_ID;
 

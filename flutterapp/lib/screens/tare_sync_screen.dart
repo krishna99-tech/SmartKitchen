@@ -168,7 +168,10 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
     if (!mounted) return;
     final confirm = await _showTareConfirmationSheet(context, materialName);
 
-    if (confirm != true) return;
+    if (confirm != true) {
+      await store.tareCancelDevice(widget.device.id);
+      return;
+    }
 
     if (mounted) setState(() => _syncingSlot = slotId);
     

@@ -208,6 +208,35 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Calibration event broadcasted" };
         }
 
+        // Intercept presence events from Node B
+        if (event.event === 'presence') {
+            const isOccupied = event.occupied;
+            
+            // Save to Activity Timeline
+            await docClient.send(new PutCommand({
+                TableName: ACTIVITY_TABLE,
+                Item: {
+                    deviceId,
+                    timestamp: Date.now(),
+                    type: 'presence',
+                    material: 'System',
+                    amount: 0,
+                    title: isOccupied ? "User Entered" : "User Left",
+                    description: isOccupied ? "Motion detected in the kitchen." : "No motion for 5 minutes."
+                }
+            }));
+            
+            // Broadcast via WebSockets for instant app UI updates
+            await broadcastWebSocketMessage(deviceId, {
+                deviceId,
+                type: 'presence_update',
+                occupied: isOccupied,
+                timestamp: Date.now()
+            });
+            
+            return { statusCode: 200, body: "Presence event logged" };
+        }
+
         const incomingWeight = event.weight;
 
         if (!deviceId || incomingWeight === undefined) {
@@ -700,7 +729,7 @@ async function handleApiRequest(event) {
         }
         if (path.includes('/kitchenos/v1/devices') && method === 'GET') return await getDevices(userId);
         if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE });
-        if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId, { docClient, respond, INVENTORY_TABLE });
+        if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE });
 
         return respond(404, { error: "Endpoint not found" });
     } catch (err) {

@@ -144,6 +144,7 @@ class KLiveReading {
   final String? status;
   final int? sensorIndex;
   final double? calibrationFactor;
+  final bool? occupied;
 
   const KLiveReading({
     required this.deviceId,
@@ -156,6 +157,7 @@ class KLiveReading {
     this.status,
     this.sensorIndex,
     this.calibrationFactor,
+    this.occupied,
   });
 
   bool get hasData => weights.any((w) => w != null && w >= 0);
@@ -175,6 +177,7 @@ class KLiveReading {
         currentWeightGrams: (j['currentWeightGrams'] as num?)?.toDouble(),
         sensorIndex: (j['sensorIndex'] as num?)?.toInt(),
         calibrationFactor: (j['factor'] as num?)?.toDouble(),
+        occupied: j['occupied'] as bool?,
       );
 }
 
@@ -375,6 +378,7 @@ class KEvent {
   bool get isConsumption => type == 'consumption';
   bool get isRefill => type == 'refill';
   bool get isAlert => type == 'alert';
+  bool get isPresence => type == 'presence';
 
   factory KEvent.fromJson(Map<String, dynamic> j) {
     DateTime dt;
@@ -400,6 +404,10 @@ class KEvent {
       eventType = 'refill';
     } else if (j.containsKey('isConsumption') && j['isConsumption'] == true) {
       eventType = 'consumption';
+    } else if (j.containsKey('isPresence') && j['isPresence'] == true) {
+      eventType = 'presence';
+    } else if (j['material']?.toString() == 'System' || (j['title']?.toString().contains('Occupied') ?? false) || (j['title']?.toString().contains('Entered') ?? false) || (j['title']?.toString().contains('Left') ?? false)) {
+      eventType = 'presence';
     }
 
     return KEvent(
@@ -576,6 +584,7 @@ class KKitchenScore {
   final int cookingSessionsThisMonth;
   final int? peakHour;
   final String? peakDayName;
+  final String currentStatus;
 
   const KKitchenScore({
     this.score = 0,
@@ -589,6 +598,7 @@ class KKitchenScore {
     this.cookingSessionsThisMonth = 0,
     this.peakHour,
     this.peakDayName,
+    this.currentStatus = "💤 Idle",
   });
 
   KKitchenScore copyWith({
@@ -603,6 +613,7 @@ class KKitchenScore {
     int? cookingSessionsThisMonth,
     int? peakHour,
     String? peakDayName,
+    String? currentStatus,
   }) {
     return KKitchenScore(
       score: score ?? this.score,
@@ -616,6 +627,7 @@ class KKitchenScore {
       cookingSessionsThisMonth: cookingSessionsThisMonth ?? this.cookingSessionsThisMonth,
       peakHour: peakHour ?? this.peakHour,
       peakDayName: peakDayName ?? this.peakDayName,
+      currentStatus: currentStatus ?? this.currentStatus,
     );
   }
 
@@ -633,6 +645,7 @@ class KKitchenScore {
             (j['cookingSessionsMonth'] as num?)?.toInt() ?? 0,
         peakHour: (j['peakUsageHour'] as num?)?.toInt(),
         peakDayName: j['peakUsageDay'] as String?,
+        currentStatus: j['currentStatus'] as String? ?? "💤 Idle",
       );
 
   Map<String, dynamic> toJson() => {
@@ -647,6 +660,7 @@ class KKitchenScore {
         'cookingSessionsMonth': cookingSessionsThisMonth,
         'peakUsageHour': peakHour,
         'peakUsageDay': peakDayName,
+        'currentStatus': currentStatus,
       };
 }
 

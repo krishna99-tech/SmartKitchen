@@ -37,10 +37,16 @@ class _ActivityTabState extends State<ActivityTab> {
     List<String> allMaterials = [];
     
     if (store.activityAsync case AsyncData(value: final events)) {
-      allMaterials = events.map((e) => e.material).toSet().toList();
+      allMaterials = events.where((e) => !e.isPresence && e.material.isNotEmpty).map((e) => e.material).toSet().toList();
+      if (events.any((e) => e.isPresence)) {
+        allMaterials.insert(0, 'Presence');
+      }
+
       List<KEvent> filtered = _filterMaterial == null
           ? events
-          : events.where((e) => e.material == _filterMaterial).toList();
+          : _filterMaterial == 'Presence'
+              ? events.where((e) => e.isPresence).toList()
+              : events.where((e) => e.material == _filterMaterial).toList();
           
       final now = DateTime.now();
       final todayStart = DateTime(now.year, now.month, now.day);
@@ -250,12 +256,30 @@ class _ActivityTabState extends State<ActivityTab> {
           subtitle: 'Use your kitchen scale to record consumption and refill events.',
           showIconBorder: false,
         ));
-
       case AsyncData(value: final events):
         // Apply material filter
         List<KEvent> filtered = _filterMaterial == null
             ? events
-            : events.where((e) => e.material == _filterMaterial).toList();
+            : _filterMaterial == 'Presence'
+                ? events.where((e) => e.isPresence).toList()
+                : events.where((e) => e.material == _filterMaterial).toList();
+
+        // Compute session groupings (newest to oldest)
+        final sessionFlags = <KEvent, bool>{};
+        bool currentlyInSession = false;
+        for (final e in filtered) {
+          if (e.isPresence) {
+            final isOccupied = e.title.contains('Occupied') || e.title.contains('Entered');
+            if (!isOccupied) {
+              currentlyInSession = true; // Going backwards in time: 'Left' means we are entering a session
+            } else {
+              currentlyInSession = false; // 'Entered' means we are leaving the session
+            }
+            sessionFlags[e] = true; // highlight the boundary itself
+          } else {
+            sessionFlags[e] = currentlyInSession;
+          }
+        }
 
         // Apply time range filter
         final now = DateTime.now();
@@ -332,7 +356,11 @@ class _ActivityTabState extends State<ActivityTab> {
           final dayEvents = entry.value;
           widgets.add(Column(
             children: dayEvents.asMap().entries.map((e) {
-              return EventTile(event: e.value, colorIndex: e.key);
+              return EventTile(
+                event: e.value, 
+                colorIndex: e.key,
+                inSession: sessionFlags[e.value] ?? false,
+              );
             }).toList(),
           ));
           widgets.add(SizedBox(height: 12.h));

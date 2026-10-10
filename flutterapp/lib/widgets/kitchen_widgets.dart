@@ -314,87 +314,6 @@ class MaterialStockCard extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ScoreBanner — Fraunces headline, terracotta arc
-// ─────────────────────────────────────────────────────────────────────────────
-
-class ScoreBanner extends StatelessWidget {
-  final KKitchenScore score;
-
-  const ScoreBanner({super.key, required this.score});
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, color) = _scoreStyle(score.score);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return FigmaCard(
-      padding: EdgeInsets.all(20.w),
-      child: Row(
-        children: [
-          ArcProgress(
-            fraction: score.score / 100,
-            size: 68,
-            strokeWidth: 7,
-            progressColors: [color, color.withValues(alpha: 0.65)],
-            center: Text(
-              '${score.score}',
-              style: GoogleFonts.fraunces(
-                color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                fontWeight: FontWeight.w700,
-                fontSize: 18.sp,
-              ),
-            ),
-          ),
-          SizedBox(width: 16.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Kitchen Score',
-                  style: GoogleFonts.workSans(
-                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
-                    fontSize: 11.sp,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                SizedBox(height: 2.h),
-                Text(
-                  label,
-                  style: GoogleFonts.fraunces(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 20.sp,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                SizedBox(height: 6.h),
-                Wrap(
-                  spacing: 6.w,
-                  children: [
-                    FigmaBadge(
-                        label: '${score.lowStockCount} low', color: kFigmaGold),
-                    FigmaBadge(
-                        label: '${score.limitBreachCount} over',
-                        color: kFigmaDanger),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  (String, Color) _scoreStyle(int s) {
-    if (s >= 80) return ('Excellent', kFigmaSage);
-    if (s >= 50) return ('Fair', kFigmaGold);
-    return ('Needs Attention', kFigmaDanger);
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // QuickStatsRow — Figma stat cards, cream2 bg
@@ -533,22 +452,137 @@ class _StatCard extends StatelessWidget {
 class EventTile extends StatelessWidget {
   final KEvent event;
   final int colorIndex;
+  final bool inSession;
 
-  const EventTile({super.key, required this.event, this.colorIndex = 0});
+  const EventTile({super.key, required this.event, this.colorIndex = 0, this.inSession = false});
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = event.isRefill
-        ? kFigmaSage
-        : event.isAlert
-            ? kFigmaDanger
-            : kFigmaTerracotta;
-    final icon = event.isRefill
-        ? Icons.shopping_basket_outlined
-        : event.isAlert
-            ? Icons.warning_amber_rounded
-            : Icons.restaurant_outlined;
+
+    if (event.isPresence) {
+      final isOccupied = event.title.contains('Occupied') || event.title.contains('Entered');
+      final imagePath = isOccupied ? 'assets/images/kitchen_entered.jpg' : 'assets/images/kitchen_left.jpg';
+      final caption = isOccupied ? 'User entered the kitchen! Time to cook something delicious! 🍳✨' : 'User left the kitchen. Lights out! 🌙';
+
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 24.h),
+        child: Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF000000) : Colors.white,
+            border: Border.symmetric(horizontal: BorderSide(color: isDark ? Colors.grey.shade900 : Colors.grey.shade300, width: 0.5)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 16.r,
+                      backgroundColor: Colors.blueAccent,
+                      child: Icon(Icons.sensor_door, color: Colors.white, size: 18.sp),
+                    ),
+                    SizedBox(width: 10.w),
+                    Text(
+                      'kitchen_os',
+                      style: GoogleFonts.roboto(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.more_vert, size: 20.sp, color: isDark ? Colors.white : Colors.black),
+                  ],
+                ),
+              ),
+              // Image
+              Image.asset(
+                imagePath,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+              // Action Bar
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                child: Row(
+                  children: [
+                    Icon(Icons.favorite_border, size: 28.sp, color: isDark ? Colors.white : Colors.black),
+                    SizedBox(width: 16.w),
+                    Icon(Icons.chat_bubble_outline, size: 26.sp, color: isDark ? Colors.white : Colors.black),
+                    SizedBox(width: 16.w),
+                    Icon(Icons.send, size: 26.sp, color: isDark ? Colors.white : Colors.black),
+                    const Spacer(),
+                    Icon(Icons.bookmark_border, size: 28.sp, color: isDark ? Colors.white : Colors.black),
+                  ],
+                ),
+              ),
+              // Likes
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14.w),
+                child: Text(
+                  'Liked by smart_fridge and 12 others',
+                  style: GoogleFonts.roboto(
+                    fontSize: 13.sp,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : Colors.black,
+                  ),
+                ),
+              ),
+              // Caption
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
+                child: RichText(
+                  text: TextSpan(
+                    style: GoogleFonts.roboto(
+                      fontSize: 14.sp,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                    children: [
+                      const TextSpan(
+                        text: 'kitchen_os ',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: caption),
+                    ],
+                  ),
+                ),
+              ),
+              // Timestamp
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14.w),
+                child: Text(
+                  _timeOnly(event.happenedAt).toUpperCase(),
+                  style: GoogleFonts.roboto(
+                    fontSize: 11.sp,
+                    color: Colors.grey,
+                  ),
+                ),
+              ),
+              SizedBox(height: 12.h),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final accent = event.isPresence
+        ? kFigmaTerraDeep
+        : event.isRefill
+            ? kFigmaSage
+            : event.isAlert
+                ? kFigmaDanger
+                : kFigmaTerracotta;
+    final icon = event.isPresence
+        ? Icons.directions_walk_outlined
+        : event.isRefill
+            ? Icons.shopping_basket_outlined
+            : event.isAlert
+                ? Icons.warning_amber_rounded
+                : Icons.restaurant_outlined;
 
     return IntrinsicHeight(
       child: Row(
