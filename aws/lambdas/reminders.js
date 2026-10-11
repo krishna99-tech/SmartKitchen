@@ -174,7 +174,10 @@ async function handleWeeklyReview(event) {
     // 2. Group inventory items by deviceId
     const itemsByDevice = {};
     for (const item of inventory) {
-        if (!item.deviceId || item.weeklyLimit <= 0) continue; // Only care about items with a limit
+        if (!item.deviceId) continue;
+        const hasLimit = item.weeklyLimit && item.weeklyLimit > 0;
+        const hasConsumption = (item.consumedThisWeek || 0) > 0;
+        if (!hasLimit && !hasConsumption) continue;
         
         if (!itemsByDevice[item.deviceId]) {
             itemsByDevice[item.deviceId] = [];
@@ -190,23 +193,29 @@ async function handleWeeklyReview(event) {
         let summaryText = "";
 
         for (const item of items) {
+            const materialName = item.material || item.materialName || 'Item';
             const consumed = item.consumedThisWeek || 0;
             const limit = item.weeklyLimit;
-            if (consumed <= limit) {
-                passedCount++;
-                summaryText += `✅ ${item.materialName}: ${consumed}g / ${limit}g\n`;
-            } else {
-                failedCount++;
-                summaryText += `❌ ${item.materialName}: Exceeded by ${consumed - limit}g\n`;
+
+            if (limit && limit > 0) {
+                if (consumed <= limit) {
+                    passedCount++;
+                    summaryText += `✅ ${materialName}: ${consumed}g / ${limit}g\n`;
+                } else {
+                    failedCount++;
+                    summaryText += `❌ ${materialName}: Exceeded by ${consumed - limit}g\n`;
+                }
+            } else if (consumed > 0) {
+                summaryText += `📊 ${materialName}: ${consumed}g consumed\n`;
             }
         }
 
-        if (items.length === 0) continue;
+        if (!summaryText.trim()) continue;
 
         let title = "KitchenOS Weekly Review 🏆";
-        if (failedCount === 0) {
+        if (failedCount === 0 && passedCount > 0) {
             title = "Weekly Review: Perfect Score! 🎉";
-        } else if (passedCount === 0) {
+        } else if (passedCount === 0 && failedCount > 0) {
             title = "Weekly Review: Needs Improvement 📉";
         }
 
