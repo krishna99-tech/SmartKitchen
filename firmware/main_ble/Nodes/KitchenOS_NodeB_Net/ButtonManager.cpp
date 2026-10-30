@@ -16,10 +16,10 @@ void TaskButton(void* pvParameters) {
   bool isPressed = false;
 
   // --- PIR Sensor Variables ---
-  bool isKitchenOccupied = false;
+  // Note: isKitchenOccupied is defined globally in State.h/.cpp
+  isKitchenOccupied = false;
   unsigned long lastMotionTime = 0;
-  unsigned long lastWakeCommandTime = 0;
-  const unsigned long KITCHEN_EMPTY_TIMEOUT_MS = 300000; // 5 minutes
+    const unsigned long KITCHEN_EMPTY_TIMEOUT_MS = 60000; // 1 minute (60 seconds)
 
   while (true) {
     // ==========================================
@@ -66,36 +66,35 @@ void TaskButton(void* pvParameters) {
     if (currentMotion) {
       lastMotionTime = millis();
       
-      // Periodically wake Node A's display if there is ongoing motion 
-      // (limit to once every 60 seconds to avoid UART flooding)
-      if (millis() - lastWakeCommandTime > 60000) {
-        sendCommandToNodeA("ui", "wake", -1, "");
-        lastWakeCommandTime = millis();
-      }
-      
       if (!isKitchenOccupied) {
         isKitchenOccupied = true;
         Serial.println("[PIR] Motion Detected - Kitchen Occupied!");
 
+        // Notify Node A: Gate presence semaphore ON & wake display once on initial arrival
+        sendCommandToNodeA("presence", "occupied", -1, "");
+
         // Send "Occupied" Analytics to AWS
-        String topic = String(TOPIC_DATA);
-        topic.replace("{DEVICE_ID}", DEVICE_ID);
+        char topic[64];
+        snprintf(topic, sizeof(topic), TOPIC_DATA, DEVICE_ID.c_str());
         String payload = "{\"device\":\"" + DEVICE_ID + "\",\"event\":\"presence\",\"occupied\":true}";
         
-        enqueueMqttPublish(topic.c_str(), payload.c_str());
+        enqueueMqttPublish(topic, payload.c_str());
       }
     } else {
-      // If motion stopped, check if our 5 minute timer expired
+      // If motion stopped, check if our 1 minute timer expired
       if (isKitchenOccupied && (millis() - lastMotionTime > KITCHEN_EMPTY_TIMEOUT_MS)) {
         isKitchenOccupied = false;
-        Serial.println("[PIR] No motion for 5 mins - Kitchen Empty.");
+        Serial.println("[PIR] No motion for 1 min - Kitchen Empty.");
         
+        // Notify Node A: Clear presence semaphore OFF
+        sendCommandToNodeA("presence", "empty", -1, "");
+
         // Send "Empty" Analytics to AWS
-        String topic = String(TOPIC_DATA);
-        topic.replace("{DEVICE_ID}", DEVICE_ID);
+        char topic[64];
+        snprintf(topic, sizeof(topic), TOPIC_DATA, DEVICE_ID.c_str());
         String payload = "{\"device\":\"" + DEVICE_ID + "\",\"event\":\"presence\",\"occupied\":false}";
         
-        enqueueMqttPublish(topic.c_str(), payload.c_str());
+        enqueueMqttPublish(topic, payload.c_str());
       }
     }
 

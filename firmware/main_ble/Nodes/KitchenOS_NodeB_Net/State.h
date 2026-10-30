@@ -33,6 +33,7 @@ extern bool isPaired;
 extern bool isTared[NUM_SCALES];
 extern int activeScaleCount;
 extern uint32_t seqCounter;
+extern bool isKitchenOccupied;
 
 extern float oledLastConsumedWeight;
 extern float lastConsumedWeights[6];

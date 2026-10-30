@@ -26,16 +26,16 @@ void MultiHX711::begin(int* dtPins, int count, int sck) {
 }
 
 bool MultiHX711::is_ready() {
+    // Ready if at least one connected scale has pulled DOUT LOW
     for (int i = 0; i < _count; i++) {
-        if (digitalRead(DOUT[i]) != LOW) return false;
+        if (digitalRead(DOUT[i]) == LOW) return true;
     }
-    return true;
+    return false;
 }
 
 void MultiHX711::wait_ready(unsigned long delay_ms) {
-    while (!is_ready()) {
-        if (delay_ms > 0) delay(delay_ms);
-    }
+    // Non-hanging safe timeout (1000ms max)
+    wait_ready_timeout(1000, delay_ms);
 }
 
 bool MultiHX711::wait_ready_retry(int retries, unsigned long delay_ms) {
@@ -56,8 +56,12 @@ bool MultiHX711::wait_ready_timeout(unsigned long timeout, unsigned long delay_m
 }
 
 void MultiHX711::read_raw(long* out) {
+    for (int i = 0; i < MAX_SCALES; i++) out[i] = 0;
+
     // Use a timeout so that unplugged load cells don't freeze the entire system
-    wait_ready_timeout(250, 0);
+    if (!wait_ready_timeout(250, 0)) {
+        return;
+    }
 
     long counts[MAX_SCALES] = {0};
 
@@ -66,21 +70,21 @@ void MultiHX711::read_raw(long* out) {
     // Read 24 bits simultaneously from all DT pins on each SCK pulse
     for (int bit = 0; bit < 24; bit++) {
         digitalWrite(PD_SCK, HIGH);
-        delayMicroseconds(1);
+        delayMicroseconds(2);
 
         for (int i = 0; i < _count; i++) {
             counts[i] = (counts[i] << 1) | (digitalRead(DOUT[i]) ? 1 : 0);
         }
 
         digitalWrite(PD_SCK, LOW);
-        delayMicroseconds(1);
+        delayMicroseconds(2);
     }
 
     // One extra pulse to set gain to 128 for next read
     digitalWrite(PD_SCK, HIGH);
-    delayMicroseconds(1);
+    delayMicroseconds(2);
     digitalWrite(PD_SCK, LOW);
-    delayMicroseconds(1);
+    delayMicroseconds(2);
 
     interrupts();
 

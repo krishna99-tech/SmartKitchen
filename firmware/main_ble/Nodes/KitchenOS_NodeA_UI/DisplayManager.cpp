@@ -651,8 +651,8 @@ void TaskDisplay(void* pvParameters) {
       lastUI = (UIState)-1;
     }
 
-    // 5-minute inactivity → hardware deep sleep
-    if (paired && displayOn && (millis() - lastActivityTime > 300000UL)) {
+    // 1-minute inactivity → hardware deep sleep
+    if (paired && displayOn && (millis() - lastActivityTime > 60000UL)) {
       displayOn = false;
       tft.fillScreen(ILI9341_BLACK);
       
@@ -666,7 +666,7 @@ void TaskDisplay(void* pvParameters) {
     }
     
     // Wake up when load cell activity updates lastActivityTime
-    if (paired && !displayOn && (millis() - lastActivityTime <= 300000UL)) {
+    if (paired && !displayOn && (millis() - lastActivityTime <= 60000UL)) {
       displayOn = true;
       
       tft.startWrite();

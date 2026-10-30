@@ -16,6 +16,7 @@ class KDevice {
   final bool isConfigured;
   final int sensorCount;
   final List<KSensorConfig> sensors;
+  final bool isOnline;
 
   const KDevice({
     required this.id,
@@ -24,6 +25,7 @@ class KDevice {
     this.isConfigured = false,
     this.sensorCount = 1,
     this.sensors = const [],
+    this.isOnline = false,
   });
 
   bool get needsSetup => isPaired && !isConfigured;
@@ -41,6 +43,7 @@ class KDevice {
           ? (((j['isPaired'] as num?)?.toInt() ?? 0) == 1)
           : true,
       isConfigured: (j['configured'] ?? j['isConfigured']) as bool? ?? false,
+      isOnline: (j['isOnline'] as bool?) ?? false,
       sensorCount: count,
       sensors: ((j['labels'] ?? j['sensors']) as List?)
               ?.asMap()
@@ -63,6 +66,7 @@ class KDevice {
     bool? isConfigured,
     int? sensorCount,
     List<KSensorConfig>? sensors,
+    bool? isOnline,
   }) {
     return KDevice(
       id: id ?? this.id,
@@ -71,6 +75,7 @@ class KDevice {
       isConfigured: isConfigured ?? this.isConfigured,
       sensorCount: sensorCount ?? this.sensorCount,
       sensors: sensors ?? this.sensors,
+      isOnline: isOnline ?? this.isOnline,
     );
   }
 

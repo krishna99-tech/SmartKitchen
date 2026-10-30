@@ -121,6 +121,7 @@ class KApiClient {
         id
         name
         isConfigured
+        isOnline
         sensors {
           index
           materialName
@@ -624,7 +625,12 @@ class KApiClient {
         (msg) {
           try {
             final data = jsonDecode(msg as String) as Map<String, dynamic>;
-            if (data.containsKey('values') || data.containsKey('currentWeightGrams') || data.containsKey('m0') || (data['type']?.toString().startsWith('calibration_') ?? false)) {
+            if (data.containsKey('values') || 
+                data.containsKey('currentWeightGrams') || 
+                data.containsKey('m0') || 
+                data['type'] == 'presence' || 
+                data['type'] == 'hardware_status' || 
+                (data['type']?.toString().startsWith('calibration_') ?? false)) {
               // Map the backend event payload to KLiveReading format
               List<double?> mappedWeights = [];
               if (data.containsKey('values')) {
@@ -652,6 +658,7 @@ class KApiClient {
                 status: data['status']?.toString(),
                 sensorIndex: (data['sensorIndex'] as num?)?.toInt(),
                 calibrationFactor: (data['factor'] as num?)?.toDouble(),
+                occupied: data['occupied'] as bool?,
               ));
               
               // Trigger store refresh for real events AND boot sync inventory updates
