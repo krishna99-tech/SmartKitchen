@@ -71,9 +71,12 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     // Forward the action and full JSON message to Node A for hardware processing
     sendCommandToNodeA("mqtt_action", action, -1, message);
 
-    // If it's a limit alert, trigger the buzzer
+    // If it's an active limit alert (not a clear command), trigger the buzzer
     if (action == "alert") {
-      xTaskCreate(beepBuzzerTask, "BeepBuzzer", 1024, NULL, 1, NULL);
+      String altMsg = doc["message"] | "";
+      if (altMsg.length() > 0 && altMsg != "clear") {
+        xTaskCreate(beepBuzzerTask, "BeepBuzzer", 1024, NULL, 1, NULL);
+      }
     }
   }
 

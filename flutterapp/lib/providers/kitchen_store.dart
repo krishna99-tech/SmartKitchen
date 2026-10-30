@@ -126,6 +126,9 @@ class KitchenStore extends ChangeNotifier {
   bool _isHardwareOnline = false;
   bool get isHardwareOnline => _isHardwareOnline;
 
+  bool _isKitchenOccupied = false;
+  bool get isKitchenOccupied => _isKitchenOccupied;
+
   // ── Inventory (materials) ─────────────────────────────────────────────────
   Async<List<KMaterialStock>> _inventory = const AsyncIdle();
   Async<List<KMaterialStock>> get inventoryAsync => _inventory;
@@ -173,6 +176,9 @@ class KitchenStore extends ChangeNotifier {
       // Any live telemetry or data from this device confirms it is actively communicating and online!
       if (!_isHardwareOnline && reading.deviceId.isNotEmpty) {
         _isHardwareOnline = true;
+      }
+      if (reading.occupied != null) {
+        _isKitchenOccupied = reading.occupied!;
       }
       notifyListeners();
       
@@ -778,6 +784,10 @@ class KitchenStore extends ChangeNotifier {
     try {
       final list = await api.fetchActivity(id, range: range);
       _activity = AsyncData(list);
+      final latestPresence = list.where((e) => e.isPresence).firstOrNull;
+      if (latestPresence != null) {
+        _isKitchenOccupied = latestPresence.isOccupied;
+      }
     } catch (e) {
       _activity = AsyncError(e.toString());
     }

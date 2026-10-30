@@ -276,6 +276,28 @@ void TaskCommsA(void *pvParameters) {
                 xSemaphoreGive(stateMutex);
                 setUIState(UI_NORMAL, 0);
               }
+              else if (action == "config_update") {
+                xSemaphoreTake(stateMutex, portMAX_DELAY);
+                int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
+                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
+                  activeScaleCount = parsedCount;
+                }
+                for (int i = 0; i < NUM_SCALES; i++) {
+                  String keyName = "d" + String(i) + "_name";
+                  if (mqttDoc.containsKey(keyName)) {
+                    String sn = mqttDoc[keyName];
+                    sn.toCharArray(materialNames[i], 32);
+                  }
+                }
+                if (mqttDoc.containsKey("d0_name")) {
+                  String name = mqttDoc["d0_name"];
+                  name.toCharArray(materialName, 32);
+                }
+                saveConfigToSPIFFS();
+                saveStateToEEPROM();
+                xSemaphoreGive(stateMutex);
+                Serial.println("[CommsA] Config updated without re-pairing");
+              }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
@@ -379,7 +401,9 @@ void TaskCommsA(void *pvParameters) {
                 xSemaphoreGive(stateMutex);
 
                 if (showGlobal) {
-                  setUIState(UI_APP_ALERT, 10000);
+                  setUIState(UI_INVENTORY_ALERT, 10000);
+                } else if (altMsg == "clear" && (currentUIState == UI_INVENTORY_ALERT || currentUIState == UI_APP_ALERT)) {
+                  setUIState(UI_NORMAL, 0);
                 }
               }
               else if (action == "sync") {
