@@ -896,7 +896,11 @@ async function pairDevice(deviceId, dataCount, userId) {
 }
 
 async function saveDeviceConfig(deviceId, labels) {
+    let wasConfigured = false;
     try {
+        const devResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
+        wasConfigured = !!(devResp.Item && (devResp.Item.configured || devResp.Item.isPaired));
+
         await docClient.send(new UpdateCommand({
             TableName: DEVICE_TABLE,
             Key: { deviceId },
@@ -912,18 +916,38 @@ async function saveDeviceConfig(deviceId, labels) {
         throw new Error("saveDeviceConfig DynamoDB Update failed: " + e.message);
     }
 
-    // Initialize Inventory for each configured label
-    for (const label of labels) {
+    // Initialize/Update Inventory for each configured label with real-time limit check
+    const labelList = labels || [];
+    for (let idx = 0; idx < labelList.length; idx++) {
+        const label = labelList[idx];
         const name = label.name || label.material || label.materialName;
         const capacity = label.capacity || label.containerCapacity;
-        const weeklyLimit = label.weeklyLimit || label.weeklyHealthLimit;
+        const weeklyLimit = label.weeklyLimit !== undefined ? label.weeklyLimit : (label.weeklyHealthLimit || 0);
 
         if (label && name) {
             try {
+                // Fetch current inventory state to evaluate live breach against new limit
+                const invResp = await docClient.send(new GetCommand({
+                    TableName: INVENTORY_TABLE,
+                    Key: { deviceId, material: name }
+                }));
+                const currentInv = invResp.Item || {};
+                const consumedThisWeek = currentInv.consumedThisWeek || 0;
+                const wasBreached = !!currentInv.weeklyLimitExceeded;
+
+                let isBreachedNow = false;
+                let weeklyPercent = 0;
+                if (weeklyLimit > 0) {
+                    weeklyPercent = (consumedThisWeek / weeklyLimit) * 100;
+                    if (consumedThisWeek > weeklyLimit) {
+                        isBreachedNow = true;
+                    }
+                }
+
                 await docClient.send(new UpdateCommand({
                     TableName: INVENTORY_TABLE,
                     Key: { deviceId, material: name },
-                    UpdateExpression: "SET #cap = :cap, weeklyLimit = :wl, currentWeight = if_not_exists(currentWeight, :zero), consumedToday = if_not_exists(consumedToday, :zero), consumedThisWeek = if_not_exists(consumedThisWeek, :zero), stockPercent = if_not_exists(stockPercent, :zero), weeklyLimitExceeded = if_not_exists(weeklyLimitExceeded, :false)",
+                    UpdateExpression: "SET #cap = :cap, weeklyLimit = :wl, currentWeight = if_not_exists(currentWeight, :zero), consumedToday = if_not_exists(consumedToday, :zero), consumedThisWeek = if_not_exists(consumedThisWeek, :zero), stockPercent = if_not_exists(stockPercent, :zero), weeklyLimitExceeded = :wle, weeklyPercent = :wp",
                     ExpressionAttributeNames: {
                         "#cap": "capacity"
                     },
@@ -931,28 +955,47 @@ async function saveDeviceConfig(deviceId, labels) {
                         ":cap": capacity || 1000,
                         ":wl": weeklyLimit || 0,
                         ":zero": 0,
-                        ":false": false
+                        ":wle": isBreachedNow,
+                        ":wp": Math.max(0, weeklyPercent)
                     }
                 }));
+
+                // Immediately sync alert state to hardware nodes
+                if (isBreachedNow) {
+                    const line1 = "Limit Exceeded: ";
+                    const excess = Math.round(consumedThisWeek - weeklyLimit);
+                    await sendMqtt(`kitchen/${deviceId}/commands`, {
+                        action: "alert",
+                        message: `${line1}${name} by ${excess}g`,
+                        sensorIndex: idx
+                    });
+                } else if (wasBreached && !isBreachedNow) {
+                    // Limit was increased above consumed or set to 0 -> Clear node alert
+                    await sendMqtt(`kitchen/${deviceId}/commands`, {
+                        action: "alert",
+                        message: "clear",
+                        sensorIndex: idx
+                    });
+                }
             } catch (e) {
-                console.error("Failed to initialize inventory:", e);
+                console.error("Failed to update inventory for label:", e);
             }
         }
     }
 
     const topic = `kitchen/${deviceId}/commands`;
 
-    // Build the MQTT payload dynamically based on the labels array
+    // If already paired/configured, send lightweight config_update so Node A doesn't re-trigger pair screen
     const mqttPayload = {
-        action: "pair_confirm",
-        scaleCount: labels.length
+        action: wasConfigured ? "config_update" : "pair_confirm",
+        scaleCount: labelList.length
     };
 
     // Always provide d0 defaults just in case
     mqttPayload.d0_name = "Sensor 0";
 
-    for (let i = 0; i < labels.length && i < 6; i++) {
-        mqttPayload[`d${i}_name`] = labels[i].name || labels[i].material || labels[i].materialName || `Sensor ${i}`;
+    for (let i = 0; i < labelList.length && i < 6; i++) {
+        mqttPayload[`d${i}_name`] = labelList[i].name || labelList[i].material || labelList[i].materialName || `Sensor ${i}`;
     }
 
     await sendMqtt(topic, mqttPayload);
