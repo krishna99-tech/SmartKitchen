@@ -18,6 +18,7 @@ void setup() {
   // Initialize FreeRTOS Primitives FIRST so Comms can safely start
   stateMutex = xSemaphoreCreateMutex();
   displayMutex = xSemaphoreCreateMutex();
+  pirPresenceSem = xSemaphoreCreateBinary();
   eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
   displayQueue = xQueueCreate(8, sizeof(UiCommand));
 

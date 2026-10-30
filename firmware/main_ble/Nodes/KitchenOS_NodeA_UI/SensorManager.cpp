@@ -15,7 +15,7 @@ enum ScaleState {
 void TaskSensor(void* pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(250); 
-  const unsigned long DEBOUNCE_TIME = 3000; 
+  const unsigned long DEBOUNCE_TIME = 5000; 
 
   ScaleState currentState[NUM_SCALES];
   unsigned long stableTimestamp[NUM_SCALES];
@@ -94,9 +94,7 @@ void TaskSensor(void* pvParameters) {
       bool stableNow = (count > 0) && ((maxVal - minVal) < STABILITY_THRESHOLD);
       float actualWeight = currentWeight[sIdx];
 
-      if (!stableNow) {
-        lastActivityTime = millis();
-      }
+      // NOTE: lastActivityTime is not reset on simple noise/instability, allowing TFT sleep
       scaleIsStable[sIdx] = stableNow;
 
       if (currentState[sIdx] != STATE_REMOVED && actualWeight < MIN_WEIGHT_THRESHOLD) {
@@ -160,15 +158,24 @@ void TaskSensor(void* pvParameters) {
               float totalDelta = lastStableWeight[sIdx] - actualWeight;
               
               if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
-                  UpdateMessage msg;
-                  msg.sensorIndex = sIdx;
-                  msg.weight = actualWeight;
-                  time_t now; time(&now); msg.timestamp = now;
-                  msg.isTare = false; msg.isBootSync = false;
-                  
-                  lastStableWeight[sIdx] = actualWeight;
-                  msg.seq = nextSeq(); 
-                  xQueueSend(eventQueue, &msg, portMAX_DELAY);
+                  // PIR Presence Gate / Semaphore check
+                  if (isHumanPresent) {
+                      UpdateMessage msg;
+                      msg.sensorIndex = sIdx;
+                      msg.weight = actualWeight;
+                      time_t now; time(&now); msg.timestamp = now;
+                      msg.isTare = false; msg.isBootSync = false;
+                      
+                      lastStableWeight[sIdx] = actualWeight;
+                      msg.seq = nextSeq(); 
+                      xQueueSend(eventQueue, &msg, portMAX_DELAY);
+
+                      // Genuine human interaction resets inactivity timer
+                      lastActivityTime = millis();
+                  } else {
+                      Serial.printf("[SensorManager] Unattended delta on scale %d (%.1fg) - absorbed into baseline\n", sIdx, totalDelta);
+                      lastStableWeight[sIdx] = actualWeight;
+                  }
               } else {
                   // Was bumped but returned to same weight, just update baseline
                   lastStableWeight[sIdx] = actualWeight;

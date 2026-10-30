@@ -9,6 +9,8 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
 
 SemaphoreHandle_t stateMutex;
 SemaphoreHandle_t displayMutex;
+SemaphoreHandle_t pirPresenceSem = NULL;
+bool isHumanPresent = false;
 QueueHandle_t eventQueue;
 
 char materialName[32] = "Sensor";

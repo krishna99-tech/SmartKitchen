@@ -167,9 +167,27 @@ async function handleIotEvent(event) {
 
         // Presence lifecycle event intercept
         if (event.eventType === 'connected' || event.eventType === 'disconnected') {
+            const isOnline = event.eventType === 'connected';
+
+            // 1. Persist status in DynamoDB DEVICE_TABLE so cold-starts know status immediately
+            try {
+                await docClient.send(new UpdateCommand({
+                    TableName: DEVICE_TABLE,
+                    Key: { deviceId },
+                    UpdateExpression: "SET isOnline = :o, lastSeenAt = :ls",
+                    ExpressionAttributeValues: {
+                        ":o": isOnline,
+                        ":ls": Date.now()
+                    }
+                }));
+            } catch (err) {
+                console.error("Failed to update device online status in DynamoDB:", err);
+            }
+
+            // 2. Broadcast via WebSocket for instant live UI update
             await broadcastWebSocketMessage(deviceId, {
                 type: 'hardware_status',
-                status: event.eventType === 'connected' ? 'online' : 'offline',
+                status: isOnline ? 'online' : 'offline',
                 timestamp: Date.now()
             });
 
@@ -222,7 +240,7 @@ async function handleIotEvent(event) {
                     material: 'Kitchen Area',
                     amount: 0,
                     title: isOccupied ? "User Entered" : "User Left",
-                    description: isOccupied ? "Motion detected in the kitchen." : "No motion for 5 minutes.",
+                    description: isOccupied ? "Motion detected in the kitchen." : "No motion for 1 minute.",
                     occupied: isOccupied,
                     isPresence: true
                 }
@@ -373,11 +391,39 @@ async function handleIotEvent(event) {
                 }
             }
 
+            // --- RAPID REVERSAL FILTER (Neutralizes transient ±61g container lift or electrical glitch pairs) ---
+            const lastEventTime = currentInv.lastEventAt || 0;
+            const timeSinceLastEvent = Date.now() - lastEventTime;
+            const lastAmount = currentInv.lastEventAmount || currentInv.lastConsumedAmount || 0;
+            const lastType = currentInv.lastEventType || (currentInv.lastConsumedAmount ? 'consumption' : '');
+
+            const isRapidReversal = type && lastType && timeSinceLastEvent < 45000 &&
+                                    Math.abs(amount - lastAmount) <= 3.0 &&
+                                    ((lastType === 'refill' && type === 'consumption') ||
+                                     (lastType === 'consumption' && type === 'refill'));
+
+            if (isRapidReversal) {
+                console.log(`[Ghost Filter] Rapid reversal detected on ${material}: ${lastType} ${lastAmount}g followed by ${type} ${amount}g in ${Math.round(timeSinceLastEvent/1000)}s. Neutralizing.`);
+                if (lastType === 'consumption') {
+                    currentInv.consumedToday = Math.max(0, (currentInv.consumedToday || 0) - lastAmount);
+                    currentInv.consumedThisWeek = Math.max(0, (currentInv.consumedThisWeek || 0) - lastAmount);
+                }
+                type = null;
+                isConsumption = false;
+            }
+
+            // --- UNATTENDED PRESENCE GATE ---
+            const isHumanPresent = event.occupied !== undefined ? Boolean(event.occupied) : true;
+            let isUnattended = false;
+            if (isConsumption && !isHumanPresent) {
+                console.warn(`[Unattended Warning] Consumption of ${amount}g on ${material} occurred with NO human presence.`);
+                isUnattended = true;
+            }
+
             const now = new Date();
             const tzOffset = 5.5 * 60 * 60 * 1000;
             const nowIST = new Date(now.getTime() + tzOffset);
 
-            const lastEventTime = currentInv.lastEventAt || currentInv.lastConsumedAt || 0;
             const lastIST = new Date(lastEventTime > 0 ? lastEventTime + tzOffset : 0);
 
             resetToday = false;
@@ -413,13 +459,15 @@ async function handleIotEvent(event) {
             }
             newConsumedYesterday = Math.round(newConsumedYesterday * 10) / 10;
 
-            const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (isConsumption ? amount : 0)) * 10) / 10;
-            const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (isConsumption ? amount : 0)) * 10) / 10;
+            // Only count towards consumed metrics if it was verified human presence
+            const shouldCountConsumption = isConsumption && !isUnattended;
+            const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
+            const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newCurrentWeight = Math.round(incomingWeight * 10) / 10;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
-            if (isConsumption && amount > 0) {
+            if (shouldCountConsumption && amount > 0) {
                 const todayStr = nowIST.toISOString().split('T')[0];
                 dailyHistory[todayStr] = Math.round(((dailyHistory[todayStr] || 0) + amount) * 10) / 10;
             }
@@ -437,10 +485,15 @@ async function handleIotEvent(event) {
 
             let extraUpdateExp = "";
             let extraExpValues = {};
-            if (isConsumption) {
+            if (shouldCountConsumption) {
                 extraUpdateExp += ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
                 extraExpValues[":lca"] = amount;
                 extraExpValues[":lcat"] = Date.now();
+            }
+            if (type) {
+                extraUpdateExp += ", lastEventType = :let, lastEventAmount = :leam";
+                extraExpValues[":let"] = type;
+                extraExpValues[":leam"] = amount;
             }
             if (incomingSeq !== undefined) {
                 extraUpdateExp += ", lastSeq = :seq";
@@ -519,8 +572,10 @@ async function handleIotEvent(event) {
                     type,
                     material,
                     amount,
-                    title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? `Used ${material}` : `Refilled ${material}`),
-                    description: type === 'tare' ? `The container was zeroed (Tared).` : `${amount}g was ${isConsumption ? 'consumed' : 'added'}.`
+                    occupied: isHumanPresent,
+                    isUnattended: isUnattended,
+                    title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? (isUnattended ? `Unattended Shift (${material})` : `Used ${material}`) : `Refilled ${material}`),
+                    description: type === 'tare' ? `The container was zeroed (Tared).` : `${amount}g was ${isConsumption ? (isUnattended ? 'shifted without human presence.' : 'consumed.') : 'added.'}`
                 }
             }));
 
@@ -531,7 +586,9 @@ async function handleIotEvent(event) {
             const currentWeeklyLimit = updatedInventory.weeklyLimit || 0;
             const justBreachedHealth = currentWeeklyLimit > 0 && previousConsumedWeek <= currentWeeklyLimit && updatedInventory.consumedThisWeek > currentWeeklyLimit;
 
-            await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
+            if (!isUnattended) {
+                await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
+            }
 
             if (resetWeek) {
                 await sendMqtt(`kitchen/${deviceId}/commands`, {
@@ -558,6 +615,8 @@ async function handleIotEvent(event) {
                 material,
                 amountGrams: amount,
                 currentWeightGrams: updatedInventory.currentWeight,
+                occupied: isHumanPresent,
+                isUnattended: isUnattended,
                 timestamp: finalTs
             };
             await broadcastWebSocketMessage(deviceId, wsPayload);
@@ -935,15 +994,20 @@ async function sendMqtt(topic, payload) {
 }
 
 async function getDevices(userId) {
-    const res = await docClient.send(new ScanCommand({
+    let scanParams = {
         TableName: DEVICE_TABLE,
-        FilterExpression: "ownerId = :u",
-        ExpressionAttributeValues: { ":u": userId },
         ConsistentRead: true
-    }));
+    };
+    if (userId) {
+        scanParams.FilterExpression = "ownerId = :u OR attribute_not_exists(ownerId)";
+        scanParams.ExpressionAttributeValues = { ":u": userId };
+    }
+    const res = await docClient.send(new ScanCommand(scanParams));
     return respond(200, (res.Items || []).map(i => ({
         id: i.deviceId, name: "Kitchen Scale", isConfigured: i.configured || false,
         dataCount: i.dataCount || 1,
+        isOnline: Boolean(i.isOnline),
+        lastSeenAt: i.lastSeenAt || null,
         sensors: (i.labels || []).map((l, idx) => ({ index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
     })));
 }

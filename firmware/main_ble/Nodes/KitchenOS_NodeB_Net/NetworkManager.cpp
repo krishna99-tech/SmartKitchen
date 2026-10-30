@@ -260,6 +260,7 @@ void TaskNetwork(void* pvParameters) {
           pub["name"]        = nameBuf;   // <<< send name so backend can always resolve
           pub["weight"]      = msg.weight;
           pub["seq"]         = msg.seq;
+          pub["occupied"]    = isKitchenOccupied;
 
           long ts = (long)msg.timestamp;
           if (ts < 1600000000) {

@@ -101,11 +101,14 @@ void TaskCommsB(void *pvParameters) {
             } else {
               sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
             }
+            vTaskDelay(pdMS_TO_TICKS(50));
+            sendCommandToNodeA("presence", isKitchenOccupied ? "occupied" : "empty", -1, "");
           }
         }
         incomingData = ""; // Reset buffer
       } else {
         incomingData += c;
+        if (incomingData.length() > 2048) incomingData = "";
       }
     }
     

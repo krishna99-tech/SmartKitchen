@@ -103,7 +103,33 @@ void TaskCommsA(void *pvParameters) {
             Serial.printf("[CommsA] Received tare command for sensor %d\n", sensorId);
             // In a real system, you'd trigger the tare logic here.
             // For now we just print it. The multiScale object is global in main.
-          } 
+          }
+          else if (cmd == "presence") {
+            String action = doc["action"].as<String>();
+            if (action == "occupied") {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              isHumanPresent = true;
+              xSemaphoreGive(stateMutex);
+              if (pirPresenceSem != NULL) {
+                xSemaphoreGive(pirPresenceSem);
+              }
+              // Wake display once on initial arrival if it was sleeping, without continuous resetting
+              if (!displayOn) {
+                lastActivityTime = millis();
+                displayOn = true;
+                forceRedraw = true;
+              }
+              Serial.println("[CommsA] Presence: OCCUPIED (PIR semaphore active)");
+            } else if (action == "empty") {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              isHumanPresent = false;
+              xSemaphoreGive(stateMutex);
+              if (pirPresenceSem != NULL) {
+                xSemaphoreTake(pirPresenceSem, 0); // Clear token
+              }
+              Serial.println("[CommsA] Presence: EMPTY (PIR semaphore cleared)");
+            }
+          }
           else if (cmd == "ui") {
             lastActivityTime = millis(); // Wake up display on incoming command
             String action = doc["action"].as<String>();
@@ -167,14 +193,25 @@ void TaskCommsA(void *pvParameters) {
                   bool ready = false;
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   if (calibrationActive[sIdx]) {
-                    // Removed wait_ready_timeout here because read_raw already has a 250ms timeout.
-                    // This prevents the system from failing calibration if a different sensor is unplugged.
                     multiScale.tare(sIdx);
-                    tareOffset[sIdx] = multiScale.get_offset(sIdx);
-                    // isTared[sIdx] = true; // Removed so tare remains mandatory after calibration
-                    ready = true;
+                    long offset = multiScale.get_offset(sIdx);
+                    // Health check: 24-bit ADC saturation (|count| >= 8,300,000) indicates amp failure or broken wire
+                    if (abs(offset) >= 8300000) {
+                      Serial.printf("[CommsA] Scale %d Amplifier Failure: Saturated count (%ld)\n", sIdx, offset);
+                      ready = false;
+                      calibrationActive[sIdx] = false;
+                      calibratingScaleIndex = -1;
+                      snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "CALIBRATION ERROR");
+                      snprintf(cloudAlertMessage, sizeof(cloudAlertMessage), "Scale %d: Amplifier Saturation", sIdx + 1);
+                    } else {
+                      tareOffset[sIdx] = offset;
+                      ready = true;
+                    }
                   }
                   xSemaphoreGive(stateMutex);
+                  if (!ready) {
+                    setUIState(UI_APP_ALERT, 6000); // Automatically closes alert after 6 seconds
+                  }
                   publishCalibrationStatus(ready ? "calibration_tared" : "calibration_error", sIdx);
                 }
               } else if (action.startsWith("calib_confirm_")) {
@@ -392,6 +429,7 @@ void TaskCommsA(void *pvParameters) {
         incomingData = ""; // Reset buffer
       } else {
         incomingData += c;
+        if (incomingData.length() > 2048) incomingData = "";
       }
     }
 

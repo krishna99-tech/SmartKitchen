@@ -20,6 +20,7 @@ bool isPaired = false;
 bool isTared[NUM_SCALES] = {false};
 int activeScaleCount = NUM_SCALES;
 uint32_t seqCounter = 0;
+bool isKitchenOccupied = false;
 
 float oledLastConsumedWeight = 0.0;
 float lastConsumedWeights[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};

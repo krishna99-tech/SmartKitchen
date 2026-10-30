@@ -169,6 +169,11 @@ class KitchenStore extends ChangeNotifier {
         notifyListeners();
         return;
       }
+
+      // Any live telemetry or data from this device confirms it is actively communicating and online!
+      if (!_isHardwareOnline && reading.deviceId.isNotEmpty) {
+        _isHardwareOnline = true;
+      }
       notifyListeners();
       
       // Mutate inventory locally for all events (even small updates) to avoid polling
@@ -178,12 +183,14 @@ class KitchenStore extends ChangeNotifier {
             final currentWeight = reading.currentWeightGrams ?? (reading.weights.isNotEmpty ? reading.weights.first : item.currentGrams) ?? item.currentGrams;
             final amount = (reading.amount ?? 0).abs();
             final isConsumption = reading.type == 'consumption';
+            final isUnattended = reading.occupied == false;
             
-            final usedToday = isConsumption ? item.usedTodayGrams + amount : item.usedTodayGrams;
-            final usedWeek = isConsumption ? item.usedThisWeekGrams + amount : item.usedThisWeekGrams;
+            // Only add to consumed metrics if not an unattended shift
+            final usedToday = (isConsumption && !isUnattended) ? item.usedTodayGrams + amount : item.usedTodayGrams;
+            final usedWeek = (isConsumption && !isUnattended) ? item.usedThisWeekGrams + amount : item.usedThisWeekGrams;
             
             final newlyBreached = item.weeklyLimitGrams > 0 && !item.weeklyLimitBreached && usedWeek > item.weeklyLimitGrams;
-            if (newlyBreached && isConsumption) {
+            if (newlyBreached && isConsumption && !isUnattended) {
               _notify('${item.name} weekly health limit exceeded!', 'warning', title: '⚠️ Health Alert', showPush: true);
             }
             
@@ -495,6 +502,10 @@ class KitchenStore extends ChangeNotifier {
         _activeDeviceId = (saved != null && adjustedList.any((d) => d.id == saved))
             ? saved
             : adjustedList.first.id;
+        final currentDev = adjustedList.firstWhere((d) => d.id == _activeDeviceId, orElse: () => adjustedList.first);
+        if (currentDev.isOnline) {
+          _isHardwareOnline = true;
+        }
         await _onDeviceSelected();
       }
     } catch (e) {

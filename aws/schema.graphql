@@ -8,6 +8,7 @@ type Device {
   id: ID!
   name: String
   isConfigured: Boolean
+  isOnline: Boolean
   sensors: [Sensor]
 }
 
