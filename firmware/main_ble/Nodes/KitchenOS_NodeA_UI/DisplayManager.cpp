@@ -651,26 +651,29 @@ void TaskDisplay(void* pvParameters) {
       lastUI = (UIState)-1;
     }
 
-    // 1-minute inactivity → hardware deep sleep
-    if (paired && displayOn && (millis() - lastActivityTime > 60000UL)) {
+    // Keep display awake continuously while kitchen is occupied
+    if (isHumanPresent) {
+      lastActivityTime = millis();
+    }
+
+    // Inactivity sleep: only sleep when paired, display is on, NO human present, and timer has expired (60s)
+    if (paired && displayOn && !isHumanPresent && (millis() - lastActivityTime > 60000UL)) {
       displayOn = false;
       tft.fillScreen(ILI9341_BLACK);
       
       tft.startWrite();
-      // tft.writeCommand(0x10); // ILI9341_SLPIN (Sleep In) - commented out to prevent white screen
       tft.endWrite();
       
       xSemaphoreGive(displayMutex);
-      vTaskDelay(pdMS_TO_TICKS(1000));
+      vTaskDelay(pdMS_TO_TICKS(100));
       continue;  // skip drawing after blanking
     }
     
-    // Wake up when load cell activity updates lastActivityTime
-    if (paired && !displayOn && (millis() - lastActivityTime <= 60000UL)) {
+    // Wake up immediately when motion occurs, container lifted, or load cell interaction occurs
+    if (paired && !displayOn && (isHumanPresent || (millis() - lastActivityTime <= 60000UL))) {
       displayOn = true;
       
       tft.startWrite();
-      // tft.writeCommand(0x11); // ILI9341_SLPOUT (Sleep Out)
       tft.endWrite();
       
       vTaskDelay(pdMS_TO_TICKS(120)); // Required 120ms delay to wake up hardware
@@ -679,7 +682,7 @@ void TaskDisplay(void* pvParameters) {
 
     if (!displayOn) {
       xSemaphoreGive(displayMutex);
-      vTaskDelay(pdMS_TO_TICKS(1000));
+      vTaskDelay(pdMS_TO_TICKS(100));
       continue;
     }
 

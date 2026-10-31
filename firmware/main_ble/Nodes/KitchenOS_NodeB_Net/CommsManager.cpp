@@ -84,6 +84,9 @@ void TaskCommsB(void *pvParameters) {
             if (mqttClient.connected()) {
               mqttClient.publish(topic, payload.c_str());
               Serial.println("[CommsB] Published relayed MQTT msg to " + String(topic));
+            } else {
+              enqueueMqttPublish(topic, payload.c_str());
+              Serial.println("[CommsB] Enqueued relayed MQTT msg to " + String(topic));
             }
           } else if (type == "trigger_buzzer") {
             xTaskCreate(beepBuzzerTask, "BeepBuzzer", 1024, NULL, 1, NULL);

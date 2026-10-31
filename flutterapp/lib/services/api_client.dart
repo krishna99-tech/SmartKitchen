@@ -656,7 +656,8 @@ class KApiClient {
                 material: data['material']?.toString(),
                 amount: (data['amountGrams'] as num?)?.toDouble() ?? (data['amount'] as num?)?.toDouble(),
                 status: data['status']?.toString(),
-                sensorIndex: (data['sensorIndex'] as num?)?.toInt(),
+                sensorIndex: (data['sensorIndex'] as num?)?.toInt() ??
+                    ((data['channel'] as num?) != null ? (data['channel'] as num).toInt() - 1 : null),
                 calibrationFactor: (data['factor'] as num?)?.toDouble(),
                 occupied: data['occupied'] as bool?,
               ));

@@ -260,16 +260,19 @@ void TaskNetwork(void* pvParameters) {
           StaticJsonDocument<512> pub;
           pub["device"]      = DEVICE_ID.c_str();
           pub["sensor"]      = "d" + String(msg.sensorIndex);
+          pub["sensorIndex"] = msg.sensorIndex;
+          pub["channel"]     = msg.sensorIndex + 1;
           pub["name"]        = nameBuf;   // <<< send name so backend can always resolve
           pub["weight"]      = msg.weight;
           pub["seq"]         = msg.seq;
           pub["occupied"]    = isKitchenOccupied;
 
-          long ts = (long)msg.timestamp;
-          if (ts < 1600000000) {
-            ts = (long)time(nullptr);
+          time_t ntpNow = time(nullptr);
+          if (ntpNow >= 1600000000) {
+            pub["timestamp"] = (long)ntpNow;
+          } else if ((long)msg.timestamp >= 1600000000) {
+            pub["timestamp"] = (long)msg.timestamp;
           }
-          pub["timestamp"] = ts;
 
           if (msg.isTare) {
             pub["event"] = "tare";

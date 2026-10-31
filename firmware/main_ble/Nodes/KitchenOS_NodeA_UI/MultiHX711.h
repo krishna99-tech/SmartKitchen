@@ -21,9 +21,11 @@ public:
     void begin(int* dtPins, int count, int sck);
     
     bool is_ready();
+    bool is_channel_ready(int index);
     void wait_ready(unsigned long delay_ms = 0);
     bool wait_ready_retry(int retries = 3, unsigned long delay_ms = 0);
     bool wait_ready_timeout(unsigned long timeout = 1000, unsigned long delay_ms = 0);
+    bool wait_channel_ready_timeout(int index, unsigned long timeout = 1000, unsigned long delay_ms = 0);
     
     // Reads all scales simultaneously into an output array
     void read_raw(long* out);
