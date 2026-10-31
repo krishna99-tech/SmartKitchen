@@ -397,12 +397,16 @@ class KEvent {
     final ts = j['happenedAt'] ?? j['timestamp'];
     try {
       if (ts is num) {
-        dt = DateTime.fromMillisecondsSinceEpoch((ts * 1000).toInt());
+        final val = ts.toInt();
+        dt = DateTime.fromMillisecondsSinceEpoch(val < 10000000000 ? val * 1000 : val).toLocal();
       } else if (ts is String) {
         final n = num.tryParse(ts);
-        dt = n != null
-            ? DateTime.fromMillisecondsSinceEpoch((n * 1000).toInt())
-            : DateTime.parse(ts).toLocal();
+        if (n != null) {
+          final val = n.toInt();
+          dt = DateTime.fromMillisecondsSinceEpoch(val < 10000000000 ? val * 1000 : val).toLocal();
+        } else {
+          dt = DateTime.parse(ts).toLocal();
+        }
       } else {
         dt = DateTime.now();
       }
@@ -517,7 +521,7 @@ class KTimePoint {
     final ts = j['timestamp'];
     try {
       final n = ts is num ? ts : num.tryParse(ts.toString()) ?? 0;
-      dt = DateTime.fromMillisecondsSinceEpoch((n * 1000).toInt());
+      dt = DateTime.fromMillisecondsSinceEpoch((n < 10000000000 ? n * 1000 : n).toInt()).toLocal();
     } catch (_) {
       dt = DateTime.now();
     }

@@ -15,7 +15,11 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   StaticJsonDocument<512> status;
   status["device"] = DEVICE_ID.c_str();
   status["event"] = eventName;
-  status["sensorIndex"] = scaleIdx;
+  status["sensorIndex"] = scaleIdx; // 0-based
+  status["channel"] = scaleIdx + 1; // 1-based (Channel 1..6)
+  if (scaleIdx >= 0 && scaleIdx < NUM_SCALES && strlen(materialNames[scaleIdx]) > 0) {
+    status["material"] = materialNames[scaleIdx];
+  }
   if (factor > 0.0f) status["factor"] = factor;
   
   char payload[1024];
@@ -25,6 +29,72 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   String output;
   serializeJson(doc, output);
   Serial2.println(output);
+  Serial.println("[CommsA] Sent calibration status to Node B: " + output);
+}
+
+// Flexible parser to resolve scale index (0..activeScaleCount-1)
+// Supports:
+//  - JSON fields: "channel": 1..6 (1-based), "scale": 1..6, "sensorIndex": 0..5 (0-based)
+//  - Material name match: "target": "Salt" or "material": "Salt"
+//  - String formats: "scale_1", "_ch1", "d0", "_0"
+static int resolveScaleIndex(const JsonDocument& doc, const String& action, int activeCount) {
+  // 1. JSON 1-based channel / scale
+  if (doc.containsKey("channel")) {
+    int ch = doc["channel"].as<int>();
+    if (ch >= 1 && ch <= activeCount) return ch - 1;
+  }
+  if (doc.containsKey("scale")) {
+    int ch = doc["scale"].as<int>();
+    if (ch >= 1 && ch <= activeCount) return ch - 1;
+  }
+  // 2. JSON 0-based sensorIndex / slot
+  if (doc.containsKey("sensorIndex")) {
+    int idx = doc["sensorIndex"].as<int>();
+    if (idx >= 0 && idx < activeCount) return idx;
+  }
+  if (doc.containsKey("slot")) {
+    int idx = doc["slot"].as<int>();
+    if (idx >= 1 && idx <= activeCount) return idx - 1;
+    if (idx >= 0 && idx < activeCount) return idx;
+  }
+  // 3. Name-based match
+  if (doc.containsKey("target") || doc.containsKey("material")) {
+    String tgt = doc["target"] | doc["material"] | "";
+    for (int i = 0; i < activeCount; i++) {
+      if (strlen(materialNames[i]) > 0 && tgt.equalsIgnoreCase(materialNames[i])) {
+        return i;
+      }
+    }
+  }
+  // 4. String format matching
+  if (action.indexOf("scale_") >= 0) {
+    int pos = action.indexOf("scale_") + 6;
+    int ch = action.substring(pos).toInt();
+    if (ch >= 1 && ch <= activeCount) return ch - 1;
+  }
+  if (action.indexOf("_ch") >= 0) {
+    int pos = action.indexOf("_ch") + 3;
+    int ch = action.substring(pos).toInt();
+    if (ch >= 1 && ch <= activeCount) return ch - 1;
+  }
+  if (action.indexOf("_d") >= 0) {
+    int pos = action.indexOf("_d") + 2;
+    int idx = action.substring(pos).toInt();
+    if (idx >= 0 && idx < activeCount) return idx;
+  }
+  return -1;
+}
+
+static float resolveKnownGrams(const JsonDocument& doc, const String& action) {
+  if (doc.containsKey("knownGrams")) return doc["knownGrams"].as<float>();
+  if (doc.containsKey("grams")) return doc["grams"].as<float>();
+  if (doc.containsKey("mass")) return doc["mass"].as<float>();
+  if (doc.containsKey("weight")) return doc["weight"].as<float>();
+  int lastUnderscore = action.lastIndexOf('_');
+  if (lastUnderscore >= 0) {
+    return action.substring(lastUnderscore + 1).toFloat();
+  }
+  return 0.0f;
 }
 
 static void sendMqttStatus(const char* statusStr) {
@@ -99,35 +169,56 @@ void TaskCommsA(void *pvParameters) {
             ESP.restart();
           }
           else if (cmd == "tare") {
-            int sensorId = doc["sensor"];
-            Serial.printf("[CommsA] Received tare command for sensor %d\n", sensorId);
-            // In a real system, you'd trigger the tare logic here.
-            // For now we just print it. The multiScale object is global in main.
+            int sensorId = doc["sensor"] | 0;
+            if (sensorId >= 0 && sensorId < activeScaleCount) {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              multiScale.tare(sensorId, 20);
+              tareOffset[sensorId] = multiScale.get_offset(sensorId);
+              currentWeight[sensorId] = 0.0;
+              lastStableWeight[sensorId] = 0.0;
+              for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sensorId][i] = 0.0;
+              historyIndex[sensorId] = 0;
+              isTared[sensorId] = true;
+              saveStateToEEPROM();
+
+              UpdateMessage upMsg;
+              upMsg.sensorIndex  = sensorId;
+              upMsg.weight       = 0.0;
+              time_t now; time(&now);
+              upMsg.timestamp    = now;
+              upMsg.isTare       = true;
+              upMsg.isBootSync   = false;
+              upMsg.seq          = nextSeq();
+              xQueueSend(eventQueue, &upMsg, portMAX_DELAY);
+              xSemaphoreGive(stateMutex);
+
+              setUIState(UI_TARE_COMPLETE, 5000);
+              sendMqttStatus("tared");
+              Serial.printf("[CommsA] Executed tare for sensor %d (Offset: %ld)\n", sensorId, tareOffset[sensorId]);
+            }
           }
           else if (cmd == "presence") {
             String action = doc["action"].as<String>();
             if (action == "occupied") {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               isHumanPresent = true;
+              lastActivityTime = millis();
+              displayOn = true;
+              forceRedraw = true;
               xSemaphoreGive(stateMutex);
               if (pirPresenceSem != NULL) {
                 xSemaphoreGive(pirPresenceSem);
               }
-              // Wake display once on initial arrival if it was sleeping, without continuous resetting
-              if (!displayOn) {
-                lastActivityTime = millis();
-                displayOn = true;
-                forceRedraw = true;
-              }
-              Serial.println("[CommsA] Presence: OCCUPIED (PIR semaphore active)");
+              Serial.println("[CommsA] Presence: OCCUPIED (Display ON)");
             } else if (action == "empty") {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               isHumanPresent = false;
+              lastActivityTime = millis(); // Start vacancy countdown timer
               xSemaphoreGive(stateMutex);
               if (pirPresenceSem != NULL) {
                 xSemaphoreTake(pirPresenceSem, 0); // Clear token
               }
-              Serial.println("[CommsA] Presence: EMPTY (PIR semaphore cleared)");
+              Serial.println("[CommsA] Presence: EMPTY (Vacancy sleep timer started)");
             }
           }
           else if (cmd == "ui") {
@@ -167,8 +258,9 @@ void TaskCommsA(void *pvParameters) {
             if (!deserializeJson(mqttDoc, message)) {
               String action = mqttDoc["action"] | "";
               
-              if (action.startsWith("tare_start_d")) {
-                int sIdx = action.substring(12).toInt();
+              if (action.startsWith("tare_start")) {
+                int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
+                if (sIdx < 0 && action.length() > 12) sIdx = action.substring(12).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   taringScaleIndex = sIdx;
@@ -177,8 +269,9 @@ void TaskCommsA(void *pvParameters) {
                 }
               } else if (action == "tare_cancel") {
                 setUIState(UI_NORMAL, 0);
-              } else if (action.startsWith("calib_start_")) {
-                int sIdx = action.substring(12).toInt();
+              } else if (action.startsWith("calib_start")) {
+                int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
+                if (sIdx < 0 && action.length() > 12) sIdx = action.substring(12).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   calibrationActive[sIdx] = true;
@@ -187,17 +280,18 @@ void TaskCommsA(void *pvParameters) {
                   setUIState(UI_CALIBRATING, 0);
                   publishCalibrationStatus("calibration_started", sIdx);
                 }
-              } else if (action.startsWith("calib_tare_")) {
-                int sIdx = action.substring(11).toInt();
+              } else if (action.startsWith("calib_tare")) {
+                int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
+                if (sIdx < 0 && action.length() > 11) sIdx = action.substring(11).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   bool ready = false;
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   if (calibrationActive[sIdx]) {
-                    multiScale.tare(sIdx);
+                    multiScale.tare(sIdx, 20);
                     long offset = multiScale.get_offset(sIdx);
                     // Health check: 24-bit ADC saturation (|count| >= 8,300,000) indicates amp failure or broken wire
                     if (abs(offset) >= 8300000) {
-                      Serial.printf("[CommsA] Scale %d Amplifier Failure: Saturated count (%ld)\n", sIdx, offset);
+                      Serial.printf("[CommsA] Scale %d (Ch %d) Amplifier Failure: Saturated count (%ld)\n", sIdx, sIdx + 1, offset);
                       ready = false;
                       calibrationActive[sIdx] = false;
                       calibratingScaleIndex = -1;
@@ -205,7 +299,9 @@ void TaskCommsA(void *pvParameters) {
                       snprintf(cloudAlertMessage, sizeof(cloudAlertMessage), "Scale %d: Amplifier Saturation", sIdx + 1);
                     } else {
                       tareOffset[sIdx] = offset;
+                      isTared[sIdx] = true;
                       ready = true;
+                      saveStateToEEPROM();
                     }
                   }
                   xSemaphoreGive(stateMutex);
@@ -214,41 +310,64 @@ void TaskCommsA(void *pvParameters) {
                   }
                   publishCalibrationStatus(ready ? "calibration_tared" : "calibration_error", sIdx);
                 }
-              } else if (action.startsWith("calib_confirm_")) {
-                const int prefixLength = 14;
-                int separator = action.indexOf('_', prefixLength);
-                if (separator >= 0) {
-                  int sIdx = action.substring(prefixLength, separator).toInt();
-                  float knownGrams = action.substring(separator + 1).toFloat();
-                  if (sIdx >= 0 && sIdx < activeScaleCount && knownGrams > 0.0f) {
-                    float newFactor = 0.0f;
-                    xSemaphoreTake(stateMutex, portMAX_DELAY);
-                    if (calibrationActive[sIdx]) {
-                      float readings[NUM_SCALES] = {0};
-                      multiScale.get_units(readings, 15);
-                      float measured = readings[sIdx];
-                      if (isfinite(measured) && abs(measured) > 0.01f) {
-                        newFactor = multiScale.get_scale(sIdx) * (measured / knownGrams);
-                        if (isfinite(newFactor) && abs(newFactor) > 0.01f) {
+              } else if (action.startsWith("calib_confirm")) {
+                int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
+                if (sIdx < 0) {
+                  const int prefixLength = 14;
+                  int separator = action.indexOf('_', prefixLength);
+                  if (separator >= 0) {
+                    sIdx = action.substring(prefixLength, separator).toInt();
+                  }
+                }
+                float knownGrams = resolveKnownGrams(mqttDoc, action);
+                if (sIdx >= 0 && sIdx < activeScaleCount && knownGrams > 0.0f) {
+                  float newFactor = 0.0f;
+                  xSemaphoreTake(stateMutex, portMAX_DELAY);
+                  if (calibrationActive[sIdx]) {
+                    vTaskDelay(pdMS_TO_TICKS(150));
+                    long rawSum = 0;
+                    int validSamples = 0;
+                    long rawArr[NUM_SCALES] = {0};
+                    for (int t = 0; t < 20; t++) {
+                      if (multiScale.wait_channel_ready_timeout(sIdx, 300, 2)) {
+                        multiScale.read_raw(rawArr);
+                        rawSum += rawArr[sIdx];
+                        validSamples++;
+                      }
+                    }
+                    if (validSamples > 0) {
+                      long avgRaw = rawSum / validSamples;
+                      long offset = multiScale.get_offset(sIdx);
+                      float delta = (float)abs(avgRaw - offset);
+                      if (delta > 50.0f) {
+                        newFactor = delta / knownGrams;
+                        // Sanity check: valid load cell factor must be positive and within reasonable physical limits (10 to 10000)
+                        if (isfinite(newFactor) && newFactor >= 10.0f && newFactor <= 10000.0f) {
                           calibration_factors[sIdx] = newFactor;
                           multiScale.set_scale(sIdx, newFactor);
                           saveStateToEEPROM();
+                          Serial.printf("[CommsA] Calibrated scale %d (Ch %d): factor=%.2f (delta=%.1f raw=%ld offset=%ld)\n",
+                                        sIdx, sIdx + 1, newFactor, delta, avgRaw, offset);
                         } else {
+                          Serial.printf("[CommsA] Calibration factor invalid: %.2f (delta: %.1f)\n", newFactor, delta);
                           newFactor = 0.0f;
                         }
+                      } else {
+                        Serial.printf("[CommsA] Calibration mass not detected: delta %.1f <= 50\n", delta);
                       }
                     }
-                    xSemaphoreGive(stateMutex);
-                    if (abs(newFactor) > 0.01f) {
-                      setUIState(UI_CALIBRATION_DONE, 0);
-                      publishCalibrationStatus("calibration_complete", sIdx, newFactor);
-                    } else {
-                      publishCalibrationStatus("calibration_error", sIdx);
-                    }
+                  }
+                  xSemaphoreGive(stateMutex);
+                  if (abs(newFactor) > 0.01f) {
+                    setUIState(UI_CALIBRATION_DONE, 0);
+                    publishCalibrationStatus("calibration_complete", sIdx, newFactor);
+                  } else {
+                    publishCalibrationStatus("calibration_error", sIdx);
                   }
                 }
-              } else if (action.startsWith("calib_finish_")) {
-                int sIdx = action.substring(13).toInt();
+              } else if (action.startsWith("calib_finish")) {
+                int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
+                if (sIdx < 0 && action.length() > 13) sIdx = action.substring(13).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   bool finished = false;
                   float readings[NUM_SCALES] = {0};
@@ -259,10 +378,14 @@ void TaskCommsA(void *pvParameters) {
                     lastStableWeight[sIdx] = readings[sIdx];
                     for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = readings[sIdx];
                     historyIndex[sIdx] = 0;
+                    isTared[sIdx] = true;
                     calibrationActive[sIdx] = false;
                     calibratingScaleIndex = -1;
+                    saveStateToEEPROM();
+                    saveConfigToSPIFFS();
                     finished = true;
                   }
+                  forceRedraw = true;
                   xSemaphoreGive(stateMutex);
                   if (finished) setUIState(UI_NORMAL, 0);
                   publishCalibrationStatus(finished ? "calibration_finished" : "calibration_error", sIdx);
@@ -278,6 +401,7 @@ void TaskCommsA(void *pvParameters) {
               }
               else if (action == "config_update") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
+                isPaired = true;
                 int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
                 if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
                   activeScaleCount = parsedCount;
@@ -295,8 +419,10 @@ void TaskCommsA(void *pvParameters) {
                 }
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
+                forceRedraw = true;
                 xSemaphoreGive(stateMutex);
-                Serial.println("[CommsA] Config updated without re-pairing");
+                setUIState(UI_NORMAL, 0);
+                Serial.println("[CommsA] Config updated: isPaired=true, switched to UI_NORMAL");
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -332,9 +458,11 @@ void TaskCommsA(void *pvParameters) {
                 setUIState(UI_PAIR_CONFIRM, 5000);
                 sendMqttStatus("paired");
               }
-              else if (action.startsWith("tare_d")) {
-                int sIdx = 0;
-                if (action.length() > 6) sIdx = action.substring(6).toInt();
+              else if (action.startsWith("tare_") || action == "tare") {
+                int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
+                if (sIdx < 0 && action.startsWith("tare_d") && action.length() > 6) {
+                  sIdx = action.substring(6).toInt();
+                }
                 if (sIdx < 0 || sIdx >= activeScaleCount) sIdx = 0;
 
                 xSemaphoreTake(stateMutex, portMAX_DELAY);

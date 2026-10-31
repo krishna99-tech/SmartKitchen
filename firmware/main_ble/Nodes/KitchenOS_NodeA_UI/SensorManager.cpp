@@ -15,7 +15,7 @@ enum ScaleState {
 void TaskSensor(void* pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(250); 
-  const unsigned long DEBOUNCE_TIME = 5000; 
+  const unsigned long DEBOUNCE_TIME = 2000; 
 
   ScaleState currentState[NUM_SCALES];
   unsigned long stableTimestamp[NUM_SCALES];
@@ -42,10 +42,19 @@ void TaskSensor(void* pvParameters) {
 
     if (!paired) continue;
 
-    xSemaphoreTake(stateMutex, portMAX_DELAY);
-    
+    bool anyCalibrating = false;
+    for (int i = 0; i < NUM_SCALES; i++) {
+      if (calibrating[i]) { anyCalibrating = true; break; }
+    }
+    if (anyCalibrating) {
+      // Pause normal scale tracking while calibration is in progress
+      continue;
+    }
+
     float raw_readings[NUM_SCALES] = {0};
     multiScale.get_units(raw_readings, 1);
+
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
 
     bool triggerAlert = false;
 
@@ -98,6 +107,11 @@ void TaskSensor(void* pvParameters) {
       scaleIsStable[sIdx] = stableNow;
 
       if (currentState[sIdx] != STATE_REMOVED && actualWeight < MIN_WEIGHT_THRESHOLD) {
+        lastActivityTime = millis();
+        if (!displayOn) {
+          displayOn = true;
+          forceRedraw = true;
+        }
         if (hasSensorAlert[sIdx]) {
           strcpy(cloudAlertMessage, sensorAlertMessage[sIdx]);
           snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "Alert for %s", materialNames[sIdx]);
@@ -112,12 +126,22 @@ void TaskSensor(void* pvParameters) {
         case STATE_IDLE:
           if (actualWeight < MIN_WEIGHT_THRESHOLD) {
             currentState[sIdx] = STATE_REMOVED;
+            lastActivityTime = millis();
+            if (!displayOn) {
+              displayOn = true;
+              forceRedraw = true;
+            }
           } else if (!stableNow) {
             currentState[sIdx] = STATE_UNSTABLE;
           } else if (abs(actualWeight - lastStableWeight[sIdx]) >= MIN_EVENT_DELTA) {
             // If the weight shifted smoothly by more than the event delta without triggering instability
             currentState[sIdx] = STATE_WAIT_STABLE;
             stableTimestamp[sIdx] = millis();
+            lastActivityTime = millis();
+            if (!displayOn) {
+              displayOn = true;
+              forceRedraw = true;
+            }
           } else {
             // Creep Compensation (Auto-Zero Tracking)
             if (millis() - idleStartTime[sIdx] > 60000) {
@@ -134,6 +158,11 @@ void TaskSensor(void* pvParameters) {
           if (actualWeight >= MIN_WEIGHT_THRESHOLD) {
             currentState[sIdx] = STATE_WAIT_STABLE;
             stableTimestamp[sIdx] = millis(); // Start debounce timer
+            lastActivityTime = millis();
+            if (!displayOn) {
+              displayOn = true;
+              forceRedraw = true;
+            }
           }
           break;
 
@@ -158,24 +187,20 @@ void TaskSensor(void* pvParameters) {
               float totalDelta = lastStableWeight[sIdx] - actualWeight;
               
               if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
-                  // PIR Presence Gate / Semaphore check
-                  if (isHumanPresent) {
-                      UpdateMessage msg;
-                      msg.sensorIndex = sIdx;
-                      msg.weight = actualWeight;
-                      time_t now; time(&now); msg.timestamp = now;
-                      msg.isTare = false; msg.isBootSync = false;
-                      
-                      lastStableWeight[sIdx] = actualWeight;
-                      msg.seq = nextSeq(); 
-                      xQueueSend(eventQueue, &msg, portMAX_DELAY);
+                  UpdateMessage msg;
+                  msg.sensorIndex = sIdx;
+                  msg.weight = actualWeight;
+                  time_t now; time(&now); msg.timestamp = now;
+                  msg.isTare = false; msg.isBootSync = false;
+                  
+                  lastStableWeight[sIdx] = actualWeight;
+                  msg.seq = nextSeq(); 
+                  xQueueSend(eventQueue, &msg, portMAX_DELAY);
 
-                      // Genuine human interaction resets inactivity timer
-                      lastActivityTime = millis();
-                  } else {
-                      Serial.printf("[SensorManager] Unattended delta on scale %d (%.1fg) - absorbed into baseline\n", sIdx, totalDelta);
-                      lastStableWeight[sIdx] = actualWeight;
-                  }
+                  // Genuine human interaction resets inactivity timer
+                  lastActivityTime = millis();
+                  Serial.printf("[SensorManager] Scale %d weight update queued: %.1fg (delta: %.1fg, present: %d)\n",
+                                sIdx, actualWeight, totalDelta, (int)isHumanPresent);
               } else {
                   // Was bumped but returned to same weight, just update baseline
                   lastStableWeight[sIdx] = actualWeight;

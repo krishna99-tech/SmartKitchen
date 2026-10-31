@@ -710,7 +710,7 @@ class KitchenStore extends ChangeNotifier {
       late StreamSubscription<KLiveReading> sub;
       sub = api.liveReadings.listen((reading) {
         if (reading.deviceId == deviceId &&
-            reading.sensorIndex == scaleIndex &&
+            (reading.sensorIndex == scaleIndex || reading.sensorIndex == null) &&
             (reading.type == expectedStatus || reading.type == 'calibration_error')) {
           if (!result.isCompleted) result.complete(reading.type == expectedStatus);
           sub.cancel();

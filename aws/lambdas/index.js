@@ -103,10 +103,14 @@ async function handleAppSyncRequest(event) {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
 
             // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
-            if (args.action.startsWith('tare_d')) {
+            if (args.action.startsWith('tare_d') || args.action.startsWith('tare_scale_') || args.action.startsWith('tare_')) {
                 let sIdx = 0;
-                if (args.action.length > 6) {
+                if (args.action.startsWith('tare_d')) {
                     sIdx = parseInt(args.action.substring(6)) || 0;
+                } else if (args.action.startsWith('tare_scale_')) {
+                    sIdx = (parseInt(args.action.substring(11)) || 1) - 1;
+                } else if (args.action.startsWith('tare_')) {
+                    sIdx = parseInt(args.action.substring(5)) || 0;
                 }
                 try {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
@@ -216,10 +220,13 @@ async function handleIotEvent(event) {
 
         // Intercept calibration events from ESP32 and broadcast them to the app
         if (event.event && event.event.startsWith('calibration_')) {
+            const sIdx = event.sensorIndex !== undefined ? Number(event.sensorIndex) : (event.channel ? Number(event.channel) - 1 : 0);
             await broadcastWebSocketMessage(deviceId, {
                 deviceId: deviceId,
                 type: event.event,
-                sensorIndex: event.sensorIndex || 0,
+                sensorIndex: sIdx,
+                channel: sIdx + 1,
+                material: event.material || '',
                 factor: event.factor || 1.0,
                 timestamp: Date.now()
             });
@@ -285,6 +292,8 @@ async function handleIotEvent(event) {
         let sIdx = 0;
         if (event.sensorIndex !== undefined) {
             sIdx = parseInt(event.sensorIndex);
+        } else if (event.channel !== undefined) {
+            sIdx = (parseInt(event.channel) || 1) - 1;
         } else if (event.sensor !== undefined) {
             let sStr = String(event.sensor);
             if (sStr.startsWith('m')) sStr = sStr.substring(1);
@@ -315,6 +324,8 @@ async function handleIotEvent(event) {
         let stockPercentValue = 0;
         let resetToday = false;
         let resetWeek = false;
+        let isHumanPresent = event.occupied !== undefined ? Boolean(event.occupied) : true;
+        let isUnattended = false;
 
         while (retries < MAX_RETRIES) {
             // 2. Fetch current inventory state
@@ -369,18 +380,10 @@ async function handleIotEvent(event) {
                 type = null;
                 amount = 0;
             } else {
-                // Defensive fallback for older firmware that doesn't send the
-                // boot_sync flag yet, but still sends a pre-NTP-sync
-                // timestamp on its very first event after boot.
-                const evTs = event.timestamp || 0;
-                if (evTs > 0 && evTs < 1600000000) {
-                    console.log("Legacy boot event detected (timestamp before 2020). Treating as boot sync.");
-                    type = null;
-                    amount = 0;
-                } else if (isTare) {
+                if (isTare) {
                     type = 'tare';
                     amount = 0;
-                } else if (absoluteDelta >= 1.5) { //2.0
+                } else if (absoluteDelta >= 1.5) {
                     amount = Math.round(absoluteDelta * 10) / 10;
                     if (delta < 0) {
                         type = 'consumption';
@@ -413,8 +416,8 @@ async function handleIotEvent(event) {
             }
 
             // --- UNATTENDED PRESENCE GATE ---
-            const isHumanPresent = event.occupied !== undefined ? Boolean(event.occupied) : true;
-            let isUnattended = false;
+            isHumanPresent = event.occupied !== undefined ? Boolean(event.occupied) : true;
+            isUnattended = false;
             if (isConsumption && !isHumanPresent) {
                 console.warn(`[Unattended Warning] Consumption of ${amount}g on ${material} occurred with NO human presence.`);
                 isUnattended = true;
@@ -564,20 +567,25 @@ async function handleIotEvent(event) {
             } else if (evTs >= 2000000000) {
                 finalTs = evTs; // already in ms
             }
-            await docClient.send(new PutCommand({
-                TableName: ACTIVITY_TABLE,
-                Item: {
-                    deviceId,
-                    timestamp: finalTs,
-                    type,
-                    material,
-                    amount,
-                    occupied: isHumanPresent,
-                    isUnattended: isUnattended,
-                    title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? (isUnattended ? `Unattended Shift (${material})` : `Used ${material}`) : `Refilled ${material}`),
-                    description: type === 'tare' ? `The container was zeroed (Tared).` : `${amount}g was ${isConsumption ? (isUnattended ? 'shifted without human presence.' : 'consumed.') : 'added.'}`
-                }
-            }));
+            try {
+                await docClient.send(new PutCommand({
+                    TableName: ACTIVITY_TABLE,
+                    Item: {
+                        deviceId,
+                        timestamp: finalTs,
+                        type,
+                        material,
+                        amount,
+                        occupied: isHumanPresent,
+                        isUnattended: isUnattended,
+                        title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? (isUnattended ? `Unattended Shift (${material})` : `Used ${material}`) : `Refilled ${material}`),
+                        description: type === 'tare' ? `The container was zeroed (Tared).` : `${amount}g was ${isConsumption ? (isUnattended ? 'shifted without human presence.' : 'consumed.') : 'added.'}`
+                    }
+                }));
+                console.log(`[Activity] Successfully logged ${type} of ${amount}g for ${material} on ${deviceId} to ${ACTIVITY_TABLE}`);
+            } catch (actErr) {
+                console.error(`[Activity Error] Failed to write to ${ACTIVITY_TABLE}:`, actErr);
+            }
 
             const currentCapacity = updatedInventory.capacity || 1000;
             const previousStockPercent = currentCapacity > 0 ? Math.max(0, Math.round((oldWeight / currentCapacity) * 100)) : 0;

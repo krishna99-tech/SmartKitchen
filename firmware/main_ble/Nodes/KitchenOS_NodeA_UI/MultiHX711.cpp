@@ -33,6 +33,11 @@ bool MultiHX711::is_ready() {
     return false;
 }
 
+bool MultiHX711::is_channel_ready(int index) {
+    if (index < 0 || index >= _count) return false;
+    return digitalRead(DOUT[index]) == LOW;
+}
+
 void MultiHX711::wait_ready(unsigned long delay_ms) {
     // Non-hanging safe timeout (1000ms max)
     wait_ready_timeout(1000, delay_ms);
@@ -51,6 +56,17 @@ bool MultiHX711::wait_ready_timeout(unsigned long timeout, unsigned long delay_m
     while (millis() - start < timeout) {
         if (is_ready()) return true;
         delay(delay_ms);
+    }
+    return false;
+}
+
+bool MultiHX711::wait_channel_ready_timeout(int index, unsigned long timeout, unsigned long delay_ms) {
+    if (index < 0 || index >= _count) return false;
+    unsigned long start = millis();
+    while (millis() - start < timeout) {
+        if (is_channel_ready(index)) return true;
+        if (delay_ms > 0) delay(delay_ms);
+        else delayMicroseconds(200);
     }
     return false;
 }
@@ -125,9 +141,19 @@ void MultiHX711::get_units(float* out, int times) {
 
 void MultiHX711::tare(int index, int times) {
     if (index < 0 || index >= _count) return;
+    long sum = 0;
+    int valid = 0;
     long raw[MAX_SCALES];
-    read_average(raw, times);
-    OFFSET[index] = raw[index];
+    for (int t = 0; t < times; t++) {
+        if (wait_channel_ready_timeout(index, 300, 2)) {
+            read_raw(raw);
+            sum += raw[index];
+            valid++;
+        }
+    }
+    if (valid > 0) {
+        OFFSET[index] = sum / valid;
+    }
 }
 
 void MultiHX711::set_scale(int index, float scale) {
