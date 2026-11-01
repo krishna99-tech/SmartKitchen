@@ -12,7 +12,6 @@ import '../../widgets/kitchen_widgets.dart';
 import '../../widgets/figma_components.dart';
 import '../material_analysis_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import '../../l10n/app_localizations.dart';
 
 /// HEALTH TAB — dual system: weekly intake vs configured limits
 class HealthTab extends StatefulWidget {
@@ -808,7 +807,7 @@ class _HealthCardState extends State<_HealthCard> {
                   ],
                   SizedBox(height: 12.h),
 
-                  // Action Buttons Row (About Material & Open Analysis)
+                  // Action Buttons Row (About Material, Set Limit & Open Analysis)
                   Row(
                     children: [
                       Expanded(
@@ -827,9 +826,9 @@ class _HealthCardState extends State<_HealthCard> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                             padding: EdgeInsets.symmetric(vertical: 10.h),
                           ),
-                          icon: Icon(Icons.info_outline_rounded, size: 15.sp, color: accent),
+                          icon: Icon(Icons.info_outline_rounded, size: 14.sp, color: accent),
                           label: Text(
-                            'About Material',
+                            'About',
                             style: GoogleFonts.workSans(
                               fontSize: 11.sp,
                               fontWeight: FontWeight.w700,
@@ -838,20 +837,33 @@ class _HealthCardState extends State<_HealthCard> {
                           ),
                         ),
                       ),
-                      SizedBox(width: 8.w),
+                      SizedBox(width: 6.w),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            final store = context.read<KitchenStore>();
+                            showManageStockSheet(context, store, accent, isDark, widget.stock);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: accent.withValues(alpha: 0.3)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                            padding: EdgeInsets.symmetric(vertical: 10.h),
+                          ),
+                          icon: Icon(Icons.tune_rounded, size: 14.sp, color: accent),
+                          label: Text(
+                            'Set Limit',
+                            style: GoogleFonts.workSans(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 6.w),
                       Expanded(
                         child: ElevatedButton.icon(
                           onPressed: () {
-                            if (widget.range != 'week') {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(AppLocalizations.of(context)!.weeklyAnalysisError),
-                                  behavior: SnackBarBehavior.floating,
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                              return;
-                            }
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -868,9 +880,9 @@ class _HealthCardState extends State<_HealthCard> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                             padding: EdgeInsets.symmetric(vertical: 10.h),
                           ),
-                          icon: Icon(Icons.analytics_outlined, size: 15.sp, color: kFigmaWhite),
+                          icon: Icon(Icons.analytics_outlined, size: 14.sp, color: kFigmaWhite),
                           label: Text(
-                            'Full Analysis',
+                            'Analysis',
                             style: GoogleFonts.workSans(
                               fontSize: 11.sp,
                               fontWeight: FontWeight.w700,
