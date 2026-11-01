@@ -133,33 +133,25 @@ void TaskNetwork(void* pvParameters) {
     }
 
     if (!currentWifiState) {
-      // If we've tried to connect for 15 seconds and failed, fallback to BLE provisioning
-      if (millis() - lastWifiAttempt > 25000 && lastWifiAttempt != 0) {
-        Serial.println("Wi-Fi connection failed or timed out. Entering BLE provisioning mode.");
-        startProvisioning();
-        lastWifiAttempt = millis(); // Reset attempt timer so we don't spam
-      }
-
-      if (lastWifiAttempt == 0) {
-        // Reload credentials in case they changed during BLE provisioning
-        Preferences prefs;
-        prefs.begin("wifi", true);
-        ssid = prefs.getString("ssid", "");
-        pass = prefs.getString("pass", "");
-        prefs.end();
-
-        if (ssid.length() > 0) {
-          Serial.println("WiFi reconnecting using saved credentials...");
+      if (ssid.length() == 0) {
+        if (!isProvisioning()) {
+          Serial.println("[WiFi] No saved credentials. Starting BLE provisioning...");
+          startProvisioning();
+        }
+      } else {
+        // Saved credentials exist: retry periodically without falling back to BLE mode
+        if (millis() - lastWifiAttempt > 10000) {
+          Serial.printf("[WiFi] Reconnecting to %s...\n", ssid.c_str());
           WiFi.disconnect();
           if (pass.length() > 0) {
             WiFi.begin(ssid.c_str(), pass.c_str());
           } else {
             WiFi.begin(ssid.c_str());
           }
+          lastWifiAttempt = millis();
         }
-        lastWifiAttempt = millis();
-        timeSynced = false;
       }
+      timeSynced = false;
     } else {
       if (!timeSynced) {
         Serial.print("Syncing time via NTP");
@@ -225,23 +217,6 @@ void TaskNetwork(void* pvParameters) {
           performProvisioningStep(mqttClient);
           vTaskDelay(pdMS_TO_TICKS(100));
           continue; // Skip normal publishing logic during provisioning
-        }
-
-        // ── Live weight broadcast (250 ms interval) ──────────────────────
-        static unsigned long lastLivePublish = 0;
-        if (millis() - lastLivePublish >= 250) {
-          lastLivePublish = millis();
-          xSemaphoreTake(stateMutex, portMAX_DELAY);
-          StaticJsonDocument<1024> liveDoc;
-          for (int i = 0; i < NUM_SCALES; i++) {
-            liveDoc["m" + String(i)] = currentWeight[i];
-          }
-          char liveBuf[1024];
-          serializeJson(liveDoc, liveBuf);
-          char liveTopic[100];
-          sprintf(liveTopic, "kitchen/live/%s", DEVICE_ID.c_str());
-          mqttClient.publish(liveTopic, liveBuf);
-          xSemaphoreGive(stateMutex);
         }
 
         // ── Drain the event queue and publish each event ──────────────────

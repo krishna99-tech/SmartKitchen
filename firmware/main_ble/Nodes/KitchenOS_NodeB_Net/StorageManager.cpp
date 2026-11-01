@@ -23,7 +23,7 @@ void loadConfigFromSPIFFS() {
   if (!error) {
     strcpy(materialName, doc["name"] | "Sensor");
     isPaired = doc["paired"] | false;
-    activeScaleCount = doc["scaleCount"] | 1; // Match dynamic loading with Node A
+    activeScaleCount = doc["scaleCount"] | NUM_SCALES; // Match dynamic loading with Node A
 
     for (int i = 0; i < NUM_SCALES; i++) {
       String kName   = "d" + String(i) + "_name";
@@ -113,9 +113,7 @@ void saveStateToEEPROM() {
 }
 
 uint32_t nextSeq() {
-  seqCounter++;
-  saveStateToEEPROM();
-  return seqCounter;
+  return ++seqCounter;
 }
 
 bool hasPermanentCerts() {

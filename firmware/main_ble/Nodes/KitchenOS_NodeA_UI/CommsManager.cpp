@@ -130,16 +130,19 @@ void TaskCommsA(void *pvParameters) {
   Serial.println("[CommsA] Sent request_sync to Gateway");
 
   UpdateMessage msg;
-  String incomingData = "";
+  static char incomingBuffer[1024];
+  size_t incomingIdx = 0;
 
   while (true) {
     // 1. Check for incoming commands from Node B (Network/Buttons)
     while (Serial2.available()) {
       char c = Serial2.read();
       if (c == '\n') {
+        incomingBuffer[incomingIdx] = '\0';
         // Process complete JSON message
         StaticJsonDocument<1024> doc;
-        DeserializationError error = deserializeJson(doc, incomingData);
+        DeserializationError error = deserializeJson(doc, incomingBuffer);
+        incomingIdx = 0; // Reset buffer
         if (!error) {
           String cmd = doc["cmd"].as<String>();
           
@@ -570,18 +573,18 @@ void TaskCommsA(void *pvParameters) {
                   isPaired = true;
                   lastActivityTime = millis();
                 }
-                // Always save the updated dashboard values to flash memory
-                saveConfigToSPIFFS();
                 forceRedraw = true;
                 xSemaphoreGive(stateMutex);
               }
             }
           }
         }
-        incomingData = ""; // Reset buffer
-      } else {
-        incomingData += c;
-        if (incomingData.length() > 2048) incomingData = "";
+      } else if (c != '\r') {
+        if (incomingIdx < sizeof(incomingBuffer) - 1) {
+          incomingBuffer[incomingIdx++] = c;
+        } else {
+          incomingIdx = 0; // Overflow guard
+        }
       }
     }
 

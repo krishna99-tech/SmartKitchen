@@ -37,16 +37,19 @@ void TaskCommsB(void *pvParameters) {
   // Sync DEVICE_ID to Node A
   sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
 
-  String incomingData = "";
+  static char incomingBuffer[1024];
+  size_t incomingIdx = 0;
 
   while (true) {
     // 1. Check for incoming sensor data from Node A
     while (Serial2.available()) {
       char c = Serial2.read();
       if (c == '\n') {
+        incomingBuffer[incomingIdx] = '\0';
         // Process complete JSON message
         StaticJsonDocument<512> doc;
-        DeserializationError error = deserializeJson(doc, incomingData);
+        DeserializationError error = deserializeJson(doc, incomingBuffer);
+        incomingIdx = 0; // Reset buffer
         if (!error) {
           String type = doc["type"].as<String>();
           
@@ -108,10 +111,12 @@ void TaskCommsB(void *pvParameters) {
             sendCommandToNodeA("presence", isKitchenOccupied ? "occupied" : "empty", -1, "");
           }
         }
-        incomingData = ""; // Reset buffer
-      } else {
-        incomingData += c;
-        if (incomingData.length() > 2048) incomingData = "";
+      } else if (c != '\r') {
+        if (incomingIdx < sizeof(incomingBuffer) - 1) {
+          incomingBuffer[incomingIdx++] = c;
+        } else {
+          incomingIdx = 0; // Overflow guard
+        }
       }
     }
     

@@ -811,7 +811,7 @@ void TaskDisplay(void* pvParameters) {
 
     xSemaphoreGive(displayMutex);
 
-    // Sleep 1 second — no busy-polling, no queues needed
-    vTaskDelay(pdMS_TO_TICKS(1000));
+    // Responsive UI loop: 100ms when awake for instant response, 500ms when sleeping
+    vTaskDelay(pdMS_TO_TICKS(displayOn ? 100 : 500));
   }
 }
