@@ -214,7 +214,23 @@ class _MaterialAnalysisScreenState extends State<MaterialAnalysisScreen> {
                       shape: BoxShape.circle,
                       border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
                     ),
-                    child: Icon(Icons.settings_outlined, size: 18.sp, color: accent),
+                    child: Icon(Icons.tune_rounded, size: 18.sp, color: accent),
+                  ),
+                ),
+              ),
+              SizedBox(width: 8.w),
+              UnconstrainedBox(
+                child: GestureDetector(
+                  onTap: () => _showQuickTareDialog(store, stock, isDark),
+                  child: Container(
+                    width: 36.w,
+                    height: 36.w,
+                    decoration: BoxDecoration(
+                      color: isDark ? kFigmaDarkCard : kFigmaWhite,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: isDark ? kFigmaDarkLine : kFigmaLine),
+                    ),
+                    child: Icon(Icons.exposure_zero_rounded, size: 18.sp, color: accent),
                   ),
                 ),
               ),
@@ -727,18 +743,68 @@ class _MaterialAnalysisScreenState extends State<MaterialAnalysisScreen> {
     );
   }
 
-  void _showManageStockSheet(BuildContext context, KitchenStore store, Color accent, bool isDark, KMaterialStock stock) {
-    showModalBottomSheet(
+  Future<void> _showQuickTareDialog(KitchenStore store, KMaterialStock stock, bool isDark) async {
+    final confirm = await showDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _ManageStockSheet(
-        stock: stock,
-        store: store,
-        accent: accent,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? kFigmaDarkCard : kFigmaWhite,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
+        title: Text(
+          'Zero Scale / Tare',
+          style: GoogleFonts.fraunces(fontWeight: FontWeight.w700, fontSize: 18.sp, color: isDark ? kFigmaWhite : kFigmaCharcoal),
+        ),
+        content: Text(
+          'Ensure the container for ${stock.name} is empty on Slot #${widget.sensorIndex + 1}, then confirm to zero out this scale.',
+          style: GoogleFonts.workSans(fontSize: 14.sp, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('CANCEL', style: GoogleFonts.workSans(fontWeight: FontWeight.w600, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kFigmaTerracotta,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('TARE NOW', style: GoogleFonts.workSans(fontWeight: FontWeight.w700, color: kFigmaWhite)),
+          ),
+        ],
       ),
     );
+
+    if (confirm == true && mounted) {
+      final slotId = 'd${widget.sensorIndex}';
+      await store.tareDevice(store.activeDeviceId, slotId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Tare command sent for ${stock.name}!'),
+          backgroundColor: kFigmaSage,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+        ),
+      );
+    }
   }
+
+  void _showManageStockSheet(BuildContext context, KitchenStore store, Color accent, bool isDark, KMaterialStock stock) {
+    showManageStockSheet(context, store, accent, isDark, stock);
+  }
+}
+
+void showManageStockSheet(BuildContext context, KitchenStore store, Color accent, bool isDark, KMaterialStock stock) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _ManageStockSheet(
+      stock: stock,
+      store: store,
+      accent: accent,
+    ),
+  );
 }
 
 IconData getMaterialIcon(String name) {
