@@ -79,6 +79,17 @@ void MultiHX711::read_raw(long* out) {
         return;
     }
 
+    // Give remaining active channels a short sync window (up to 5ms) to finish conversion together
+    unsigned long syncStart = millis();
+    while (millis() - syncStart < 5) {
+        bool allReady = true;
+        for (int i = 0; i < _count; i++) {
+            if (digitalRead(DOUT[i]) == HIGH) { allReady = false; break; }
+        }
+        if (allReady) break;
+        delayMicroseconds(100);
+    }
+
     long counts[MAX_SCALES] = {0};
 
     noInterrupts();

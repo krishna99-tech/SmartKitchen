@@ -42,9 +42,9 @@ bool hasSensorAlert[NUM_SCALES] = {false};
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
 
-bool displayOn = true;
-bool isWifiConnected = false;
-bool forceRedraw = false;
+volatile bool displayOn = true;
+volatile bool isWifiConnected = false;
+volatile bool forceRedraw = false;
 float lastWeight = 0.0;
 unsigned long lastActivityTime = 0; // MUST be set to millis() in setup()
 float calibration_factors[NUM_SCALES] = {198.60}; // per‑scale factors

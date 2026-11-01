@@ -63,9 +63,9 @@ enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PR
 extern UIState currentUIState;
 extern unsigned long uiStateTimeout;
 
-extern bool displayOn;
-extern bool isWifiConnected;
-extern bool forceRedraw;
+extern volatile bool displayOn;
+extern volatile bool isWifiConnected;
+extern volatile bool forceRedraw;
 extern float lastWeight;
 extern unsigned long lastActivityTime;
 extern float calibration_factors[NUM_SCALES]; // per‑scale factors
