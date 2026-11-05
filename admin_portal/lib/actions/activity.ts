@@ -2,15 +2,14 @@
 
 import { ScanCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, isAwsConfigured, TABLE_NAMES } from "../aws";
-import { MOCK_ACTIVITY } from "../mock-data";
 import { ActivityEventItem } from "../types";
 
-export async function getActivityEvents(deviceIdFilter?: string): Promise<{ events: ActivityEventItem[]; isMock: boolean }> {
+export async function getActivityEvents(deviceIdFilter?: string): Promise<{ events: ActivityEventItem[]; error?: string }> {
   if (!isAwsConfigured) {
-    const list = deviceIdFilter
-      ? MOCK_ACTIVITY.filter(a => a.deviceId === deviceIdFilter)
-      : MOCK_ACTIVITY;
-    return { events: list, isMock: true };
+    return { 
+      events: [], 
+      error: "AWS credentials not configured. Please add AWS_ACCESS_KEY_ID to admin_portal/.env.local." 
+    };
   }
 
   try {
@@ -22,25 +21,20 @@ export async function getActivityEvents(deviceIdFilter?: string): Promise<{ even
         KeyConditionExpression: "deviceId = :d",
         ExpressionAttributeValues: { ":d": deviceIdFilter },
         ScanIndexForward: false,
-        Limit: 50,
+        Limit: 60,
       }));
       items = (res.Items as ActivityEventItem[]) || [];
     } else {
       const res = await ddb.send(new ScanCommand({
         TableName: TABLE_NAMES.ACTIVITY,
-        Limit: 60,
+        Limit: 80,
       }));
       items = (res.Items as ActivityEventItem[]) || [];
     }
 
-    if (items.length === 0) {
-      return { events: MOCK_ACTIVITY, isMock: true };
-    }
-
-    return { events: items, isMock: false };
-  } catch (err) {
-    console.warn("Activity fetch failed, using mock data:", err);
-    return { events: MOCK_ACTIVITY, isMock: true };
+    return { events: items };
+  } catch (err: any) {
+    console.error("Activity scan error:", err);
+    return { events: [], error: err.message || "Failed to scan KitchenOS_Activity table." };
   }
 }
-
