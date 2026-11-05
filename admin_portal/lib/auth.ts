@@ -101,7 +101,7 @@ export async function loginAdmin(prevState: any, formData: FormData) {
     };
   }
 
-  redirect("/");
+  redirect("/overview");
 }
 
 export async function logoutAdmin() {

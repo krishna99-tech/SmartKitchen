@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { 
   Scale, 
   Lock, 
@@ -16,14 +17,18 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Turnstile } from "@marsidev/react-turnstile";
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   const togglePasswordVisibility = (e?: React.MouseEvent) => {
     if (e) {
@@ -43,13 +48,19 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (siteKey && !turnstileToken) {
+      setError("Please complete the security challenge verification before signing in.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, turnstileToken }),
       });
 
       const data = await res.json();
@@ -58,7 +69,7 @@ export default function LoginPage() {
         setError(data.error || "Authentication failed. Please verify credentials.");
       } else {
         // Full window navigation ensures the newly set session cookie is immediately sent
-        window.location.href = data.redirect || "/";
+        window.location.href = data.redirect || "/overview";
       }
     } catch (err: any) {
       setError("Network or server connection error: " + err.message);
@@ -75,9 +86,9 @@ export default function LoginPage() {
         <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-white/10 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
 
-        {/* Brand Header */}
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white shadow-inner">
+        {/* Brand Header linking back to Landing page */}
+        <Link href="/" className="relative z-10 flex items-center gap-3 group w-fit">
+          <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white shadow-inner group-hover:bg-white/30 transition">
             <Scale className="w-6 h-6" />
           </div>
           <div>
@@ -87,9 +98,9 @@ export default function LoginPage() {
                 Admin
               </span>
             </div>
-            <p className="text-xs text-orange-100 font-medium">Smart Scale Fleet & IoT Cloud</p>
+            <p className="text-xs text-orange-100 font-medium group-hover:underline">← Back to Portal Home</p>
           </div>
-        </div>
+        </Link>
 
         {/* Hero Narrative */}
         <div className="relative z-10 space-y-6 my-10 lg:my-0 max-w-lg">
@@ -232,10 +243,26 @@ export default function LoginPage() {
               </div>
             </div>
 
+            {/* Cloudflare Turnstile Verification */}
+            {siteKey && (
+              <div className="flex justify-center my-3">
+                <Turnstile
+                  siteKey={siteKey}
+                  onSuccess={(token) => setTurnstileToken(token)}
+                  onExpire={() => setTurnstileToken(null)}
+                  onError={() => setError("Security challenge failed. Please refresh the page.")}
+                  options={{
+                    theme: "light",
+                    size: "normal",
+                  }}
+                />
+              </div>
+            )}
+
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (Boolean(siteKey) && !turnstileToken)}
               className="w-full py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 active:bg-orange-700 text-white font-bold text-sm transition shadow-lg shadow-orange-600/25 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
             >
               {loading ? "Authenticating with Cognito..." : "Sign In to KitchenOS Admin"}

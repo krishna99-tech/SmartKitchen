@@ -1,304 +1,261 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import PageContainer from "@/components/PageContainer";
-import { Badge } from "@/components/Badge";
-import { getDevices } from "@/lib/actions/devices";
-import { getInventory } from "@/lib/actions/inventory";
-import { getUsers } from "@/lib/actions/users";
-import { getActivityEvents } from "@/lib/actions/activity";
-import { DeviceItem, InventoryItem, CognitoUserItem, ActivityEventItem } from "@/lib/types";
-import { Cpu, Activity, Scale, ArrowUpRight, CloudOff, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { formatDate, formatGrams } from "@/lib/utils";
+import { 
+  Scale, 
+  Boxes, 
+  Activity, 
+  ShieldCheck, 
+  ArrowRight, 
+  Radio, 
+  ChevronRight, 
+  Sliders, 
+  Lock, 
+  Layers, 
+  Flame,
+  Sparkles,
+  BarChart3,
+  CheckCircle2
+} from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
-export default function DashboardPage() {
-  const [devices, setDevices] = useState<DeviceItem[]>([]);
-  const [inventory, setInventory] = useState<InventoryItem[]>([]);
-  const [users, setUsers] = useState<CognitoUserItem[]>([]);
-  const [events, setEvents] = useState<ActivityEventItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadData() {
-      setLoading(true);
-      try {
-        const [devRes, invRes, userRes, actRes] = await Promise.all([
-          getDevices(),
-          getInventory(),
-          getUsers(),
-          getActivityEvents(),
-        ]);
-        setDevices(devRes.devices || []);
-        setInventory(invRes.items || []);
-        setUsers(userRes.users || []);
-        setEvents(actRes.events || []);
-      } catch (e) {
-        console.error("Dashboard data load error:", e);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
-  }, []);
-
-  const onlineDevices = devices.filter((d) => d.status === "ONLINE").length;
-  const offlineDevices = Math.max(0, devices.length - onlineDevices);
-  const adminUsers = users.filter((u) => u.groups.includes("Admins")).length;
-  const lowStockContainers = inventory.filter((i) => i.status === "LOW_STOCK" || i.status === "EMPTY").length;
-
-  const statsSnapshot = {
-    totalDevices: devices.length,
-    onlineDevices,
-    offlineDevices,
-    totalUsers: users.length,
-    adminUsers,
-    totalContainers: inventory.length,
-    lowStockContainers,
-    totalEvents: events.length,
-    awsConfigured: true,
-  };
-
+export default function LandingPage() {
   return (
-    <PageContainer
-      title="Smart Kitchen Intelligence Dashboard"
-      subtitle="Real-time telemetry and system operations across Node A, Node B, and AWS Backend"
-      showStatsRibbon={true}
-      initialStats={loading ? null : statsSnapshot}
-    >
-      {process.env.NEXT_PUBLIC_AWS_CONFIGURED !== "true" && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <CloudOff className="w-5 h-5 shrink-0" />
-            <div>
-              <p className="font-bold">AWS Credentials Not Detected in admin_portal/.env.local</p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Add AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and COGNITO_USER_POOL_ID to connect directly to your live DynamoDB tables.
-              </p>
-            </div>
+    <div className="min-h-screen bg-zinc-50 dark:bg-black text-zinc-900 dark:text-zinc-100 flex flex-col transition-colors relative overflow-hidden selection:bg-orange-500 selection:text-white">
+      
+      {/* Dynamic Ambient Background Motion Glow Orbs (Matching Login Page Theme) */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[560px] pointer-events-none overflow-hidden z-0">
+        <div className="absolute -top-32 left-1/4 w-[500px] h-[500px] rounded-full bg-gradient-to-br from-orange-500/20 via-amber-500/15 to-transparent blur-3xl animate-float-slow pointer-events-none" />
+        <div className="absolute top-20 right-1/4 w-[420px] h-[420px] rounded-full bg-gradient-to-bl from-orange-600/15 via-orange-400/10 to-transparent blur-3xl animate-float-delayed pointer-events-none" />
+        <div className="absolute top-48 left-1/3 w-[360px] h-[360px] rounded-full bg-amber-400/10 blur-2xl animate-pulse-glow pointer-events-none" />
+      </div>
+
+      {/* 1. Header / Navbar */}
+      <header className="sticky top-0 z-40 border-b border-orange-100/80 dark:border-zinc-800/80 bg-white/85 dark:bg-black/85 backdrop-blur-md px-6 lg:px-12 h-16 flex items-center justify-between transition-colors">
+        <Link href="/" className="flex items-center gap-3 group">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-600 via-orange-500 to-amber-600 text-white flex items-center justify-center font-bold shadow-md shadow-orange-600/25 group-hover:scale-105 transition-transform duration-300">
+            <Scale className="w-5 h-5" />
           </div>
+          <span className="font-extrabold tracking-tight text-base flex items-center gap-2">
+            KitchenOS
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-950/50 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/60">
+              Admin
+            </span>
+          </span>
+        </Link>
+
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full border border-orange-500/20 bg-orange-500/10 text-orange-600 dark:text-orange-400 text-xs font-semibold">
+            <span className="w-2 h-2 rounded-full bg-orange-500 animate-ping" />
+            <span>Platform Active</span>
+          </div>
+          <ThemeToggle />
           <Link
-            href="/settings"
-            className="px-3 py-1.5 rounded-lg bg-amber-500 text-black font-semibold text-xs shrink-0"
+            href="/login"
+            className="text-xs font-bold px-3.5 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-50/50 dark:hover:bg-zinc-900 transition-colors"
           >
-            Configure .env.local
+            Sign In
+          </Link>
+          <Link
+            href="/overview"
+            className="text-xs font-bold px-4 py-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white shadow-md shadow-orange-600/25 hover:shadow-orange-600/40 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1.5"
+          >
+            <span>Open Console</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-      )}
+      </header>
 
-      {/* Mid Section: Smart Inventory Containers & Active Fleet */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
-        {/* Smart Containers Preview */}
-        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 flex flex-col shadow-sm">
-          <div className="flex items-center justify-between mb-5">
+      {/* 2. Hero Section */}
+      <main className="flex-1 max-w-6xl mx-auto px-6 lg:px-8 py-16 sm:py-24 flex flex-col items-center text-center relative z-10">
+        
+        {/* Animated Badge */}
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300 text-xs font-semibold mb-6 shadow-xs animate-bounce-subtle">
+          <Flame className="w-3.5 h-3.5 text-orange-500" />
+          <span>Real-Time Kitchen Intelligence & Telemetry</span>
+        </div>
+
+        {/* Headline with Orange Gradient */}
+        <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-zinc-900 dark:text-white max-w-3xl leading-[1.1]">
+          Unified Control for{" "}
+          <span className="bg-gradient-to-r from-orange-600 via-orange-500 to-amber-500 bg-clip-text text-transparent">
+            Smart Kitchen
+          </span>{" "}
+          Operations
+        </h1>
+
+        <p className="mt-6 text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
+          Comprehensive administrative portal for orchestrating connected kitchen fleets, automated canister fill tracking, live dispensing streams, and secure role-based access.
+        </p>
+
+        {/* Hero CTAs */}
+        <div className="mt-9 flex flex-col sm:flex-row items-center gap-3.5 w-full sm:w-auto">
+          <Link
+            href="/overview"
+            className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-gradient-to-r from-orange-600 via-orange-500 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 hover:scale-[1.03] active:scale-[0.98] transition-all duration-200"
+          >
+            <span>Launch Admin Console</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+          <Link
+            href="/login"
+            className="w-full sm:w-auto px-7 py-3.5 rounded-xl border border-orange-200 dark:border-orange-900/60 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:text-orange-600 dark:hover:text-orange-400 hover:border-orange-400 font-bold text-sm flex items-center justify-center shadow-xs hover:shadow-md transition-all duration-200"
+          >
+            Operator Sign In
+          </Link>
+        </div>
+
+        {/* Value Highlights Ribbon */}
+        <div className="mt-16 w-full grid grid-cols-2 sm:grid-cols-4 gap-3.5 text-left">
+          {[
+            { label: "Fleet Sync", value: "Multi-Station", sub: "Centralized kitchen sync" },
+            { label: "Fill Accuracy", value: "Sub-Gram", sub: "Live container levels" },
+            { label: "Activity Logs", value: "Real-Time", sub: "Dispense & presence stream" },
+            { label: "Governance", value: "Role-Based", sub: "Cognito enterprise IAM" },
+          ].map((stat, i) => (
+            <div 
+              key={i} 
+              className="p-4 sm:p-5 rounded-2xl border border-orange-100 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/50 backdrop-blur-sm hover:border-orange-400/50 hover:-translate-y-1 transition-all duration-300 shadow-xs hover:shadow-lg hover:shadow-orange-500/5"
+            >
+              <p className="text-[11px] text-orange-600 dark:text-orange-400 uppercase tracking-wider font-bold">{stat.label}</p>
+              <p className="text-xl font-black text-zinc-900 dark:text-white mt-1">{stat.value}</p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">{stat.sub}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* 3. Administrative Modules Showcase */}
+        <div className="mt-20 w-full text-left">
+          <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">Smart Container Pantry Levels</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Live weight telemetry from KitchenOS_Inventory</p>
+              <h2 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white">
+                Core Administrative Modules
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">Everything needed to supervise, audit, and calibrate kitchen operations</p>
             </div>
             <Link
-              href="/inventory"
-              className="text-xs text-zinc-900 dark:text-zinc-100 hover:underline font-semibold flex items-center gap-1"
+              href="/overview"
+              className="hidden sm:flex items-center gap-1 text-xs font-bold text-orange-600 hover:text-orange-500 transition-colors"
             >
-              View all inventory
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>Explore all</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          {loading ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-xs text-zinc-500 space-y-2">
-              <RefreshCw className="w-6 h-6 animate-spin text-zinc-700 dark:text-zinc-300" />
-              <p>Loading pantry data from DynamoDB...</p>
-            </div>
-          ) : inventory.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-xs text-zinc-500 space-y-2">
-              <Scale className="w-8 h-8 text-zinc-400 mx-auto" />
-              <p className="font-semibold text-zinc-700 dark:text-zinc-300">No inventory containers recorded</p>
-              <p className="text-[11px]">Calibrate and zero containers in the Smart Inventory panel.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 flex-1">
-              {inventory.slice(0, 6).map((item) => {
-                const target = item.targetWeight || 1000;
-                const percentage = Math.min(100, Math.round((item.currentWeight / target) * 100));
-                const isLow = item.status === "LOW_STOCK" || item.status === "EMPTY";
-
-                return (
-                  <div
-                    key={`${item.deviceId}-${item.sensorIndex}-${item.materialName}`}
-                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="font-mono text-zinc-500 text-[11px]">Slot #{item.sensorIndex + 1}</span>
-                        <Badge
-                          variant={
-                            item.status === "NORMAL"
-                              ? "success"
-                              : item.status === "LOW_STOCK"
-                              ? "warning"
-                              : "danger"
-                          }
-                        >
-                          {item.status}
-                        </Badge>
-                      </div>
-                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white truncate">{item.materialName}</h4>
-                      <p className="text-xs text-zinc-500 font-mono mt-1">
-                        {formatGrams(item.currentWeight)}
-                        <span className="text-zinc-400"> / {formatGrams(target)}</span>
-                      </p>
-                    </div>
-
-                    <div className="mt-4">
-                      <div className="w-full bg-zinc-200 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isLow ? "bg-amber-500" : "bg-zinc-900 dark:bg-white"
-                          }`}
-                          style={{ width: `${percentage}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between items-center text-[10px] text-zinc-500 mt-1.5 font-mono">
-                        <span>{percentage}% capacity</span>
-                        <span>Min: {item.minThreshold}g</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Fleet Summary Card */}
-        <div className="rounded-2xl bg-white dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 flex flex-col justify-between shadow-sm">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">Fleet Overview</h3>
-              <Link
-                href="/devices"
-                className="text-xs text-zinc-900 dark:text-zinc-100 hover:underline font-semibold flex items-center gap-1"
-              >
-                Manage fleet
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {devices.length === 0 ? (
-              <div className="p-8 text-center text-xs text-zinc-500 space-y-1">
-                <Cpu className="w-6 h-6 mx-auto text-zinc-400 mb-2" />
-                <p className="font-semibold text-zinc-700 dark:text-zinc-300">No devices in KitchenOS_Devices</p>
-                <p className="text-[11px]">ESP32 nodes will report here once paired.</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {devices.map((device) => (
-                  <div
-                    key={device.deviceId}
-                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs"
-                  >
-                    <div className="space-y-1 truncate pr-2">
-                      <div className="font-bold text-zinc-900 dark:text-white truncate">
-                        {device.deviceName || device.deviceId}
-                      </div>
-                      <div className="font-mono text-zinc-500 text-[11px] truncate">{device.deviceId}</div>
-                    </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <Badge
-                        variant={
-                          device.status === "ONLINE"
-                            ? "success"
-                            : device.status === "PROVISIONING"
-                            ? "warning"
-                            : "neutral"
-                        }
-                      >
-                        {device.status}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Quick HW Info */}
-          <div className="mt-6 pt-5 border-t border-zinc-100 dark:border-zinc-800 text-xs text-zinc-500 space-y-1.5 font-mono">
-            <div className="flex justify-between">
-              <span>Inter-ESP UART</span>
-              <span className="text-zinc-800 dark:text-zinc-200">GPIO 16/17 (115.2k)</span>
-            </div>
-            <div className="flex justify-between">
-              <span>PIR Sensor</span>
-              <span className="text-zinc-800 dark:text-zinc-200">GPIO 33 (Node B)</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Buzzer Output</span>
-              <span className="text-zinc-900 dark:text-zinc-200">Sunrom MLT-8530 (GPIO 12)</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Section: Recent Kitchen Activity */}
-      <div className="rounded-2xl bg-white dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">Live Kitchen Activity Stream</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">PIR motion detections, tare events, and weight changes</p>
-          </div>
-          <Link
-            href="/activity"
-            className="text-xs text-zinc-900 dark:text-zinc-100 hover:underline font-semibold flex items-center gap-1"
-          >
-            View activity log
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        {events.length === 0 ? (
-          <div className="p-8 text-center text-xs text-zinc-500 space-y-1">
-            <Activity className="w-6 h-6 mx-auto text-zinc-400 mb-2" />
-            <p className="font-semibold text-zinc-700 dark:text-zinc-300">No events in KitchenOS_Activity</p>
-            <p className="text-[11px]">When someone enters the kitchen or dispenses food, events will stream here.</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {events.slice(0, 5).map((evt) => {
-              const eventName = String(evt.eventType || (evt as any).type || (evt as any).event || "activity");
-              const eventTitle = eventName.replace(/_/g, " ");
-              const eventDetails = evt.details || (evt as any).description || (evt as any).title || "Activity logged";
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[
+              {
+                icon: Layers,
+                title: "Station Fleet Management",
+                desc: "Monitor operational status, network connectivity, and operational health states across all connected kitchen stations.",
+                href: "/devices"
+              },
+              {
+                icon: Boxes,
+                title: "Smart Canister Inventory",
+                desc: "Real-time ingredient levels, automated low-stock warnings, capacity thresholds, and container fill tracking.",
+                href: "/inventory"
+              },
+              {
+                icon: Activity,
+                title: "Live Activity & Audit Stream",
+                desc: "Hierarchical event tracking by unit and material, dispensing telemetry, container refills, and presence detection.",
+                href: "/activity"
+              },
+              {
+                icon: ShieldCheck,
+                title: "User Directory & Access Control",
+                desc: "Manage team memberships, promote administrators, suspend accounts, and enforce secure operational permissions.",
+                href: "/users"
+              },
+              {
+                icon: Sliders,
+                title: "Diagnostics & Fleet Settings",
+                desc: "Verify cloud service health, configure alert thresholds, set notification cadences, and manage data maintenance.",
+                href: "/settings"
+              },
+              {
+                icon: Lock,
+                title: "Enterprise Authentication",
+                desc: "Centralized sign-in with session management, role verification, and Cloudflare Turnstile bot protection.",
+                href: "/login"
+              },
+            ].map((feature, i) => {
+              const Icon = feature.icon;
               return (
-                <div
-                  key={evt.id}
-                  className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs"
+                <Link
+                  key={i}
+                  href={feature.href}
+                  className="group p-5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/50 hover:bg-gradient-to-br hover:from-white hover:to-orange-50/30 dark:hover:from-zinc-900 dark:hover:to-orange-950/20 hover:border-orange-500/40 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between shadow-xs hover:shadow-xl hover:shadow-orange-500/5"
                 >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-2 h-2 rounded-full ${
-                        eventName.includes("alert")
-                          ? "bg-rose-500"
-                          : eventName.includes("enter") || eventName.includes("refill")
-                          ? "bg-zinc-900 dark:bg-white"
-                          : "bg-zinc-400 dark:bg-zinc-600"
-                      }`}
-                    />
-                    <div>
-                      <span className="font-bold text-zinc-900 dark:text-white capitalize mr-2">
-                        {eventTitle}
-                      </span>
-                      <span className="text-zinc-600 dark:text-zinc-400">{eventDetails}</span>
+                  <div>
+                    <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-600 dark:text-orange-400 mb-4 group-hover:scale-110 group-hover:bg-orange-500 group-hover:text-white transition-all duration-300">
+                      <Icon className="w-5 h-5" />
                     </div>
+                    <h3 className="font-bold text-sm text-zinc-900 dark:text-white group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+                      {feature.title}
+                    </h3>
+                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                      {feature.desc}
+                    </p>
                   </div>
-                  <div className="text-zinc-400 font-mono text-[11px] shrink-0">
-                    {formatDate(evt.timestamp)}
+                  <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center text-xs font-bold text-zinc-800 dark:text-zinc-200 group-hover:text-orange-600 dark:group-hover:text-orange-400 group-hover:translate-x-1 transition-all">
+                    <span>Open module</span>
+                    <ChevronRight className="w-3.5 h-3.5 ml-1" />
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>
-        )}
-      </div>
-    </PageContainer>
+        </div>
+
+        {/* 4. Bottom Banner CTA */}
+        <div className="mt-20 w-full p-8 sm:p-10 rounded-3xl bg-gradient-to-br from-orange-600 via-orange-500 to-amber-600 text-white relative overflow-hidden shadow-2xl text-left flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+          <div className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full bg-amber-400/20 blur-2xl pointer-events-none" />
+          
+          <div className="relative z-10 space-y-2 max-w-lg">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold tracking-wider uppercase backdrop-blur-md">
+              <Sparkles className="w-3 h-3 text-amber-200" />
+              Production Ready
+            </div>
+            <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Ready to supervise your smart kitchen?
+            </h3>
+            <p className="text-xs sm:text-sm text-orange-100 leading-relaxed font-medium">
+              Access real-time telemetry, canister fill levels, and operator governance directly from the admin console.
+            </p>
+          </div>
+
+          <div className="relative z-10 flex items-center gap-3 shrink-0 w-full md:w-auto">
+            <Link
+              href="/overview"
+              className="w-full md:w-auto px-6 py-3.5 rounded-xl bg-white text-orange-600 hover:bg-orange-50 font-bold text-sm shadow-md hover:scale-105 active:scale-95 transition-all text-center flex items-center justify-center gap-2"
+            >
+              <span>Enter Console</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </main>
+
+      {/* 5. Footer */}
+      <footer className="border-t border-orange-100 dark:border-zinc-800/80 py-8 px-6 lg:px-12 text-xs text-zinc-500 flex flex-col sm:flex-row items-center justify-between gap-4 relative z-10 bg-white/40 dark:bg-black/40 backdrop-blur-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-5 h-5 rounded-md bg-orange-600 text-white flex items-center justify-center">
+            <Scale className="w-3 h-3" />
+          </div>
+          <p>© KitchenOS Administrative Portal. All systems operational.</p>
+        </div>
+        <div className="flex items-center gap-6">
+          <Link href="/overview" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">Console</Link>
+          <Link href="/devices" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">Stations</Link>
+          <Link href="/inventory" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">Inventory</Link>
+          <Link href="/activity" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">Activity</Link>
+          <Link href="/settings" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">Settings</Link>
+          <Link href="/login" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors font-semibold">Sign In</Link>
+        </div>
+      </footer>
+    </div>
   );
 }

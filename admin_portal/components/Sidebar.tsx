@@ -34,15 +34,15 @@ export function Sidebar() {
   const pathname = usePathname();
   const { mobileOpen, closeMobile } = useNav();
 
-  // Don't show sidebar on login page
-  if (pathname === "/login") return null;
+  // Don't show sidebar on login page or public landing page
+  if (pathname === "/login" || pathname === "/") return null;
 
   const NavContent = () => (
     <div className="flex flex-col h-full bg-white dark:bg-black text-zinc-900 dark:text-zinc-100 transition-colors">
       {/* Brand Header */}
       <div className="h-16 flex items-center justify-between px-6 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center font-bold shadow-sm shrink-0">
+        <Link href="/overview" className="flex items-center gap-3 group">
+          <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center font-bold shadow-sm shrink-0 group-hover:opacity-90 transition">
             <Scale className="w-5 h-5" />
           </div>
           <div>
@@ -54,7 +54,7 @@ export function Sidebar() {
             </div>
             <p className="text-[11px] text-zinc-500 font-medium">AWS IoT Fleet Portal</p>
           </div>
-        </div>
+        </Link>
 
         {/* Close button on mobile */}
         <button
