@@ -1,12 +1,47 @@
 "use client";
 
-import { useActionState } from "react";
-import { loginAdmin } from "@/lib/auth";
-import { Scale, Lock, Mail, ShieldAlert, Cpu, Database, CheckCircle2 } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Scale, Lock, Mail, ShieldAlert, Cpu, Database, ArrowRight } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function LoginPage() {
-  const [state, formAction, isPending] = useActionState(loginAdmin, null);
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.error) {
+        if (res.status === 403) {
+          router.push("/403");
+          return;
+        }
+        setError(data.error || "Authentication failed.");
+      } else {
+        router.push("/");
+        router.refresh();
+      }
+    } catch (err: any) {
+      setError("Network or server connection error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen w-full flex bg-zinc-50 dark:bg-black text-zinc-900 dark:text-zinc-100 transition-colors">
@@ -49,7 +84,7 @@ export default function LoginPage() {
         </div>
 
         {/* Footer */}
-        <div className="relative z-10 text-xs text-zinc-500">
+        <div className="relative z-10 text-xs text-zinc-500 font-mono">
           KitchenOS AWS SAM Backend • Cognito Group RBAC
         </div>
       </div>
@@ -72,14 +107,14 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {state?.error && (
+          {error && (
             <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-3">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{state.error}</span>
+              <span>{error}</span>
             </div>
           )}
 
-          <form action={formAction} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Admin Email Address
@@ -88,7 +123,8 @@ export default function LoginPage() {
                 <Mail className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
-                  name="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
                   placeholder="admin@smartkitchen.io"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:border-emerald-500 transition shadow-sm"
@@ -104,7 +140,8 @@ export default function LoginPage() {
                 <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
-                  name="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="••••••••••••"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:border-emerald-500 transition shadow-sm"
@@ -114,10 +151,11 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={isPending}
+              disabled={loading}
               className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition shadow-lg shadow-emerald-900/20 disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {isPending ? "Authenticating..." : "Sign In to Admin Portal"}
+              {loading ? "Authenticating..." : "Sign In to Admin Portal"}
+              {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
 
@@ -136,4 +174,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
