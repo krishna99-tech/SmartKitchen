@@ -32,11 +32,11 @@ export default function NotFound() {
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
           <Link
-            href="/"
-            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition shadow-md shadow-emerald-900/20"
+            href="/overview"
+            className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition shadow-md shadow-orange-900/20"
           >
             <LayoutDashboard className="w-4 h-4" />
-            Back to Dashboard
+            Back to Console
           </Link>
           <button
             onClick={() => window.history.back()}

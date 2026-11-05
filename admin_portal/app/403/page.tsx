@@ -34,11 +34,8 @@ export default function ForbiddenPage() {
         <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left text-xs text-zinc-600 dark:text-zinc-400 space-y-1">
           <div className="font-bold text-zinc-800 dark:text-zinc-200">How to Resolve:</div>
           <p className="text-[11px] leading-relaxed">
-            An existing administrator must add your Cognito username to the <span className="font-mono">Admins</span> group via the AWS Console or the CLI:
+            An existing administrator must assign your account to the <span className="font-mono text-orange-500 font-bold">Admins</span> group in the AWS Cognito User Pool management console.
           </p>
-          <div className="p-2 rounded bg-zinc-100 dark:bg-zinc-950 font-mono text-[10px] text-zinc-700 dark:text-zinc-300 overflow-x-auto">
-            aws cognito-idp admin-add-user-to-group --user-pool-id &lt;PoolId&gt; --username &lt;user&gt; --group-name Admins
-          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">

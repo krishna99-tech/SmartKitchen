@@ -34,8 +34,17 @@ export function Sidebar() {
   const pathname = usePathname();
   const { mobileOpen, closeMobile } = useNav();
 
-  // Don't show sidebar on login page or public landing page
-  if (pathname === "/login" || pathname === "/") return null;
+  // Don't show sidebar on login page, public landing page, or error response pages
+  const isPublicOrError = 
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/400" ||
+    pathname === "/401" ||
+    pathname === "/403" ||
+    pathname === "/409" ||
+    pathname === "/500";
+
+  if (isPublicOrError) return null;
 
   const NavContent = () => (
     <div className="flex flex-col h-full bg-white dark:bg-black text-zinc-900 dark:text-zinc-100 transition-colors">
