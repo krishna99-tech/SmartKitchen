@@ -1,8 +1,9 @@
 "use server";
 
-import { ScanCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { ScanCommand, QueryCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, isAwsConfigured, TABLE_NAMES } from "../aws";
 import { ActivityEventItem } from "../types";
+import { revalidatePath } from "next/cache";
 
 function normalizeActivityItem(raw: any, index: number): ActivityEventItem {
   const eventType = raw.eventType || raw.type || raw.event || "activity";
@@ -10,21 +11,32 @@ function normalizeActivityItem(raw: any, index: number): ActivityEventItem {
   const materialName = raw.materialName || raw.material || undefined;
   
   let timestampStr = new Date().toISOString();
+  let rawTimestamp: number | undefined = undefined;
+
   if (raw.timestamp !== undefined && raw.timestamp !== null) {
     if (typeof raw.timestamp === "number") {
+      rawTimestamp = raw.timestamp;
       timestampStr = new Date(raw.timestamp).toISOString();
     } else {
-      const parsed = new Date(raw.timestamp);
-      timestampStr = isNaN(parsed.getTime()) ? String(raw.timestamp) : parsed.toISOString();
+      const parsedNum = Number(raw.timestamp);
+      if (!isNaN(parsedNum) && parsedNum > 100000) {
+        rawTimestamp = parsedNum;
+        timestampStr = new Date(parsedNum).toISOString();
+      } else {
+        const parsed = new Date(raw.timestamp);
+        timestampStr = isNaN(parsed.getTime()) ? String(raw.timestamp) : parsed.toISOString();
+        rawTimestamp = isNaN(parsed.getTime()) ? undefined : parsed.getTime();
+      }
     }
   }
 
-  const id = raw.id || `${raw.deviceId || "dev"}-${raw.timestamp || index}-${index}`;
+  const id = raw.id || `${raw.deviceId || "dev"}-${rawTimestamp || index}-${index}`;
 
   return {
     id,
     deviceId: raw.deviceId || "KitchenOS-Hardware",
     timestamp: timestampStr,
+    rawTimestamp,
     eventType,
     materialName,
     details,
@@ -45,19 +57,19 @@ export async function getActivityEvents(deviceIdFilter?: string): Promise<{ even
   try {
     let rawItems: any[] = [];
 
-    if (deviceIdFilter) {
+    if (deviceIdFilter && deviceIdFilter !== "ALL") {
       const res = await ddb.send(new QueryCommand({
         TableName: TABLE_NAMES.ACTIVITY,
         KeyConditionExpression: "deviceId = :d",
         ExpressionAttributeValues: { ":d": deviceIdFilter },
         ScanIndexForward: false,
-        Limit: 60,
+        Limit: 120,
       }));
       rawItems = res.Items || [];
     } else {
       const res = await ddb.send(new ScanCommand({
         TableName: TABLE_NAMES.ACTIVITY,
-        Limit: 100,
+        Limit: 120,
       }));
       rawItems = res.Items || [];
     }
@@ -73,3 +85,60 @@ export async function getActivityEvents(deviceIdFilter?: string): Promise<{ even
     return { events: [], error: err.message || "Failed to scan KitchenOS_Activity table." };
   }
 }
+
+export async function deleteActivityEvent(
+  deviceId: string,
+  timestamp: number
+): Promise<{ success: boolean; error?: string }> {
+  if (!isAwsConfigured) {
+    return { success: false, error: "AWS credentials not configured." };
+  }
+
+  try {
+    await ddb.send(
+      new DeleteCommand({
+        TableName: TABLE_NAMES.ACTIVITY,
+        Key: {
+          deviceId,
+          timestamp,
+        },
+      })
+    );
+    revalidatePath("/activity");
+    return { success: true };
+  } catch (err: any) {
+    console.error("Failed to delete activity log from DynamoDB:", err);
+    return { success: false, error: err.message || "Failed to delete activity item." };
+  }
+}
+
+export async function deleteMultipleActivityEvents(
+  items: { deviceId: string; timestamp: number }[]
+): Promise<{ success: boolean; deletedCount: number; error?: string }> {
+  if (!isAwsConfigured) {
+    return { success: false, deletedCount: 0, error: "AWS credentials not configured." };
+  }
+
+  try {
+    let deletedCount = 0;
+    for (const item of items) {
+      if (!item.deviceId || !item.timestamp) continue;
+      await ddb.send(
+        new DeleteCommand({
+          TableName: TABLE_NAMES.ACTIVITY,
+          Key: {
+            deviceId: item.deviceId,
+            timestamp: item.timestamp,
+          },
+        })
+      );
+      deletedCount++;
+    }
+    revalidatePath("/activity");
+    return { success: true, deletedCount };
+  } catch (err: any) {
+    console.error("Failed to delete batch activity logs:", err);
+    return { success: false, deletedCount: 0, error: err.message || "Failed batch delete." };
+  }
+}
+
