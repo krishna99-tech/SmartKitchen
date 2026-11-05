@@ -5,3 +5,4 @@
   "buildCommand": "cd admin_portal && npm run build",
   "outputDirectory": "admin_portal/.next"
 }
+
