@@ -31,3 +31,4 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 export function useNav() {
   return useContext(NavContext);
 }
+
