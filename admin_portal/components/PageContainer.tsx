@@ -14,7 +14,7 @@ interface PageContainerProps {
   error?: string | null;
   onDismissError?: () => void;
   showStatsRibbon?: boolean;
-  initialStats?: SystemStats;
+  initialStats?: SystemStats | null;
   children: React.ReactNode;
 }
 
@@ -26,7 +26,7 @@ export function PageContainer({
   onDismissNotice,
   error,
   onDismissError,
-  showStatsRibbon = true,
+  showStatsRibbon = false, // Defaults to false; only Overview displays stats ribbon
   initialStats,
   children,
 }: PageContainerProps) {
@@ -73,9 +73,9 @@ export function PageContainer({
           </div>
         )}
 
-        {/* Unified Real-time Stats Ribbon */}
+        {/* Real-time Stats Ribbon - only visible on Overview */}
         {showStatsRibbon && (
-          <SystemStatsRibbon initialStats={initialStats} />
+          <SystemStatsRibbon initialStats={initialStats || undefined} />
         )}
 
         {/* Main Page Content */}

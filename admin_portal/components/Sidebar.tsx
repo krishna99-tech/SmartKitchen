@@ -21,7 +21,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useNav } from "./NavContext";
 
 const navigation = [
-  { name: "Overview", href: "/", icon: LayoutDashboard },
+  { name: "Overview", href: "/overview", icon: LayoutDashboard },
   { name: "Devices & Fleet", href: "/devices", icon: Cpu },
   { name: "Smart Inventory", href: "/inventory", icon: Boxes },
   { name: "Cognito Users", href: "/users", icon: Users },
@@ -68,7 +68,9 @@ export function Sidebar() {
       {/* Navigation Links */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navigation.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive = item.href === "/overview" 
+            ? (pathname === "/" || pathname === "/overview")
+            : pathname === item.href;
           const Icon = item.icon;
 
           return (

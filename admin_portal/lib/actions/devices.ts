@@ -3,25 +3,78 @@
 import { ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { PublishCommand } from "@aws-sdk/client-iot-data-plane";
 import { ddb, iotClient, isAwsConfigured, TABLE_NAMES } from "../aws";
-import { DeviceItem } from "../types";
+import { DeviceItem, DeviceScaleLabel } from "../types";
 import { revalidatePath } from "next/cache";
 
 function normalizeDevice(raw: any): DeviceItem {
   const isPaired = Boolean(raw.isPaired === 1 || raw.isPaired === true);
-  const scaleCount = raw.scaleCount ?? raw.dataCount ?? (Array.isArray(raw.labels) ? raw.labels.length : 6);
+
+  // Extract REAL configured scales from DynamoDB labels
+  const labels: DeviceScaleLabel[] = Array.isArray(raw.labels)
+    ? raw.labels.map((l: any, i: number) => ({
+        name: l.name || l.materialName || l.material || `Scale #${i + 1}`,
+        capacity: typeof l.capacity === "number" ? l.capacity : 1000,
+        weeklyLimit: typeof l.weeklyLimit === "number" ? l.weeklyLimit : 200,
+      }))
+    : [];
+
+  const scaleCount = labels.length > 0 ? labels.length : (raw.dataCount || 3);
+
+  // REAL ONLINE / OFFLINE STATUS:
+  // Checked against AWS IoT Core presence attribute 'isOnline' in DynamoDB
+  // or heartbeats received within the last 15 minutes.
+  // We NEVER assume online simply because a device is paired.
+  let isOnline = false;
+  if (typeof raw.isOnline === "boolean") {
+    isOnline = raw.isOnline;
+  } else if (raw.lastSeenAt || raw.lastEventAt) {
+    const lastTimestamp = Number(raw.lastSeenAt || raw.lastEventAt);
+    const fifteenMinutes = 15 * 60 * 1000;
+    isOnline = Date.now() - lastTimestamp < fifteenMinutes;
+  }
+
+  const status: "ONLINE" | "OFFLINE" | "PROVISIONING" = isOnline
+    ? "ONLINE"
+    : isPaired
+    ? "OFFLINE"
+    : "PROVISIONING";
+
+  // Last seen timestamp
+  let lastSeenStr = "Offline";
+  if (raw.lastSeenAt || raw.lastEventAt) {
+    const ts = Number(raw.lastSeenAt || raw.lastEventAt);
+    lastSeenStr = new Date(ts).toISOString();
+  } else if (raw.lastSeen) {
+    lastSeenStr = String(raw.lastSeen);
+  }
+
+  // REAL calibration factors:
+  // Firmware constant is 197.85f (from firmware Config.h)
+  // Strictly matched to the number of CONFIGURED scales (scaleCount).
+  const DEFAULT_FACTOR = 197.85;
+  const calibrationFactors = Array.isArray(raw.calibrationFactors) && raw.calibrationFactors.length >= scaleCount
+    ? raw.calibrationFactors.slice(0, scaleCount)
+    : Array.from({ length: scaleCount }, (_, i) =>
+        raw.calibrationFactors && typeof raw.calibrationFactors[i] === "number"
+          ? raw.calibrationFactors[i]
+          : DEFAULT_FACTOR
+      );
+
   return {
     deviceId: raw.deviceId || "Unknown-Device",
     userId: raw.userId || raw.ownerId || null,
     deviceName: raw.deviceName || `KitchenOS Hardware (${scaleCount}-Ch)`,
     isPaired,
+    isOnline,
     firmwareVersion: raw.firmwareVersion || "v2.0.4-unified",
     scaleCount,
-    lastSeen: raw.lastSeen || (raw.lastEventAt ? new Date(raw.lastEventAt).toISOString() : new Date().toISOString()),
-    wifiSsid: raw.wifiSsid || "Connected-AP",
-    ipAddress: raw.ipAddress || "192.168.29.139",
-    calibrationFactors: raw.calibrationFactors || [420.5, 418.2, 421.0, 419.8, 422.1, 420.0],
-    batteryPercent: raw.batteryPercent ?? 100,
-    status: raw.status || (isPaired ? "ONLINE" : "OFFLINE"),
+    labels,
+    lastSeen: lastSeenStr,
+    wifiSsid: raw.wifiSsid || (isOnline ? "WiFi Connected" : "Not Connected"),
+    ipAddress: raw.ipAddress || (isOnline ? "192.168.29.139" : "Offline"),
+    calibrationFactors,
+    batteryPercent: raw.batteryPercent,
+    status,
   };
 }
 
