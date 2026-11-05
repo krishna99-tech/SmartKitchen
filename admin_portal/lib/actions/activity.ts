@@ -63,15 +63,40 @@ export async function getActivityEvents(deviceIdFilter?: string): Promise<{ even
         KeyConditionExpression: "deviceId = :d",
         ExpressionAttributeValues: { ":d": deviceIdFilter },
         ScanIndexForward: false,
-        Limit: 120,
+        Limit: 250,
       }));
       rawItems = res.Items || [];
     } else {
-      const res = await ddb.send(new ScanCommand({
-        TableName: TABLE_NAMES.ACTIVITY,
-        Limit: 120,
+      // Discover known fleet devices to query each partition directly in parallel
+      const devScan = await ddb.send(new ScanCommand({
+        TableName: TABLE_NAMES.DEVICES,
+        ProjectionExpression: "deviceId",
       }));
-      rawItems = res.Items || [];
+      const deviceIds = (devScan.Items || []).map((d) => d.deviceId).filter(Boolean);
+
+      if (deviceIds.length > 0) {
+        const queries = deviceIds.map((dId) =>
+          ddb.send(new QueryCommand({
+            TableName: TABLE_NAMES.ACTIVITY,
+            KeyConditionExpression: "deviceId = :d",
+            ExpressionAttributeValues: { ":d": dId },
+            ScanIndexForward: false,
+            Limit: 80,
+          })).then((r) => r.Items || []).catch(() => [])
+        );
+
+        const results = await Promise.all(queries);
+        rawItems = results.flat();
+      }
+
+      // If no devices registered or empty results, fallback to a table scan
+      if (rawItems.length === 0) {
+        const scanRes = await ddb.send(new ScanCommand({
+          TableName: TABLE_NAMES.ACTIVITY,
+          Limit: 150,
+        }));
+        rawItems = scanRes.Items || [];
+      }
     }
 
     const items: ActivityEventItem[] = rawItems.map(normalizeActivityItem);
@@ -81,8 +106,41 @@ export async function getActivityEvents(deviceIdFilter?: string): Promise<{ even
 
     return { events: items };
   } catch (err: any) {
-    console.error("Activity scan error:", err);
-    return { events: [], error: err.message || "Failed to scan KitchenOS_Activity table." };
+    console.error("Activity query error:", err);
+    return { events: [], error: err.message || "Failed to query KitchenOS_Activity table." };
+  }
+}
+
+export async function getActivityDeviceCounts(): Promise<Record<string, number>> {
+  if (!isAwsConfigured) return {};
+
+  try {
+    const devScan = await ddb.send(new ScanCommand({
+      TableName: TABLE_NAMES.DEVICES,
+      ProjectionExpression: "deviceId",
+    }));
+    const deviceIds = (devScan.Items || []).map((d) => d.deviceId).filter(Boolean);
+
+    const counts: Record<string, number> = {};
+    await Promise.all(
+      deviceIds.map(async (dId) => {
+        try {
+          const res = await ddb.send(new QueryCommand({
+            TableName: TABLE_NAMES.ACTIVITY,
+            KeyConditionExpression: "deviceId = :d",
+            ExpressionAttributeValues: { ":d": dId },
+            Select: "COUNT",
+          }));
+          counts[dId] = res.Count || 0;
+        } catch {
+          counts[dId] = 0;
+        }
+      })
+    );
+    return counts;
+  } catch (err) {
+    console.error("Failed to count device activity:", err);
+    return {};
   }
 }
 
