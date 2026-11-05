@@ -7,6 +7,11 @@ export function middleware(request: NextRequest) {
   // Public paths
   if (
     pathname.startsWith("/login") ||
+    pathname.startsWith("/400") ||
+    pathname.startsWith("/401") ||
+    pathname.startsWith("/403") ||
+    pathname.startsWith("/409") ||
+    pathname.startsWith("/500") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api") ||
     pathname.includes(".")
