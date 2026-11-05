@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Header } from "@/components/Header";
+import PageContainer from "@/components/PageContainer";
 import { Badge } from "@/components/Badge";
 import { JsonModal } from "@/components/JsonModal";
 import { scanDynamoTable, saveDynamoItem, deleteDynamoItem } from "@/lib/actions/explorer";
@@ -13,7 +13,6 @@ import {
   Trash2, 
   Eye, 
   RefreshCw, 
-  AlertCircle,
   FileJson,
   CheckCircle2
 } from "lucide-react";
@@ -60,12 +59,11 @@ export default function DynamoExplorerPage() {
   async function handleDelete(item: any) {
     if (!confirm("Are you sure you want to permanently delete this item from DynamoDB?")) return;
 
-    // Determine primary key based on table
     let key: any = {};
     if (selectedTable.includes("Devices")) {
       key = { deviceId: item.deviceId };
     } else if (selectedTable.includes("Inventory")) {
-      key = { deviceId: item.deviceId, sensorIndex: item.sensorIndex };
+      key = { deviceId: item.deviceId, material: item.material || item.materialName };
     } else if (selectedTable.includes("Activity")) {
       key = { deviceId: item.deviceId, timestamp: item.timestamp };
     } else if (selectedTable.includes("UserSettings") || selectedTable.includes("FcmTokens")) {
@@ -87,28 +85,36 @@ export default function DynamoExplorerPage() {
   );
 
   return (
-    <div className="flex-1 flex flex-col">
-      <Header
-        title="Direct DynamoDB Data Explorer"
-        subtitle="Execute live scans, inspect item attributes, and perform direct JSON CRUD operations"
-      />
-
-      <main className="p-8 space-y-6 flex-1">
-        {notice && (
-          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{notice}</span>
-          </div>
-        )}
-
+    <PageContainer
+      title="Direct DynamoDB Data Explorer"
+      subtitle="Execute live scans, inspect item attributes, and perform direct JSON CRUD operations"
+      notice={notice}
+      onDismissNotice={() => setNotice(null)}
+      actions={
+        <button
+          onClick={() => {
+            setActiveModalItem({
+              deviceId: "KitchenOS-NEW",
+              createdAt: new Date().toISOString(),
+            });
+            setIsNewItemModal(true);
+          }}
+          className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-semibold hover:opacity-90 transition cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>New Item</span>
+        </button>
+      }
+    >
+      <div className="space-y-4">
         {/* Table Selector & Top Bar */}
         <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            <Database className="w-4 h-4 text-emerald-400" />
+            <Database className="w-4 h-4 text-zinc-500" />
             <select
               value={selectedTable}
               onChange={(e) => setSelectedTable(e.target.value)}
-              className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white font-medium focus:outline-none focus:border-emerald-500 transition"
+              className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white font-medium focus:outline-none focus:border-zinc-900 dark:focus:border-white transition shadow-sm cursor-pointer"
             >
               {TABLES.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -120,10 +126,10 @@ export default function DynamoExplorerPage() {
             <button
               onClick={() => loadTable(selectedTable)}
               disabled={loading}
-              className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white transition disabled:opacity-50"
+              className="p-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 transition disabled:opacity-50 cursor-pointer"
               title="Refresh Scan"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-emerald-400" : ""}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-zinc-900 dark:text-white" : ""}`} />
             </button>
           </div>
 
@@ -135,7 +141,7 @@ export default function DynamoExplorerPage() {
                 placeholder="Search raw attributes..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition shadow-sm"
               />
             </div>
 
@@ -147,91 +153,99 @@ export default function DynamoExplorerPage() {
                 });
                 setIsNewItemModal(true);
               }}
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5 transition shrink-0"
+              className="sm:hidden px-3 py-2.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-semibold flex items-center gap-1.5 transition shrink-0"
             >
               <Plus className="w-4 h-4" />
-              New Item
+              New
             </button>
           </div>
         </div>
 
         {/* Raw Grid Table */}
-        <div className="rounded-2xl bg-zinc-900/40 border border-zinc-800 overflow-hidden">
-          <div className="p-4 bg-zinc-950/80 border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
+        <div className="rounded-2xl bg-white dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
+          <div className="p-4 bg-zinc-50 dark:bg-zinc-950/80 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500">
             <span className="font-mono">
-              Table: <span className="text-zinc-200">{selectedTable}</span>
+              Scanned: <strong className="text-zinc-800 dark:text-zinc-200">{filteredItems.length}</strong> items
             </span>
-            <span className="font-mono">
-              Scanned: <span className="text-emerald-400">{filteredItems.length}</span> items
-            </span>
+            <span className="text-[11px] font-mono">Limit: 50 items/page</span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
-              <thead className="bg-zinc-950 border-b border-zinc-800 text-zinc-400">
+            <table className="w-full text-left text-xs font-mono min-w-[700px]">
+              <thead className="bg-zinc-50/50 dark:bg-zinc-950/40 border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
                 <tr>
-                  <th className="py-3 px-6">Row #</th>
-                  <th className="py-3 px-6">Primary Key / Summary</th>
-                  <th className="py-3 px-6">Attributes Preview</th>
+                  <th className="py-3 px-6">Primary Key / Identity</th>
+                  <th className="py-3 px-6">Raw Item Preview</th>
                   <th className="py-3 px-6 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/80">
-                {filteredItems.map((item, idx) => {
-                  const pk = item.deviceId || item.userId || item.id || `Item-${idx}`;
-                  const sk = item.sensorIndex !== undefined ? ` • Slot #${item.sensorIndex + 1}` : "";
-
-                  return (
-                    <tr key={idx} className="hover:bg-zinc-900/60 transition">
-                      <td className="py-3.5 px-6 text-zinc-500">{idx + 1}</td>
-                      <td className="py-3.5 px-6 font-bold text-white">
-                        {pk}
-                        <span className="text-zinc-500 font-normal">{sk}</span>
-                      </td>
-                      <td className="py-3.5 px-6 text-zinc-400 truncate max-w-md">
-                        {JSON.stringify(item)}
-                      </td>
-                      <td className="py-3.5 px-6 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => {
-                              setActiveModalItem(item);
-                              setIsNewItemModal(false);
-                            }}
-                            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition"
-                            title="Inspect & Edit JSON"
-                          >
-                            <FileJson className="w-4 h-4 text-emerald-400" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item)}
-                            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition"
-                            title="Delete Item"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                {loading ? (
+                  <tr>
+                    <td colSpan={3} className="py-12 text-center text-zinc-500 font-sans">
+                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-zinc-700 dark:text-zinc-300" />
+                      Executing DynamoDB ScanCommand on {selectedTable}...
+                    </td>
+                  </tr>
+                ) : filteredItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="py-12 text-center text-zinc-500 font-sans">
+                      <FileJson className="w-6 h-6 mx-auto mb-2 text-zinc-400" />
+                      No items found in {selectedTable}.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredItems.map((item, idx) => {
+                    const primaryKey = item.deviceId || item.userId || item.id || `Item #${idx + 1}`;
+                    return (
+                      <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
+                        <td className="py-3.5 px-6 font-bold text-zinc-900 dark:text-white truncate max-w-[200px]">
+                          {primaryKey}
+                        </td>
+                        <td className="py-3.5 px-6 text-zinc-500 dark:text-zinc-400 truncate max-w-[450px]">
+                          {JSON.stringify(item)}
+                        </td>
+                        <td className="py-3.5 px-6 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => {
+                                setActiveModalItem(item);
+                                setIsNewItemModal(false);
+                              }}
+                              className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+                              title="Inspect & Edit JSON"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(item)}
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                              title="Delete Item"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
         </div>
+      </div>
 
-        {/* JSON Inspector & Editor Modal */}
-        {activeModalItem && (
-          <JsonModal
-            isOpen={Boolean(activeModalItem)}
-            onClose={() => setActiveModalItem(null)}
-            title={isNewItemModal ? `New Item in ${selectedTable}` : `Edit DynamoDB Item`}
-            data={activeModalItem}
-            onSave={handleSave}
-          />
-        )}
-      </main>
-    </div>
+      {/* JSON Edit Modal */}
+      {activeModalItem && (
+        <JsonModal
+          isOpen={Boolean(activeModalItem)}
+          data={activeModalItem}
+          title={`${isNewItemModal ? "Create Item in" : "Inspect Item:"} ${selectedTable}`}
+          onSave={handleSave}
+          onClose={() => setActiveModalItem(null)}
+        />
+      )}
+    </PageContainer>
   );
 }
-
