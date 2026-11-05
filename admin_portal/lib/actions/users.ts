@@ -9,25 +9,25 @@ import {
   AdminListGroupsForUserCommand
 } from "@aws-sdk/client-cognito-identity-provider";
 import { cognitoClient, isAwsConfigured, COGNITO_CONFIG } from "../aws";
-import { MOCK_USERS } from "../mock-data";
 import { CognitoUserItem } from "../types";
 import { revalidatePath } from "next/cache";
 
-let inMemoryUsers = [...MOCK_USERS];
-
-export async function getUsers(): Promise<{ users: CognitoUserItem[]; isMock: boolean }> {
+export async function getUsers(): Promise<{ users: CognitoUserItem[]; error?: string }> {
   if (!isAwsConfigured || !COGNITO_CONFIG.USER_POOL_ID) {
-    return { users: inMemoryUsers, isMock: true };
+    return { 
+      users: [], 
+      error: "Cognito User Pool not configured. Please add COGNITO_USER_POOL_ID to admin_portal/.env.local." 
+    };
   }
 
   try {
     const res = await cognitoClient.send(new ListUsersCommand({
       UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
-      Limit: 50,
+      Limit: 60,
     }));
 
-    if (!res.Users || res.Users.length === 0) {
-      return { users: inMemoryUsers, isMock: true };
+    if (!res.Users) {
+      return { users: [] };
     }
 
     const userPromises = res.Users.map(async (u) => {
@@ -39,7 +39,7 @@ export async function getUsers(): Promise<{ users: CognitoUserItem[]; isMock: bo
         }));
         groups = (gRes.Groups || []).map(g => g.GroupName || "");
       } catch (e) {
-        // ignore group fetch error
+        // Group query failed or empty
       }
 
       return {
@@ -55,71 +55,59 @@ export async function getUsers(): Promise<{ users: CognitoUserItem[]; isMock: bo
     });
 
     const resolved = await Promise.all(userPromises);
-    return { users: resolved, isMock: false };
-  } catch (err) {
-    console.warn("Cognito fetch failed, using mock users:", err);
-    return { users: inMemoryUsers, isMock: true };
+    return { users: resolved };
+  } catch (err: any) {
+    console.error("Cognito users list error:", err);
+    return { users: [], error: err.message || "Failed to list users from Cognito." };
   }
 }
 
 export async function toggleUserStatus(username: string, enable: boolean) {
-  if (isAwsConfigured && COGNITO_CONFIG.USER_POOL_ID) {
-    try {
-      if (enable) {
-        await cognitoClient.send(new AdminEnableUserCommand({
-          UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
-          Username: username,
-        }));
-      } else {
-        await cognitoClient.send(new AdminDisableUserCommand({
-          UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
-          Username: username,
-        }));
-      }
-      revalidatePath("/users");
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message };
-    }
+  if (!isAwsConfigured || !COGNITO_CONFIG.USER_POOL_ID) {
+    return { success: false, error: "Cognito not configured." };
   }
 
-  inMemoryUsers = inMemoryUsers.map(u => u.username === username ? { ...u, enabled: enable } : u);
-  revalidatePath("/users");
-  return { success: true };
+  try {
+    if (enable) {
+      await cognitoClient.send(new AdminEnableUserCommand({
+        UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
+        Username: username,
+      }));
+    } else {
+      await cognitoClient.send(new AdminDisableUserCommand({
+        UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
+        Username: username,
+      }));
+    }
+    revalidatePath("/users");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
 }
 
 export async function toggleUserGroup(username: string, groupName: "Admins" | "Premium", add: boolean) {
-  if (isAwsConfigured && COGNITO_CONFIG.USER_POOL_ID) {
-    try {
-      if (add) {
-        await cognitoClient.send(new AdminAddUserToGroupCommand({
-          UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
-          Username: username,
-          GroupName: groupName,
-        }));
-      } else {
-        await cognitoClient.send(new AdminRemoveUserFromGroupCommand({
-          UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
-          Username: username,
-          GroupName: groupName,
-        }));
-      }
-      revalidatePath("/users");
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message };
-    }
+  if (!isAwsConfigured || !COGNITO_CONFIG.USER_POOL_ID) {
+    return { success: false, error: "Cognito not configured." };
   }
 
-  inMemoryUsers = inMemoryUsers.map(u => {
-    if (u.username === username) {
-      const has = u.groups.includes(groupName);
-      if (add && !has) return { ...u, groups: [...u.groups, groupName] };
-      if (!add && has) return { ...u, groups: u.groups.filter(g => g !== groupName) };
+  try {
+    if (add) {
+      await cognitoClient.send(new AdminAddUserToGroupCommand({
+        UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
+        Username: username,
+        GroupName: groupName,
+      }));
+    } else {
+      await cognitoClient.send(new AdminRemoveUserFromGroupCommand({
+        UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
+        Username: username,
+        GroupName: groupName,
+      }));
     }
-    return u;
-  });
-  revalidatePath("/users");
-  return { success: true };
+    revalidatePath("/users");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
 }
-
