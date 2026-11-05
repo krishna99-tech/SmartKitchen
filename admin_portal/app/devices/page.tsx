@@ -15,7 +15,8 @@ import {
   Battery, 
   Search,
   RefreshCw,
-  Edit2
+  Edit2,
+  Scale
 } from "lucide-react";
 
 export default function DevicesPage() {
@@ -43,6 +44,9 @@ export default function DevicesPage() {
       setDevices(res.devices);
       if (res.devices.length > 0 && !selectedDevice) {
         setSelectedDevice(res.devices[0]);
+      } else if (selectedDevice) {
+        const updated = res.devices.find((d) => d.deviceId === selectedDevice.deviceId);
+        if (updated) setSelectedDevice(updated);
       }
     }
     setLoading(false);
@@ -138,6 +142,8 @@ export default function DevicesPage() {
             ) : (
               filteredDevices.map((device) => {
                 const isSelected = selectedDevice?.deviceId === device.deviceId;
+                const isOnline = device.status === "ONLINE";
+
                 return (
                   <div
                     key={device.deviceId}
@@ -154,7 +160,7 @@ export default function DevicesPage() {
                       </span>
                       <Badge
                         variant={
-                          device.status === "ONLINE"
+                          isOnline
                             ? "success"
                             : device.status === "PROVISIONING"
                             ? "warning"
@@ -165,16 +171,17 @@ export default function DevicesPage() {
                       </Badge>
                     </div>
 
-                    <div className="text-xs font-mono text-zinc-500 truncate">{device.deviceId}</div>
+                    <div className="flex items-center justify-between text-xs text-zinc-500 font-mono">
+                      <span className="truncate">{device.deviceId}</span>
+                      <span className="text-[11px] font-sans px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium">
+                        {device.scaleCount} Scales
+                      </span>
+                    </div>
 
                     <div className="flex items-center justify-between text-xs text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 font-mono">
                       <span className="flex items-center gap-1.5">
-                        <Wifi className="w-3.5 h-3.5 text-zinc-400" />
-                        {device.wifiSsid || "WiFi Configured"}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <Battery className="w-3.5 h-3.5 text-zinc-400" />
-                        {device.batteryPercent ? `${device.batteryPercent}%` : "AC Power"}
+                        <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"}`} />
+                        {isOnline ? "Active Stream" : "Last Seen: " + formatDate(device.lastSeen)}
                       </span>
                     </div>
                   </div>
@@ -218,20 +225,20 @@ export default function DevicesPage() {
                     </p>
                   </div>
                   <div>
+                    <p className="text-zinc-500 font-medium">Configured Channels</p>
+                    <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1">
+                      {selectedDevice.scaleCount} Load Cells
+                    </p>
+                  </div>
+                  <div>
                     <p className="text-zinc-500 font-medium">Firmware</p>
                     <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1">
                       {selectedDevice.firmwareVersion || "v2.0.4-unified"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-zinc-500 font-medium">IP Address</p>
-                    <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1">
-                      {selectedDevice.ipAddress || "Dynamic DHCP"}
-                    </p>
-                  </div>
-                  <div>
                     <p className="text-zinc-500 font-medium">Last Seen</p>
-                    <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1">
+                    <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1 truncate">
                       {formatDate(selectedDevice.lastSeen)}
                     </p>
                   </div>
@@ -277,63 +284,84 @@ export default function DevicesPage() {
                 </div>
               </div>
 
-              {/* 6-Scale Load Cell Calibration Factors */}
+              {/* REAL Configured Scale Channels */}
               <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                      6-Channel Load Cell Calibration Factors
+                      Configured Scale Channels ({selectedDevice.scaleCount} Channels)
                     </h4>
-                    <p className="text-xs text-zinc-500">Stored in ESP32 EEPROM / Flash</p>
+                    <p className="text-xs text-zinc-500">
+                      Real containers configured in DynamoDB and stored in ESP32 flash
+                    </p>
                   </div>
-                  <Badge variant="neutral">HX711</Badge>
+                  <Badge variant="neutral">HX711 • {selectedDevice.scaleCount} Scales</Badge>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {(selectedDevice.calibrationFactors || [420.5, 418.2, 421.0, 419.8, 422.1, 420.0]).map(
-                    (factor, idx) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {Array.from({ length: selectedDevice.scaleCount }).map((_, idx) => {
+                    const label = selectedDevice.labels?.[idx];
+                    const scaleName = label?.name || `Scale #${idx + 1}`;
+                    const factor = selectedDevice.calibrationFactors?.[idx] ?? 197.85;
+                    const capacity = label?.capacity ? `${label.capacity}g` : "1000g";
+                    const weeklyLimit = label?.weeklyLimit ? `${label.weeklyLimit}g` : "200g";
+
+                    return (
                       <div
                         key={idx}
-                        className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800/80 text-center relative group"
+                        className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800/80 space-y-2 relative group"
                       >
-                        <p className="text-[11px] font-mono text-zinc-500">Scale #{idx + 1}</p>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono text-zinc-500">Channel #{idx + 1}</span>
+                          <span className="font-bold text-zinc-900 dark:text-white truncate max-w-[120px]">
+                            {scaleName}
+                          </span>
+                        </div>
 
-                        {editingCal === idx ? (
-                          <div className="mt-1 flex items-center justify-center gap-1">
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={calValue}
-                              onChange={(e) => setCalValue(e.target.value)}
-                              className="w-20 px-1.5 py-0.5 text-xs rounded bg-white dark:bg-zinc-900 border border-zinc-900 dark:border-white text-center font-mono focus:outline-none"
-                            />
-                            <button
-                              onClick={() => handleSaveCalibration(idx)}
-                              className="px-1.5 py-0.5 rounded bg-zinc-900 text-white dark:bg-white dark:text-black text-[10px] font-bold cursor-pointer"
-                            >
-                              Save
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-center gap-1.5 mt-1">
-                            <p className="text-sm font-bold text-zinc-900 dark:text-white font-mono">
-                              {Number(factor).toFixed(2)}
-                            </p>
-                            <button
-                              onClick={() => {
-                                setEditingCal(idx);
-                                setCalValue(String(factor));
-                              }}
-                              className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition cursor-pointer"
-                              title="Edit calibration"
-                            >
-                              <Edit2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                        )}
+                        <div className="flex justify-between text-[11px] text-zinc-500 font-mono">
+                          <span>Cap: {capacity}</span>
+                          <span>Limit: {weeklyLimit}</span>
+                        </div>
+
+                        <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 flex items-center justify-between text-xs font-mono">
+                          <span className="text-[11px] text-zinc-400">Cal Factor:</span>
+                          {editingCal === idx ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={calValue}
+                                onChange={(e) => setCalValue(e.target.value)}
+                                className="w-16 px-1 py-0.5 text-xs rounded bg-white dark:bg-zinc-900 border border-zinc-900 dark:border-white text-center font-mono focus:outline-none"
+                              />
+                              <button
+                                onClick={() => handleSaveCalibration(idx)}
+                                className="px-1.5 py-0.5 rounded bg-zinc-900 text-white dark:bg-white dark:text-black text-[10px] font-bold cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-zinc-900 dark:text-white">
+                                {Number(factor).toFixed(2)}
+                              </span>
+                              <button
+                                onClick={() => {
+                                  setEditingCal(idx);
+                                  setCalValue(String(factor));
+                                }}
+                                className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition cursor-pointer"
+                                title="Edit calibration factor"
+                              >
+                                <Edit2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )
-                  )}
+                    );
+                  })}
                 </div>
               </div>
             </>

@@ -1,10 +1,18 @@
+export interface DeviceScaleLabel {
+  name: string;
+  capacity?: number;
+  weeklyLimit?: number;
+}
+
 export interface DeviceItem {
   deviceId: string;
   userId?: string | null;
   deviceName?: string;
   isPaired: boolean;
+  isOnline: boolean;
   firmwareVersion?: string;
   scaleCount: number;
+  labels: DeviceScaleLabel[];
   lastSeen?: string;
   wifiSsid?: string;
   ipAddress?: string;
@@ -42,7 +50,7 @@ export interface ActivityEventItem {
   id: string;
   deviceId: string;
   timestamp: string;
-  eventType: "presence" | "kitchen_entered" | "kitchen_vacated" | "weight_change" | "tare_event" | "alert";
+  eventType: "presence" | "kitchen_entered" | "kitchen_vacated" | "weight_change" | "tare_event" | "alert" | string;
   sensorIndex?: number;
   materialName?: string;
   weightDelta?: number;
@@ -66,4 +74,3 @@ export interface DynamoScanResult {
   lastEvaluatedKey?: Record<string, any>;
   isMockData: boolean;
 }
-

@@ -63,7 +63,8 @@ export default function DashboardPage() {
     <PageContainer
       title="Smart Kitchen Intelligence Dashboard"
       subtitle="Real-time telemetry and system operations across Node A, Node B, and AWS Backend"
-      initialStats={statsSnapshot}
+      showStatsRibbon={true}
+      initialStats={loading ? null : statsSnapshot}
     >
       {process.env.NEXT_PUBLIC_AWS_CONFIGURED !== "true" && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center justify-between">
