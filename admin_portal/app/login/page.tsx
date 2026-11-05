@@ -248,12 +248,26 @@ export default function LoginPage() {
               <div className="flex justify-center my-3">
                 <Turnstile
                   siteKey={siteKey}
-                  onSuccess={(token) => setTurnstileToken(token)}
+                  onSuccess={(token) => {
+                    setTurnstileToken(token);
+                    setError(null);
+                  }}
                   onExpire={() => setTurnstileToken(null)}
-                  onError={() => setError("Security challenge failed. Please refresh the page.")}
+                  onError={(err) => {
+                    const code = typeof err === "string" ? err : (err as any)?.message || "";
+                    if (code.includes("110200") || code.includes("110100") || code.includes("110110")) {
+                      setError(`Security challenge domain error (${code}): This deployment domain is not registered in your Cloudflare Turnstile allowed domains.`);
+                    } else if (code) {
+                      setError(`Security challenge failed (Code: ${code}). Please verify your Cloudflare Turnstile domain settings.`);
+                    } else {
+                      setError("Security challenge failed. Please verify that this deployment domain is added to your Cloudflare Turnstile widget settings.");
+                    }
+                  }}
                   options={{
                     theme: "light",
                     size: "normal",
+                    retry: "auto",
+                    refreshExpired: "auto",
                   }}
                 />
               </div>
