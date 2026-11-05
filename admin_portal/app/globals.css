@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
-    --bg-base: #ffffff;
+    --bg-base: #fafafa;
     --bg-surface: #ffffff;
     --bg-elevated: #f4f4f5;
     --border-color: #e4e4e7;
