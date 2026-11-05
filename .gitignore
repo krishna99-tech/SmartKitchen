@@ -6,3 +6,8 @@ aws/package-lock.json
 wifible/
 esp32codes/main_ble/KitchenOS_main.zip
 esp32codes/main_ble/KitchenOS_main.bin
+*node_modules
+
+# Ignore admin portal on main branch (maintained on admin-portal branch)
+admin_portal/
+vercel.json
