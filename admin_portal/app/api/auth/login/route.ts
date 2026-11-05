@@ -12,7 +12,7 @@ import { cookies } from "next/headers";
 const COOKIE_NAME = "kitchenos_admin_session";
 
 async function verifyTurnstileToken(token: string, clientIp?: string): Promise<{ success: boolean; error?: string }> {
-  const secretKey = process.env.TURNSTILE_SECRET_KEY;
+  const secretKey = process.env.TURNSTILE_SECRET_KEY?.trim();
   // If secret key is not configured in local environment, allow pass-through
   if (!secretKey) {
     return { success: true };
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     }
 
     // Verify Cloudflare Turnstile token if secret key is configured
-    if (process.env.TURNSTILE_SECRET_KEY) {
+    if (process.env.TURNSTILE_SECRET_KEY?.trim()) {
       if (!turnstileToken) {
         return NextResponse.json(
           { error: "Please complete the security verification challenge before signing in." },
