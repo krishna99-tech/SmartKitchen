@@ -33,6 +33,14 @@ export interface InventoryItem {
   lastUpdated: string;
   status: "NORMAL" | "LOW_STOCK" | "EMPTY" | "OVERLOAD";
   category?: string;
+  consumedToday?: number;
+  consumedYesterday?: number;
+  consumedThisWeek?: number;
+  weeklyLimit?: number;
+  weeklyPercent?: number;
+  dailyHistory?: Record<string, number>;
+  lastConsumedAmount?: number;
+  lastConsumedAt?: string | number;
 }
 
 export interface CognitoUserItem {

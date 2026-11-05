@@ -39,6 +39,14 @@ function normalizeInventory(raw: any, index: number): InventoryItem {
     lastUpdated: lastUpdatedStr,
     status,
     category: raw.category || "Pantry Spices",
+    consumedToday: typeof raw.consumedToday === "number" ? raw.consumedToday : 0,
+    consumedYesterday: typeof raw.consumedYesterday === "number" ? raw.consumedYesterday : 0,
+    consumedThisWeek: typeof raw.consumedThisWeek === "number" ? raw.consumedThisWeek : 0,
+    weeklyLimit: typeof raw.weeklyLimit === "number" ? raw.weeklyLimit : 200,
+    weeklyPercent: typeof raw.weeklyPercent === "number" ? raw.weeklyPercent : 0,
+    dailyHistory: typeof raw.dailyHistory === "object" && raw.dailyHistory !== null ? raw.dailyHistory : {},
+    lastConsumedAmount: typeof raw.lastConsumedAmount === "number" ? raw.lastConsumedAmount : undefined,
+    lastConsumedAt: raw.lastConsumedAt,
   };
 }
 
