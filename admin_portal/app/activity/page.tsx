@@ -32,8 +32,7 @@ import {
   Cpu,
   Trash2,
   X,
-  SlidersHorizontal,
-  Flame
+  SlidersHorizontal
 } from "lucide-react";
 
 export default function ActivityPage() {
@@ -86,7 +85,7 @@ export default function ActivityPage() {
   const deviceList = useMemo(() => {
     const map = new Map<string, { id: string; eventCount: number; name?: string }>();
 
-    // Seed with known fleet devices
+    // Seed with all known fleet devices from KitchenOS_Devices
     devices.forEach((d) => {
       map.set(d.deviceId, { id: d.deviceId, eventCount: 0, name: d.deviceName });
     });
@@ -103,15 +102,62 @@ export default function ActivityPage() {
     return Array.from(map.values()).sort((a, b) => b.eventCount - a.eventCount);
   }, [devices, events]);
 
-  // Derive materials available for the currently selected device (or all devices)
+  // Combine configured materials from KitchenOS_Devices with any materials recorded in KitchenOS_Activity
+  const deviceMaterialsMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+
+    devices.forEach((d) => {
+      const mats = (d.labels || []).map((l) => l.name.trim()).filter(Boolean);
+      map.set(d.deviceId, mats);
+    });
+
+    events.forEach((e) => {
+      const devId = e.deviceId || "Unknown";
+      const mat = (e.materialName || (e as any).material || "").trim();
+      if (devId && mat) {
+        if (!map.has(devId)) map.set(devId, []);
+        const list = map.get(devId)!;
+        if (!list.includes(mat)) list.push(mat);
+      }
+    });
+
+    return map;
+  }, [devices, events]);
+
+  // Dynamically compute the materials that belong to the currently selected device
+  const displayMaterials = useMemo(() => {
+    if (selectedDevice !== "ALL") {
+      const list = deviceMaterialsMap.get(selectedDevice) || [];
+      return Array.from(new Set(list)).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    }
+
+    // All Devices: collect all unique materials across all devices
+    const allMats = new Set<string>();
+    deviceMaterialsMap.forEach((mats) => {
+      mats.forEach((m) => allMats.add(m));
+    });
+    events.forEach((e) => {
+      const mat = (e.materialName || (e as any).material || "").trim();
+      if (mat) allMats.add(mat);
+    });
+    return Array.from(allMats).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [selectedDevice, deviceMaterialsMap, events]);
+
+  // Events scoped strictly to the selected device
   const scopedEvents = useMemo(() => {
     if (selectedDevice === "ALL") return events;
     return events.filter((e) => e.deviceId === selectedDevice);
   }, [events, selectedDevice]);
 
+  // Material stats seeded with all materials configured for the active device
   const materialStats = useMemo(() => {
     const stats: Record<string, { count: number; totalConsumed: number; totalRefilled: number }> = {};
     
+    // Seed with all materials configured for this device so (0) shows if no logs yet
+    displayMaterials.forEach((m) => {
+      stats[m] = { count: 0, totalConsumed: 0, totalRefilled: 0 };
+    });
+
     scopedEvents.forEach((e) => {
       const mat = (e.materialName || (e as any).material || "").trim();
       if (!mat) return;
@@ -131,9 +177,7 @@ export default function ActivityPage() {
     });
 
     return stats;
-  }, [scopedEvents]);
-
-  const uniqueMaterials = useMemo(() => Object.keys(materialStats).sort(), [materialStats]);
+  }, [displayMaterials, scopedEvents]);
 
   // Overall metrics based on device-scoped events
   const totalConsumptionEvents = scopedEvents.filter((e) => {
@@ -210,6 +254,20 @@ export default function ActivityPage() {
     return grouped;
   }, [filteredEvents]);
 
+  // Device selection change handler that safely adjusts material filter
+  function handleDeviceChange(newDevice: string) {
+    setSelectedDevice(newDevice);
+    setCurrentPage(1);
+
+    if (newDevice !== "ALL") {
+      const matsForDev = deviceMaterialsMap.get(newDevice) || [];
+      // If current material is not on the newly selected device, reset material to ALL
+      if (selectedMaterial !== "ALL" && selectedMaterial !== "SYSTEM" && !matsForDev.includes(selectedMaterial)) {
+        setSelectedMaterial("ALL");
+      }
+    }
+  }
+
   // Confirmation Handler: Single Event Deletion
   function requestDeleteEvent(evt: ActivityEventItem) {
     if (!evt.rawTimestamp) {
@@ -275,7 +333,7 @@ export default function ActivityPage() {
           <strong className="text-rose-600 dark:text-rose-400 font-bold">
             {itemsToDelete.length} activity records
           </strong>{" "}
-          from DynamoDB KitchenOS_Activity that match your active filter settings.
+          from DynamoDB KitchenOS_Activity matching your active filter settings.
         </span>
       ),
       confirmText: `Purge ${itemsToDelete.length} Records`,
@@ -408,10 +466,10 @@ export default function ActivityPage() {
           <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 shadow-xs flex items-center justify-between">
             <div>
               <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                Materials Tracked
+                Materials Configured
               </p>
               <p className="text-xl font-extrabold text-zinc-900 dark:text-white mt-1">
-                {uniqueMaterials.length} Items
+                {displayMaterials.length} Items {selectedDevice !== "ALL" && `(on device)`}
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300">
@@ -448,7 +506,7 @@ export default function ActivityPage() {
           </div>
         </div>
 
-        {/* Dual Filter Section: Device Filter + Material Filter */}
+        {/* Dual Quick Selector Section: Device Quick Chips + Material Quick Chips */}
         <div className="space-y-3">
           {/* 1. Device Filter Quick Selector */}
           <div className="rounded-2xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 p-4 space-y-2.5 shadow-xs">
@@ -459,11 +517,7 @@ export default function ActivityPage() {
               </div>
               {selectedDevice !== "ALL" && (
                 <button
-                  onClick={() => {
-                    setSelectedDevice("ALL");
-                    setSelectedMaterial("ALL");
-                    setCurrentPage(1);
-                  }}
+                  onClick={() => handleDeviceChange("ALL")}
                   className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-white underline cursor-pointer"
                 >
                   Clear device filter
@@ -473,10 +527,7 @@ export default function ActivityPage() {
 
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none flex-wrap">
               <button
-                onClick={() => {
-                  setSelectedDevice("ALL");
-                  setCurrentPage(1);
-                }}
+                onClick={() => handleDeviceChange("ALL")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                   selectedDevice === "ALL"
                     ? "bg-zinc-900 text-white dark:bg-white dark:text-black shadow-xs"
@@ -492,11 +543,7 @@ export default function ActivityPage() {
                 return (
                   <button
                     key={dev.id}
-                    onClick={() => {
-                      setSelectedDevice(isSelected ? "ALL" : dev.id);
-                      setSelectedMaterial("ALL");
-                      setCurrentPage(1);
-                    }}
+                    onClick={() => handleDeviceChange(isSelected ? "ALL" : dev.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-mono font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                       isSelected
                         ? "bg-zinc-900 text-white dark:bg-white dark:text-black shadow-xs"
@@ -512,13 +559,15 @@ export default function ActivityPage() {
             </div>
           </div>
 
-          {/* 2. Material Filter Quick Selector */}
+          {/* 2. Material Filter Quick Selector (Strictly Scoped to Selected Device) */}
           <div className="rounded-2xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 p-4 space-y-2.5 shadow-xs">
             <div className="flex items-center justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-300">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-zinc-500" />
                 <span>
-                  Filter by Material {selectedDevice !== "ALL" ? `(on ${selectedDevice}):` : ":"}
+                  {selectedDevice !== "ALL"
+                    ? `Materials Configured on ${selectedDevice}:`
+                    : "Filter by Material across All Devices:"}
                 </span>
               </div>
               {selectedMaterial !== "ALL" && (
@@ -550,7 +599,7 @@ export default function ActivityPage() {
                 <span className="text-[10px] opacity-75 font-mono">({scopedEvents.length})</span>
               </button>
 
-              {uniqueMaterials.map((mat) => {
+              {displayMaterials.map((mat) => {
                 const count = materialStats[mat]?.count || 0;
                 const isSelected = selectedMaterial.toLowerCase() === mat.toLowerCase();
                 return (
@@ -591,14 +640,15 @@ export default function ActivityPage() {
           </div>
         </div>
 
-        {/* Search, Action Type Filter & Active Filter Pill Bar */}
+        {/* Search, Device Dropdown, Material Dropdown & Action Type Dropdown */}
         <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row gap-3 justify-between items-center">
-            <div className="relative w-full sm:w-96">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+            {/* Search Input */}
+            <div className="relative md:col-span-4">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search by device ID, material name, details..."
+                placeholder="Search details, device, material..."
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -608,25 +658,62 @@ export default function ActivityPage() {
               />
             </div>
 
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <Filter className="w-4 h-4 text-zinc-400 shrink-0" />
-                <select
-                  value={filterType}
-                  onChange={(e) => {
-                    setFilterType(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="w-full sm:w-auto px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition cursor-pointer shadow-xs"
-                >
-                  <option value="ALL">All Event Types</option>
-                  <option value="consumption">Consumption (Dispensed)</option>
-                  <option value="refill">Refill / Added</option>
-                  <option value="tare">Tare / Scale Zeroed</option>
-                  <option value="presence">Kitchen PIR Presence</option>
-                  <option value="alert">Alerts</option>
-                </select>
-              </div>
+            {/* Device Dropdown */}
+            <div className="relative md:col-span-3">
+              <select
+                value={selectedDevice}
+                onChange={(e) => handleDeviceChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition cursor-pointer shadow-xs font-mono"
+              >
+                <option value="ALL">All Hardware Devices ({events.length})</option>
+                {deviceList.map((dev) => (
+                  <option key={dev.id} value={dev.id}>
+                    {dev.id} ({dev.eventCount} logs)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Material Dropdown (Dynamic based on Selected Device) */}
+            <div className="relative md:col-span-3">
+              <select
+                value={selectedMaterial}
+                onChange={(e) => {
+                  setSelectedMaterial(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition cursor-pointer shadow-xs"
+              >
+                <option value="ALL">All Materials ({scopedEvents.length})</option>
+                {displayMaterials.map((mat) => {
+                  const count = materialStats[mat]?.count || 0;
+                  return (
+                    <option key={mat} value={mat}>
+                      {mat} ({count} logs)
+                    </option>
+                  );
+                })}
+                <option value="SYSTEM">PIR Sensor & Presence</option>
+              </select>
+            </div>
+
+            {/* Event Type Dropdown */}
+            <div className="relative md:col-span-2">
+              <select
+                value={filterType}
+                onChange={(e) => {
+                  setFilterType(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition cursor-pointer shadow-xs"
+              >
+                <option value="ALL">All Event Types</option>
+                <option value="consumption">Consumption (Dispensed)</option>
+                <option value="refill">Refill / Added</option>
+                <option value="tare">Tare / Scale Zeroed</option>
+                <option value="presence">Kitchen PIR Presence</option>
+                <option value="alert">Alerts</option>
+              </select>
             </div>
           </div>
 
@@ -637,7 +724,7 @@ export default function ActivityPage() {
               {selectedDevice !== "ALL" && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px] border border-zinc-200 dark:border-zinc-700">
                   Device: {selectedDevice}
-                  <button onClick={() => setSelectedDevice("ALL")} className="hover:text-rose-500 cursor-pointer">
+                  <button onClick={() => handleDeviceChange("ALL")} className="hover:text-rose-500 cursor-pointer">
                     <X className="w-3 h-3" />
                   </button>
                 </span>
@@ -668,7 +755,7 @@ export default function ActivityPage() {
               )}
               <button
                 onClick={() => {
-                  setSelectedDevice("ALL");
+                  handleDeviceChange("ALL");
                   setSelectedMaterial("ALL");
                   setFilterType("ALL");
                   setSearch("");
@@ -697,7 +784,9 @@ export default function ActivityPage() {
                   No activity found matching the selected device, material, and event filters
                 </p>
                 <p className="text-[11px]">
-                  Try clearing device or material filters to see all available events.
+                  {selectedDevice !== "ALL"
+                    ? `Device ${selectedDevice} is configured, but has not logged telemetry events matching this filter yet.`
+                    : "Try clearing device or material filters to see all available events."}
                 </p>
               </div>
             ) : (
