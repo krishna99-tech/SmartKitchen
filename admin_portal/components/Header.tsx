@@ -3,6 +3,7 @@
 import { Cloud, CloudOff, RefreshCw, Menu } from "lucide-react";
 import { useState, useEffect } from "react";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationPopover } from "./NotificationPopover";
 import { useNav } from "./NavContext";
 
 interface HeaderProps {
@@ -78,6 +79,9 @@ export default function Header({ title, subtitle, isConnected, actions }: Header
             <span className="hidden md:inline">Keys Required</span>
           </div>
         )}
+
+        {/* System Notifications Popover */}
+        <NotificationPopover />
 
         {/* Theme Toggle (Light / Dark) */}
         <ThemeToggle />

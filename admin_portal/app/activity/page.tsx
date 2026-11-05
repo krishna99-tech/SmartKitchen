@@ -7,7 +7,8 @@ import { Pagination } from "@/components/Pagination";
 import { 
   getActivityEvents, 
   deleteActivityEvent, 
-  deleteMultipleActivityEvents 
+  deleteMultipleActivityEvents,
+  getActivityDeviceCounts 
 } from "@/lib/actions/activity";
 import { getDevices } from "@/lib/actions/devices";
 import { ActivityEventItem, DeviceItem } from "@/lib/types";
@@ -38,6 +39,7 @@ import {
 export default function ActivityPage() {
   const [events, setEvents] = useState<ActivityEventItem[]>([]);
   const [devices, setDevices] = useState<DeviceItem[]>([]);
+  const [deviceCounts, setDeviceCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedDevice, setSelectedDevice] = useState<string>("ALL");
@@ -65,15 +67,19 @@ export default function ActivityPage() {
     loadData();
   }, []);
 
-  async function loadData() {
+  async function loadData(deviceToLoad: string = selectedDevice) {
     setLoading(true);
     try {
-      const [actRes, devRes] = await Promise.all([
-        getActivityEvents(),
+      const [actRes, devRes, countsRes] = await Promise.all([
+        getActivityEvents(deviceToLoad),
         getDevices(),
+        getActivityDeviceCounts(),
       ]);
       setEvents(actRes.events || []);
       setDevices(devRes.devices || []);
+      if (countsRes) {
+        setDeviceCounts(countsRes);
+      }
     } catch (e) {
       console.error("Failed to load activity and devices:", e);
     } finally {
@@ -81,26 +87,33 @@ export default function ActivityPage() {
     }
   }
 
-  // Derive distinct devices list from both fleet records and logged telemetry
+  // Derive distinct devices list with REAL live DynamoDB event counts
   const deviceList = useMemo(() => {
     const map = new Map<string, { id: string; eventCount: number; name?: string }>();
 
-    // Seed with all known fleet devices from KitchenOS_Devices
+    // Seed with all known fleet devices from KitchenOS_Devices using live counts
     devices.forEach((d) => {
-      map.set(d.deviceId, { id: d.deviceId, eventCount: 0, name: d.deviceName });
+      const count = deviceCounts[d.deviceId] !== undefined 
+        ? deviceCounts[d.deviceId] 
+        : events.filter(e => e.deviceId === d.deviceId).length;
+      map.set(d.deviceId, { id: d.deviceId, eventCount: count, name: d.deviceName });
     });
 
-    // Populate event counts from events
+    // Populate extra devices observed in events
     events.forEach((e) => {
       const devId = e.deviceId || "Unknown";
       if (!map.has(devId)) {
-        map.set(devId, { id: devId, eventCount: 0 });
+        map.set(devId, { id: devId, eventCount: 1 });
       }
-      map.get(devId)!.eventCount += 1;
     });
 
     return Array.from(map.values()).sort((a, b) => b.eventCount - a.eventCount);
-  }, [devices, events]);
+  }, [devices, events, deviceCounts]);
+
+  const totalAllDeviceEvents = useMemo(() => {
+    const sum = Object.values(deviceCounts).reduce((a, b) => a + b, 0);
+    return sum > 0 ? sum : events.length;
+  }, [deviceCounts, events]);
 
   // Combine configured materials from KitchenOS_Devices with any materials recorded in KitchenOS_Activity
   const deviceMaterialsMap = useMemo(() => {
@@ -254,7 +267,7 @@ export default function ActivityPage() {
     return grouped;
   }, [filteredEvents]);
 
-  // Device selection change handler that safely adjusts material filter
+  // Device selection change handler that triggers a live query for the selected device
   function handleDeviceChange(newDevice: string) {
     setSelectedDevice(newDevice);
     setCurrentPage(1);
@@ -266,6 +279,9 @@ export default function ActivityPage() {
         setSelectedMaterial("ALL");
       }
     }
+
+    // Trigger a live DynamoDB QueryCommand for the selected device partition!
+    loadData(newDevice);
   }
 
   // Confirmation Handler: Single Event Deletion
@@ -436,7 +452,7 @@ export default function ActivityPage() {
 
           {/* Refresh Button */}
           <button
-            onClick={loadData}
+            onClick={() => loadData()}
             disabled={loading}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-semibold hover:opacity-90 transition cursor-pointer"
           >
@@ -520,7 +536,7 @@ export default function ActivityPage() {
                 onChange={(e) => handleDeviceChange(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white transition cursor-pointer shadow-xs"
               >
-                <option value="ALL">All Hardware Devices ({events.length})</option>
+                <option value="ALL">All Hardware Devices ({totalAllDeviceEvents})</option>
                 {deviceList.map((dev) => (
                   <option key={dev.id} value={dev.id}>
                     {dev.id} ({dev.eventCount} logs)
