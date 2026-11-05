@@ -11,6 +11,41 @@ import { cookies } from "next/headers";
 
 const COOKIE_NAME = "kitchenos_admin_session";
 
+async function verifyTurnstileToken(token: string, clientIp?: string): Promise<{ success: boolean; error?: string }> {
+  const secretKey = process.env.TURNSTILE_SECRET_KEY;
+  // If secret key is not configured in local environment, allow pass-through
+  if (!secretKey) {
+    return { success: true };
+  }
+
+  try {
+    const formData = new URLSearchParams();
+    formData.append("secret", secretKey);
+    formData.append("response", token);
+    if (clientIp) {
+      formData.append("remoteip", clientIp);
+    }
+
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await res.json();
+    if (!data.success) {
+      return { 
+        success: false, 
+        error: "Bot challenge verification failed. Please refresh and try again." 
+      };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("Cloudflare Turnstile verification error:", err);
+    return { success: false, error: "Security challenge verification timed out." };
+  }
+}
+
 function parseJwtClaims(token: string): Record<string, any> {
   try {
     const parts = token.split(".");
@@ -29,12 +64,31 @@ export async function POST(request: Request) {
     const body = await request.json();
     const email = (body.email || "").trim();
     const password = (body.password || "").trim();
+    const turnstileToken = (body.turnstileToken || "").trim();
 
     if (!email || !password) {
       return NextResponse.json(
         { error: "Please enter both your email address and password." },
         { status: 400 }
       );
+    }
+
+    // Verify Cloudflare Turnstile token if secret key is configured
+    if (process.env.TURNSTILE_SECRET_KEY) {
+      if (!turnstileToken) {
+        return NextResponse.json(
+          { error: "Please complete the security verification challenge before signing in." },
+          { status: 400 }
+        );
+      }
+      const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+      const turnstileCheck = await verifyTurnstileToken(turnstileToken, clientIp);
+      if (!turnstileCheck.success) {
+        return NextResponse.json(
+          { error: turnstileCheck.error || "Security verification failed. Please try again." },
+          { status: 403 }
+        );
+      }
     }
 
     if (!isAwsConfigured || !COGNITO_CONFIG.USER_POOL_ID || !COGNITO_CONFIG.CLIENT_ID) {
@@ -159,7 +213,7 @@ export async function POST(request: Request) {
       maxAge: 60 * 60 * 24, // 24 hours
     });
 
-    return NextResponse.json({ success: true, redirect: "/" });
+    return NextResponse.json({ success: true, redirect: "/overview" });
   } catch (err: any) {
     console.error("Unhandled login API error:", err);
     return NextResponse.json(
