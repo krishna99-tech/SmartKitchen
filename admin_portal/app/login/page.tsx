@@ -25,6 +25,21 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const togglePasswordVisibility = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const input = document.getElementById("admin-password-input") as HTMLInputElement | null;
+    if (input) {
+      const willShow = input.type === "password";
+      input.type = willShow ? "text" : "password";
+      setShowPassword(willShow);
+    } else {
+      setShowPassword((prev) => !prev);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -40,14 +55,10 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!res.ok || data.error) {
-        if (res.status === 403) {
-          router.push("/403");
-          return;
-        }
-        setError(data.error || "Authentication failed.");
+        setError(data.error || "Authentication failed. Please verify credentials.");
       } else {
-        router.push("/");
-        router.refresh();
+        // Full window navigation ensures the newly set session cookie is immediately sent
+        window.location.href = data.redirect || "/";
       }
     } catch (err: any) {
       setError("Network or server connection error: " + err.message);
@@ -168,16 +179,14 @@ export default function LoginPage() {
             {/* Password Input with Eye / EyeOff Icon Toggle */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-zinc-700">
+                <label htmlFor="admin-password-input" className="block text-xs font-bold text-zinc-700">
                   Password
                 </label>
                 <button
                   type="button"
+                  data-password-toggle="true"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setShowPassword((prev) => !prev);
-                  }}
+                  onClick={togglePasswordVisibility}
                   className="text-xs font-semibold text-orange-600 hover:text-orange-700 flex items-center gap-1.5 transition select-none cursor-pointer"
                 >
                   {showPassword ? (
@@ -197,6 +206,7 @@ export default function LoginPage() {
               <div className="relative flex items-center">
                 <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 pointer-events-none z-10" />
                 <input
+                  id="admin-password-input"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -206,20 +216,17 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
+                  data-password-toggle="true"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setShowPassword((prev) => !prev);
-                  }}
-                  className="absolute right-3 p-1.5 rounded-lg text-zinc-400 hover:text-orange-600 hover:bg-orange-50 transition z-20 cursor-pointer flex items-center justify-center"
+                  onClick={togglePasswordVisibility}
+                  className="absolute right-3 p-2 rounded-lg text-zinc-500 hover:text-orange-600 hover:bg-orange-50 active:scale-95 transition z-30 cursor-pointer flex items-center justify-center"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   title={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4 text-orange-600" />
                   ) : (
-                    <Eye className="w-4 h-4 text-zinc-400" />
+                    <Eye className="w-4 h-4 text-zinc-500" />
                   )}
                 </button>
               </div>
