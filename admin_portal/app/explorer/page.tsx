@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import PageContainer from "@/components/PageContainer";
 import { Badge } from "@/components/Badge";
 import { JsonModal } from "@/components/JsonModal";
+import { Pagination } from "@/components/Pagination";
 import { scanDynamoTable, saveDynamoItem, deleteDynamoItem } from "@/lib/actions/explorer";
 import { TABLE_NAMES } from "@/lib/aws";
 import { 
@@ -33,6 +34,8 @@ export default function DynamoExplorerPage() {
   const [isNewItemModal, setIsNewItemModal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     loadTable(selectedTable);
@@ -84,6 +87,11 @@ export default function DynamoExplorerPage() {
     JSON.stringify(item).toLowerCase().includes(search.toLowerCase())
   );
 
+  const paginatedItems = filteredItems.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
   return (
     <PageContainer
       title="Direct DynamoDB Data Explorer"
@@ -113,7 +121,10 @@ export default function DynamoExplorerPage() {
             <Database className="w-4 h-4 text-zinc-500" />
             <select
               value={selectedTable}
-              onChange={(e) => setSelectedTable(e.target.value)}
+              onChange={(e) => {
+                setSelectedTable(e.target.value);
+                setCurrentPage(1);
+              }}
               className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white font-medium focus:outline-none focus:border-zinc-900 dark:focus:border-white transition shadow-sm cursor-pointer"
             >
               {TABLES.map((t) => (
@@ -140,7 +151,10 @@ export default function DynamoExplorerPage() {
                 type="text"
                 placeholder="Search raw attributes..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition shadow-sm"
               />
             </div>
@@ -195,7 +209,7 @@ export default function DynamoExplorerPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredItems.map((item, idx) => {
+                  paginatedItems.map((item, idx) => {
                     const primaryKey = item.deviceId || item.userId || item.id || `Item #${idx + 1}`;
                     return (
                       <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
@@ -233,6 +247,18 @@ export default function DynamoExplorerPage() {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredItems.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            pageSizeOptions={[5, 10, 25, 50]}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+          />
         </div>
       </div>
 

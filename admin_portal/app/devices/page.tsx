@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import PageContainer from "@/components/PageContainer";
 import { Badge } from "@/components/Badge";
+import { Pagination } from "@/components/Pagination";
 import { getDevices, sendDeviceCommand, unpairDevice, updateCalibrationFactor } from "@/lib/actions/devices";
 import { DeviceItem } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
@@ -29,6 +30,8 @@ export default function DevicesPage() {
   const [search, setSearch] = useState("");
   const [editingCal, setEditingCal] = useState<number | null>(null);
   const [calValue, setCalValue] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   useEffect(() => {
     loadDevices();
@@ -91,6 +94,11 @@ export default function DevicesPage() {
     d.deviceId.toLowerCase().includes(search.toLowerCase()) ||
     (d.deviceName || "").toLowerCase().includes(search.toLowerCase()) ||
     (d.userId || "").toLowerCase().includes(search.toLowerCase())
+  );
+
+  const paginatedDevices = filteredDevices.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
   );
 
   return (

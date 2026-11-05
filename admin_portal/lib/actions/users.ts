@@ -6,7 +6,8 @@ import {
   AdminEnableUserCommand,
   AdminAddUserToGroupCommand,
   AdminRemoveUserFromGroupCommand,
-  AdminListGroupsForUserCommand
+  AdminListGroupsForUserCommand,
+  AdminDeleteUserCommand
 } from "@aws-sdk/client-cognito-identity-provider";
 import { cognitoClient, isAwsConfigured, COGNITO_CONFIG } from "../aws";
 import { CognitoUserItem } from "../types";
@@ -109,5 +110,23 @@ export async function toggleUserGroup(username: string, groupName: "Admins" | "P
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message };
+  }
+}
+
+export async function deleteUser(username: string): Promise<{ success: boolean; error?: string }> {
+  if (!isAwsConfigured || !COGNITO_CONFIG.USER_POOL_ID) {
+    return { success: false, error: "Cognito User Pool not configured." };
+  }
+
+  try {
+    await cognitoClient.send(new AdminDeleteUserCommand({
+      UserPoolId: COGNITO_CONFIG.USER_POOL_ID,
+      Username: username,
+    }));
+    revalidatePath("/users");
+    return { success: true };
+  } catch (err: any) {
+    console.error("Failed to delete Cognito user:", err);
+    return { success: false, error: err.message || "Failed to delete user." };
   }
 }
