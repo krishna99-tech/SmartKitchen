@@ -58,6 +58,7 @@ export interface ActivityEventItem {
   id: string;
   deviceId: string;
   timestamp: string;
+  rawTimestamp?: number;
   eventType: "presence" | "kitchen_entered" | "kitchen_vacated" | "weight_change" | "tare_event" | "alert" | string;
   sensorIndex?: number;
   materialName?: string;
