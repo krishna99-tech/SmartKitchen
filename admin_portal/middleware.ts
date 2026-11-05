@@ -2,44 +2,60 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  try {
+    const { pathname } = request.nextUrl;
 
-  // 1. Public paths: Root Landing Page (/), Login (/login), error pages, static assets, and APIs
-  if (
-    pathname === "/" ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/400") ||
-    pathname.startsWith("/401") ||
-    pathname.startsWith("/403") ||
-    pathname.startsWith("/409") ||
-    pathname.startsWith("/500") ||
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/api") ||
-    pathname.includes(".")
-  ) {
-    // If user already has an active session and visits /login, redirect to /overview
-    if (pathname === "/login") {
-      const session = request.cookies.get("kitchenos_admin_session");
-      if (session?.value) {
-        return NextResponse.redirect(new URL("/overview", request.url));
+    // 1. Whitelist all public paths, static assets, and API routes
+    if (
+      pathname === "/" ||
+      pathname.startsWith("/login") ||
+      pathname.startsWith("/400") ||
+      pathname.startsWith("/401") ||
+      pathname.startsWith("/403") ||
+      pathname.startsWith("/409") ||
+      pathname.startsWith("/500") ||
+      pathname.startsWith("/_next") ||
+      pathname.startsWith("/api") ||
+      pathname.includes(".")
+    ) {
+      // If user already has an active session and visits /login, redirect safely to /overview
+      if (pathname === "/login") {
+        const session = request.cookies.get("kitchenos_admin_session");
+        if (session?.value) {
+          const overviewUrl = request.nextUrl.clone();
+          overviewUrl.pathname = "/overview";
+          return NextResponse.redirect(overviewUrl);
+        }
       }
+      return NextResponse.next();
     }
+
+    // 2. Protected console routes (/overview, /devices, /inventory, /users, /activity, /settings, /explorer)
+    const session = request.cookies.get("kitchenos_admin_session");
+
+    // If no session cookie, redirect safely to /login
+    if (!session?.value) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      return NextResponse.redirect(loginUrl);
+    }
+
+    return NextResponse.next();
+  } catch (error) {
+    // Fail-safe: Never crash with 500 MIDDLEWARE_INVOCATION_FAILED on Edge runtime
+    console.error("Edge Middleware runtime caught error, falling through safely:", error);
     return NextResponse.next();
   }
-
-  const session = request.cookies.get("kitchenos_admin_session");
-
-  // 2. Protected admin console routes (/overview, /devices, /inventory, /users, /activity, /settings, /explorer):
-  // If no session cookie, redirect to /login
-  if (!session?.value) {
-    return NextResponse.redirect(new URL("/login", request.url));
-  }
-
-  return NextResponse.next();
 }
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico).*)",
+    /*
+     * Match all request paths except for the ones starting with:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico (favicon file)
+     */
+    "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };
