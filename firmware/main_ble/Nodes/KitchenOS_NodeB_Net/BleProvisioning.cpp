@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include "CommsManager.h"
+#include "BuzzerManager.h"
 
 // ---- Config ----------------------------------------------------------------
 #define BUTTON_PIN        27      // active-low, wire button to GND this is for only for to updated the wifi creditionals
@@ -110,8 +111,9 @@ void handleProvisioningTasks() {
     String payload = "{\"ssid\":\"" + pendingSSID + "\"}";
     sendCommandToNodeA("ui", "wifi_connected", -1, payload);
 
-    // 3. Notify the app SUCCESS over BLE.
+    // 3. Notify the app SUCCESS over BLE & play confirmation chime.
     notifyStatus("SUCCESS");
+    startTone(TONE_CONFIRM);
     Serial.printf("[BLE-Prov] Credentials saved for '%s'. Displaying confirmation screen on Node A...\n", pendingSSID.c_str());
     
     // 4. Give Node A display & BLE stack time to show confirmation (4000ms) and flush to phone before restarting.

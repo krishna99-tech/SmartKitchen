@@ -34,7 +34,7 @@ void TaskButton(void* pvParameters) {
         sendCommandToNodeA("ui", "wake", -1, ""); // Wake Node A display
       } else if (millis() - pressTime > 3000) {
         Serial.println("Reset button held! Erasing config and resetting...");
-        startTone(4); // Tone 4: Factory reset confirmation audio
+        startTone(TONE_FACTORY_RESET); // Tone 3: Factory reset confirmation audio
         
         sendCommandToNodeA("factory_reset", "", -1, "");
         sendCommandToNodeA("ui", "UI_EVENT", -1, "{\"message\":\"RESETTING...\"}");

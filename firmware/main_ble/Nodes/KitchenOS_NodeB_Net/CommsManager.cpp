@@ -93,7 +93,7 @@ void TaskCommsB(void *pvParameters) {
               Serial.println("[CommsB] Enqueued relayed MQTT msg to " + String(topic));
             }
           } else if (type == "trigger_buzzer") {
-            int toneId = doc.containsKey("tone") ? doc["tone"].as<int>() : 7;
+            int toneId = doc.containsKey("tone") ? doc["tone"].as<int>() : TONE_LONG_ALERT;
             startTone(toneId);
             Serial.printf("[CommsB] Triggered Buzzer from Node A: Tone %d\n", toneId);
           } else if (type == "stop_buzzer") {

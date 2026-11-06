@@ -41,7 +41,7 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
 }
 
 void beepBuzzerTask(void* pvParameters) {
-  startTone(7); // Tone 7: Long duration alert sound (2500ms)
+  startTone(TONE_LONG_ALERT); // Tone 1: Long duration alert sound (2500ms)
   vTaskDelete(NULL);
 }
 
@@ -71,7 +71,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     if (action == "alert") {
       String altMsg = doc["message"] | "";
       if (altMsg.length() > 0 && altMsg != "clear") {
-        startTone(7); // Tone 7: Long duration alert sound (2500ms)
+        startTone(TONE_LONG_ALERT); // Tone 1: Long duration alert sound (2500ms)
       }
     }
   }

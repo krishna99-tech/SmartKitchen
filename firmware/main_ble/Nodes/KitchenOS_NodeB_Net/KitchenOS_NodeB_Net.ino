@@ -17,8 +17,10 @@ void setup() {
   // Print Buzzer Test helper instructions
   Serial.println("-------------------");
   Serial.println("SMART KITCHEN SCALE");
-  Serial.println("BUZZER TEST READY");
-  Serial.println("Enter 1 to 20 = Play tone");
+  Serial.println("BUZZER TEST READY (3 Tones)");
+  Serial.println("Enter 1 = Long Duration Alert");
+  Serial.println("Enter 2 = Confirm / Paired");
+  Serial.println("Enter 3 = Factory Reset");
   Serial.println("Enter 0 = Stop buzzer");
   Serial.println("-------------------");
 
