@@ -509,38 +509,54 @@ void drawSystemAlert(const char* message) {
   tft.fillScreen(COLOR_BG); 
   
   // Sleek, professional rounded card in dark slate
-  uint16_t cardBg = tft.color565(20, 26, 36);
-  uint16_t cardBorder = tft.color565(60, 80, 110);
-  tft.fillRoundRect(16, 20, 288, 200, 14, cardBg);
-  tft.drawRoundRect(16, 20, 288, 200, 14, cardBorder);
+  uint16_t cardBg = tft.color565(18, 24, 34);
+  uint16_t cardBorder = tft.color565(55, 75, 105);
+  tft.fillRoundRect(12, 14, 296, 212, 14, cardBg);
+  tft.drawRoundRect(12, 14, 296, 212, 14, cardBorder);
   
   // Reset / Restore Icon circle in amber/gold
-  uint16_t accentCol = tft.color565(240, 160, 40); // Amber Gold
-  tft.drawCircle(160, 60, 22, accentCol);
-  tft.drawCircle(160, 60, 21, accentCol);
-  tft.fillTriangle(178, 54, 186, 62, 178, 70, accentCol);
+  uint16_t accentCol = tft.color565(245, 165, 45); // Amber Gold
+  tft.drawCircle(160, 44, 18, accentCol);
+  tft.drawCircle(160, 44, 17, accentCol);
+  tft.fillTriangle(174, 38, 181, 45, 174, 52, accentCol);
 
-  tft.setFont(&FreeSansBold18pt7b);
+  // Title: FACTORY RESET
+  tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_WHITE);
-  
   const char* title = "FACTORY RESET";
   int16_t x1, y1; uint16_t w, h;
   tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 118);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 84);
   tft.print(title);
   
-  tft.setFont(&FreeSans12pt7b);
+  // Description Line 1
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(175, 190, 210));
+  const char* desc1 = "Erasing network & pairing data...";
+  tft.getTextBounds(desc1, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 118);
+  tft.print(desc1);
+
+  // Description Line 2
+  const char* desc2 = "Restoring original factory settings.";
+  tft.getTextBounds(desc2, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 142);
+  tft.print(desc2);
+
+  // Status Badge / Subtitle in Amber
+  tft.setFont(&FreeSansBold9pt7b);
   tft.setTextColor(accentCol);
-  const char* sub = "Restoring Defaults...";
+  const char* sub = "Clearing Storage...";
   tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 154);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 176);
   tft.print(sub);
 
+  // Bottom Restart Hint
   tft.setFont(&FreeSans9pt7b);
-  tft.setTextColor(tft.color565(160, 175, 195));
+  tft.setTextColor(tft.color565(130, 145, 165));
   const char* hint = "Device will restart in 2s";
   tft.getTextBounds(hint, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 190);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 206);
   tft.print(hint);
 }
 
