@@ -29,7 +29,6 @@ void buzzerOn(uint16_t frequency);
 void startTone(int id);
 void stopTone();
 void buzzerUpdate();
-void handleBuzzerSerial();
 bool isBuzzerPlaying();
 
 #endif // BUZZER_MANAGER_H

@@ -14,16 +14,6 @@ void setup() {
   pinMode(PIR_PIN, INPUT); // Initialize PIR Sensor
   Serial.println("KitchenOS Node B (Network & Gateway) Booting...");
 
-  // Print Buzzer Test helper instructions
-  Serial.println("-------------------");
-  Serial.println("SMART KITCHEN SCALE");
-  Serial.println("BUZZER TEST READY (3 Tones)");
-  Serial.println("Enter 1 = Long Duration Alert");
-  Serial.println("Enter 2 = Confirm / Paired");
-  Serial.println("Enter 3 = Factory Reset");
-  Serial.println("Enter 0 = Stop buzzer");
-  Serial.println("-------------------");
-
   // Generate reliable unique DEVICE_ID from hardware MAC
   uint64_t chipid = ESP.getEfuseMac(); 
   char macStr[13];
@@ -61,9 +51,8 @@ void loop() {
     handleProvisioningTasks();
   }
   
-  // Non-blocking PWM Buzzer pattern sequencer & Serial test command reader
+  // Non-blocking PWM Buzzer pattern sequencer
   buzzerUpdate();
-  handleBuzzerSerial();
   
   delay(5);
 }

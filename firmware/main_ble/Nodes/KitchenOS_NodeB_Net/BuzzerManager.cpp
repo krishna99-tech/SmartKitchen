@@ -123,19 +123,3 @@ void buzzerUpdate() {
     buzzerOn(patterns[currentTone - 1][stepIndex].frequency);
   }
 }
-
-void handleBuzzerSerial() {
-  if (Serial.available()) {
-    String cmd = Serial.readStringUntil('\n');
-    cmd.trim();
-
-    int id = cmd.toInt();
-    if (id == 0 && cmd == "0") {
-      stopTone();
-    } else if (id >= 1 && id <= 3) {
-      startTone(id);
-    } else if (cmd.length() > 0) {
-      Serial.println("[Buzzer] Invalid command! Enter 1-3 to play tone, or 0 to stop");
-    }
-  }
-}
