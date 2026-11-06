@@ -618,10 +618,7 @@ void TaskDisplay(void* pvParameters) {
     for (int i = 0; i < NUM_SCALES; i++) {
       localTared[i] = isTared[i];
       if (i >= enabledScales) continue;
-      String nStr = String(names[i]);
-      String defStr = "Sensor " + String(i);
-      bool isActive = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0);
-      if (isActive && !isTared[i]) { 
+      if (!isTared[i]) { 
         tared = false; 
       }
     }
@@ -760,15 +757,17 @@ void TaskDisplay(void* pvParameters) {
           tft.setFont(&FreeSans9pt7b);
           int yPos = 90;
           for (int i = 0; i < NUM_SCALES; i++) {
+            if (i >= enabledScales) continue;
             String nStr = String(names[i]);
             String defStr = "Sensor " + String(i);
-            bool isActive = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0);
-            if (isActive && !localTared[i]) {
+            bool isCustom = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0);
+            String displayName = isCustom ? nStr : ("Scale " + String(i + 1));
+            if (!localTared[i]) {
               tft.setCursor(20, yPos);
               tft.setTextColor(COLOR_ACCENT);
               tft.print("S"); tft.print(i + 1); tft.print(": ");
               tft.setTextColor(COLOR_ERROR);
-              tft.print(names[i]);
+              tft.print(displayName);
               yPos += 21;
             }
           }

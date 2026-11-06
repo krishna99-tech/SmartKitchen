@@ -73,5 +73,7 @@ extern int calibratingScaleIndex; // -1 = none, otherwise 0..NUM_SCALES‑1
 extern int taringScaleIndex;
 extern long calibration_raw_zero[NUM_SCALES]; // temporary zero reading during calibration
 extern bool calibrationActive[NUM_SCALES];
+extern bool preCalibWasTared[NUM_SCALES];
+extern long preCalibTareOffset[NUM_SCALES];
 
 #endif

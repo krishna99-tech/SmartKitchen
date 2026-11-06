@@ -277,6 +277,8 @@ void TaskCommsA(void *pvParameters) {
                 if (sIdx < 0 && action.length() > 12) sIdx = action.substring(12).toInt();
                 if (sIdx >= 0 && sIdx < activeScaleCount) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
+                  preCalibWasTared[sIdx] = isTared[sIdx];
+                  preCalibTareOffset[sIdx] = tareOffset[sIdx];
                   calibrationActive[sIdx] = true;
                   calibratingScaleIndex = sIdx;
                   xSemaphoreGive(stateMutex);
@@ -301,10 +303,10 @@ void TaskCommsA(void *pvParameters) {
                       snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "CALIBRATION ERROR");
                       snprintf(cloudAlertMessage, sizeof(cloudAlertMessage), "Scale %d: Amplifier Saturation", sIdx + 1);
                     } else {
-                      tareOffset[sIdx] = offset;
-                      isTared[sIdx] = true;
+                      calibration_raw_zero[sIdx] = offset;
                       ready = true;
-                      saveStateToEEPROM();
+                      // Note: Do NOT mark isTared[sIdx] = true here.
+                      // This bare platform zero is only for known test mass calibration.
                     }
                   }
                   xSemaphoreGive(stateMutex);
@@ -376,12 +378,25 @@ void TaskCommsA(void *pvParameters) {
                   float readings[NUM_SCALES] = {0};
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   if (calibrationActive[sIdx]) {
-                    multiScale.get_units(readings, 10);
-                    currentWeight[sIdx] = readings[sIdx];
-                    lastStableWeight[sIdx] = readings[sIdx];
-                    for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = readings[sIdx];
+                    if (preCalibWasTared[sIdx]) {
+                      // Mid-month re-calibration: container was already tared previously.
+                      // Restore the known container tare offset so existing food inventory is preserved.
+                      isTared[sIdx] = true;
+                      tareOffset[sIdx] = preCalibTareOffset[sIdx];
+                      multiScale.set_offset(sIdx, preCalibTareOffset[sIdx]);
+                      multiScale.get_units(readings, 10);
+                      currentWeight[sIdx] = readings[sIdx];
+                      lastStableWeight[sIdx] = readings[sIdx];
+                    } else {
+                      // First-time setup: fresh scale has NOT yet been tared with a container.
+                      // Leave untared so Node A prompts the user via "WAITING TARE" screen.
+                      isTared[sIdx] = false;
+                      tareOffset[sIdx] = 0;
+                      currentWeight[sIdx] = 0.0;
+                      lastStableWeight[sIdx] = 0.0;
+                    }
+                    for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = currentWeight[sIdx];
                     historyIndex[sIdx] = 0;
-                    isTared[sIdx] = true;
                     calibrationActive[sIdx] = false;
                     calibratingScaleIndex = -1;
                     saveStateToEEPROM();
@@ -396,7 +411,14 @@ void TaskCommsA(void *pvParameters) {
               } else if (action == "calib_cancel") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 for (int i = 0; i < NUM_SCALES; i++) {
-                  calibrationActive[i] = false;
+                  if (calibrationActive[i]) {
+                    isTared[i] = preCalibWasTared[i];
+                    tareOffset[i] = preCalibTareOffset[i];
+                    if (preCalibWasTared[i]) {
+                      multiScale.set_offset(i, preCalibTareOffset[i]);
+                    }
+                    calibrationActive[i] = false;
+                  }
                 }
                 calibratingScaleIndex = -1;
                 xSemaphoreGive(stateMutex);
