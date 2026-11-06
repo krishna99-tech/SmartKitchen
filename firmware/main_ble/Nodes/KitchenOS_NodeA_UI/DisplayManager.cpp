@@ -508,32 +508,40 @@ void drawAppAlert(const char* title, const char* message) {
 void drawSystemAlert(const char* message) {
   tft.fillScreen(COLOR_BG); 
   
-  // Outer hazard border (Red and Yellow)
-  for(int i = 0; i < 4; i++) {
-    tft.drawRect(i, i, 320 - 2*i, 240 - 2*i, COLOR_ERROR);
-  }
-  for(int i = 4; i < 8; i++) {
-    tft.drawRect(i, i, 320 - 2*i, 240 - 2*i, tft.color565(255, 200, 0)); // Yellow/Orange
-  }
+  // Sleek, professional rounded card in dark slate
+  uint16_t cardBg = tft.color565(20, 26, 36);
+  uint16_t cardBorder = tft.color565(60, 80, 110);
+  tft.fillRoundRect(16, 20, 288, 200, 14, cardBg);
+  tft.drawRoundRect(16, 20, 288, 200, 14, cardBorder);
   
-  // Icon: Warning Triangle
-  tft.fillTriangle(160, 15, 140, 50, 180, 50, tft.color565(255, 200, 0));
-  tft.fillTriangle(160, 19, 144, 47, 176, 47, COLOR_BG);
-  tft.fillRect(158, 26, 4, 12, tft.color565(255, 200, 0));
-  tft.fillRect(158, 41, 4, 4, tft.color565(255, 200, 0));
-  
+  // Reset / Restore Icon circle in amber/gold
+  uint16_t accentCol = tft.color565(240, 160, 40); // Amber Gold
+  tft.drawCircle(160, 60, 22, accentCol);
+  tft.drawCircle(160, 60, 21, accentCol);
+  tft.fillTriangle(178, 54, 186, 62, 178, 70, accentCol);
+
   tft.setFont(&FreeSansBold18pt7b);
-  tft.setTextColor(COLOR_ERROR);
+  tft.setTextColor(ILI9341_WHITE);
   
-  const char* title = "SYSTEM ERROR";
+  const char* title = "FACTORY RESET";
   int16_t x1, y1; uint16_t w, h;
   tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 85);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 118);
   tft.print(title);
   
   tft.setFont(&FreeSans12pt7b);
-  tft.setTextColor(COLOR_TEXT);
-  drawWrappedText(message, 20, 130, 280, 28);
+  tft.setTextColor(accentCol);
+  const char* sub = "Restoring Defaults...";
+  tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 154);
+  tft.print(sub);
+
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(160, 175, 195));
+  const char* hint = "Device will restart in 2s";
+  tft.getTextBounds(hint, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 190);
+  tft.print(hint);
 }
 
 void drawDashboardGrid(char names[6][32], float weights[6],
