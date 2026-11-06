@@ -670,9 +670,9 @@ void drawConsumptionScreen(const char* mName, float consumedGrams, float remaini
   tft.setCursor(max(20, (320 - (int)w) / 2), 95);
   tft.print(mName);
 
-  // Consumed Weight in large typography: "-25.0 g"
+  // Consumed Weight in large typography: "25.0 g"
   char valBuf[32];
-  snprintf(valBuf, sizeof(valBuf), "-%.1f g", consumedGrams);
+  snprintf(valBuf, sizeof(valBuf), "%.1f g", consumedGrams);
   tft.setFont(&FreeSansBold24pt7b);
   tft.setTextColor(COLOR_SUCCESS); // Fresh Green
   tft.getTextBounds(valBuf, 0, 0, &x1, &y1, &w, &h);
