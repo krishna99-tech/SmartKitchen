@@ -13,12 +13,12 @@
 #endif
 
 // 3 Selected Tones:
-// 1: Long Duration Alert (2500Hz for 2.5s)
+// 1: Long Duration Alert (2800Hz resonant sweet spot, 5.0s)
 // 2: Success / Confirmation (Rising pitch: 1500Hz -> 2000Hz -> 2600Hz)
 // 3: Factory Reset Confirmation (1800Hz blips + 2800Hz long tone)
 const Beep patterns[3][8] = {
-  // 1: Long Duration Alert
-  {{2500, 2500, 0}},
+  // 1: Long Duration Alert (5000ms = 5 seconds solid tone)
+  {{2800, 5000, 0}},
 
   // 2: Success / Confirmation (Rising pitch)
   {{1500, 130, 60}, {2000, 130, 60}, {2600, 130, 0}},
@@ -63,10 +63,10 @@ void buzzerOn(uint16_t frequency) {
   }
 #if USE_LEDC_CORE3
   ledcWriteTone(BUZZER_PIN, frequency);
-  ledcWrite(BUZZER_PIN, 255); // Full duty cycle
+  ledcWrite(BUZZER_PIN, 128); // 50% duty cycle for maximum acoustic volume & efficiency
 #else
   ledcWriteTone(BUZZER_CHANNEL, frequency);
-  ledcWrite(BUZZER_CHANNEL, 255);
+  ledcWrite(BUZZER_CHANNEL, 128);
 #endif
 }
 

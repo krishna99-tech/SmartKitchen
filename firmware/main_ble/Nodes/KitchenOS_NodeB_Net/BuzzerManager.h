@@ -7,7 +7,7 @@
 // 3 Curated System Tones:
 enum BuzzerTone {
   TONE_STOP          = 0,
-  TONE_LONG_ALERT    = 1, // Long Duration Alert (2500Hz, 2.5s) for weight limit & sensor alerts
+  TONE_LONG_ALERT    = 1, // Long Duration Alert (2800Hz, 5.0s) for weight limit & sensor alerts
   TONE_CONFIRM       = 2, // Rising Pitch Confirmation (1500Hz -> 2000Hz -> 2600Hz) for WiFi & Pairing
   TONE_FACTORY_RESET = 3  // Factory Reset Confirmation (1800Hz blips + 2800Hz tone)
 };
