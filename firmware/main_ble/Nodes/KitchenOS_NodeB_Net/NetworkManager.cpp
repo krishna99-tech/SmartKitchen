@@ -9,6 +9,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include "CommsManager.h"
+#include "BuzzerManager.h"
 
 QueueHandle_t mqttPublishQueue = NULL;
 
@@ -40,12 +41,7 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
 }
 
 void beepBuzzerTask(void* pvParameters) {
-  for (int i = 0; i < 3; i++) {
-    digitalWrite(BUZZER_PIN, HIGH);
-    vTaskDelay(pdMS_TO_TICKS(150));
-    digitalWrite(BUZZER_PIN, LOW);
-    vTaskDelay(pdMS_TO_TICKS(150));
-  }
+  startTone(7); // Tone 7: Long duration alert sound (2500ms)
   vTaskDelete(NULL);
 }
 
@@ -75,7 +71,7 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     if (action == "alert") {
       String altMsg = doc["message"] | "";
       if (altMsg.length() > 0 && altMsg != "clear") {
-        xTaskCreate(beepBuzzerTask, "BeepBuzzer", 1024, NULL, 1, NULL);
+        startTone(7); // Tone 7: Long duration alert sound (2500ms)
       }
     }
   }

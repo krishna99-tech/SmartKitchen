@@ -6,6 +6,7 @@
 #include <WiFi.h>
 #include "BleProvisioning.h"
 #include "NetworkManager.h"
+#include "BuzzerManager.h"
 
 void sendCommandToNodeA(String cmd, String action, int sensorId, String id) {
   StaticJsonDocument<512> doc;
@@ -92,8 +93,12 @@ void TaskCommsB(void *pvParameters) {
               Serial.println("[CommsB] Enqueued relayed MQTT msg to " + String(topic));
             }
           } else if (type == "trigger_buzzer") {
-            xTaskCreate(beepBuzzerTask, "BeepBuzzer", 1024, NULL, 1, NULL);
-            Serial.println("[CommsB] Triggered Buzzer from Node A");
+            int toneId = doc.containsKey("tone") ? doc["tone"].as<int>() : 7;
+            startTone(toneId);
+            Serial.printf("[CommsB] Triggered Buzzer from Node A: Tone %d\n", toneId);
+          } else if (type == "stop_buzzer") {
+            stopTone();
+            Serial.println("[CommsB] Stopped Buzzer from Node A");
           } else if (type == "request_sync") {
             Serial.println("[CommsB] Node A requested sync. Sending state.");
             sendCommandToNodeA("set_id", "", -1, DEVICE_ID);

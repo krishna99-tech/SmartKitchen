@@ -6,13 +6,21 @@
 #include "BleProvisioning.h"
 #include "ButtonManager.h"
 #include "CommsManager.h"
+#include "BuzzerManager.h"
 
 void setup() {
   Serial.begin(115200);
-  pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(BUZZER_PIN, LOW);
+  buzzerInit();
   pinMode(PIR_PIN, INPUT); // Initialize PIR Sensor
   Serial.println("KitchenOS Node B (Network & Gateway) Booting...");
+
+  // Print Buzzer Test helper instructions
+  Serial.println("-------------------");
+  Serial.println("SMART KITCHEN SCALE");
+  Serial.println("BUZZER TEST READY");
+  Serial.println("Enter 1 to 20 = Play tone");
+  Serial.println("Enter 0 = Stop buzzer");
+  Serial.println("-------------------");
 
   // Generate reliable unique DEVICE_ID from hardware MAC
   uint64_t chipid = ESP.getEfuseMac(); 
@@ -51,5 +59,9 @@ void loop() {
     handleProvisioningTasks();
   }
   
-  delay(10);
+  // Non-blocking PWM Buzzer pattern sequencer & Serial test command reader
+  buzzerUpdate();
+  handleBuzzerSerial();
+  
+  delay(5);
 }

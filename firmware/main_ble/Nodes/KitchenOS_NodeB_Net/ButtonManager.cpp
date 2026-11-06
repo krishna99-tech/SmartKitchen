@@ -7,6 +7,7 @@
 #include <nvs_flash.h>
 #include "CommsManager.h"
 #include "NetworkManager.h" // Needed for MQTT publishing
+#include "BuzzerManager.h"
 
 void TaskButton(void* pvParameters) {
   pinMode(RESET_BTN_PIN, INPUT_PULLUP);
@@ -33,6 +34,7 @@ void TaskButton(void* pvParameters) {
         sendCommandToNodeA("ui", "wake", -1, ""); // Wake Node A display
       } else if (millis() - pressTime > 3000) {
         Serial.println("Reset button held! Erasing config and resetting...");
+        startTone(4); // Tone 4: Factory reset confirmation audio
         
         sendCommandToNodeA("factory_reset", "", -1, "");
         sendCommandToNodeA("ui", "UI_EVENT", -1, "{\"message\":\"RESETTING...\"}");

@@ -717,7 +717,7 @@ void queueAlert(const char* title, const char* message, unsigned long durationMs
   item.soundBuzzer = soundBuzzer;
 
   if (soundBuzzer) {
-    Serial2.println("{\"type\":\"trigger_buzzer\"}");
+    Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":7}");
   }
 
   if (alertQueue != NULL) {
