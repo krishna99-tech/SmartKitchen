@@ -106,15 +106,18 @@ void handleProvisioningTasks() {
     // 1. Save credentials immediately
     commitCredentials(pendingSSID, pendingPASS);
 
-    // 2. Notify the app SUCCESS.
+    // 2. Notify Node A over UART so it displays the confirmation screen with the provisioned SSID!
+    String payload = "{\"ssid\":\"" + pendingSSID + "\"}";
+    sendCommandToNodeA("ui", "wifi_connected", -1, payload);
+
+    // 3. Notify the app SUCCESS over BLE.
     notifyStatus("SUCCESS");
-    Serial.println("[BLE-Prov] Credentials saved. Shutting down BLE and handing over to TaskNetwork...");
+    Serial.printf("[BLE-Prov] Credentials saved for '%s'. Displaying confirmation screen on Node A...\n", pendingSSID.c_str());
     
-    // 3. Give BLE stack time to flush the SUCCESS notification to the phone.
-    // The phone app ignores the subsequent BLE disconnection because it's already in success state!
-    delay(1500);
+    // 4. Give Node A display & BLE stack time to show confirmation (4000ms) and flush to phone before restarting.
+    delay(4000);
     
-    // 4. Shut down BLE safely.
+    // 5. Shut down BLE safely.
     // stopProvisioning() followed by WiFi often causes heap panics on ESP32.
     // Restarting is much cleaner and guarantees a fresh heap for AWS IoT TLS.
     ESP.restart();

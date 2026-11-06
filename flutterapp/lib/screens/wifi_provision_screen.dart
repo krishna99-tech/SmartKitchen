@@ -668,6 +668,7 @@ class _WifiProvisionScreenState extends State<WifiProvisionScreen>
   }
 
   Widget _buildSuccessPanel() {
+    final ssid = _ssidCtrl.text.trim();
     return Column(
       key: const ValueKey('success'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -692,7 +693,7 @@ class _WifiProvisionScreenState extends State<WifiProvisionScreen>
         ),
         const SizedBox(height: 20),
         Text(
-          'All Done!',
+          'Wi-Fi Connected!',
           textAlign: TextAlign.center,
           style: GoogleFonts.workSans(
             color: (Theme.of(context).brightness == Brightness.dark ? kFigmaWhite : kFigmaCharcoal),
@@ -700,9 +701,37 @@ class _WifiProvisionScreenState extends State<WifiProvisionScreen>
             fontSize: 22,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        if (ssid.isNotEmpty) ...[
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: kFigmaSage.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: kFigmaSage.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.wifi_rounded, color: kFigmaSage, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    ssid,
+                    style: GoogleFonts.workSans(
+                      color: kFigmaSage,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(
-          'The device has saved the new Wi-Fi credentials\nand is restarting.',
+          'The device has verified the connection to this network\nand is ready for pairing and setup.',
           textAlign: TextAlign.center,
           style: GoogleFonts.workSans(
             color: (Theme.of(context).brightness == Brightness.dark ? kFigmaCream2 : kFigmaCharcoalSoft),

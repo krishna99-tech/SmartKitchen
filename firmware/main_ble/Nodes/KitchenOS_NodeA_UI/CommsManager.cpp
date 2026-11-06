@@ -232,12 +232,31 @@ void TaskCommsA(void *pvParameters) {
               setUIState(UI_BLE_PROVISION);
             } else if (action == "hide_provisioning") {
               setUIState(UI_NORMAL);
+            } else if (action == "wifi_connected") {
+              String idStr = doc["id"].as<String>();
+              StaticJsonDocument<256> innerDoc;
+              String ssidVal = "";
+              if (!deserializeJson(innerDoc, idStr)) {
+                ssidVal = innerDoc["ssid"] | "";
+              }
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              if (ssidVal.length() > 0) {
+                ssidVal.toCharArray(provisionedSSID, sizeof(provisionedSSID));
+              }
+              isWifiConnected = true;
+              forceRedraw = true;
+              xSemaphoreGive(stateMutex);
+              setUIState(UI_WIFI_CONFIRMED, 4000); // 4-second confirmation screen!
             } else if (action == "wifi_status") {
               String idStr = doc["id"].as<String>();
               StaticJsonDocument<256> innerDoc;
               if (!deserializeJson(innerDoc, idStr)) {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 isWifiConnected = innerDoc["connected"].as<bool>();
+                if (innerDoc.containsKey("ssid")) {
+                  String s = innerDoc["ssid"] | "";
+                  if (s.length() > 0) s.toCharArray(provisionedSSID, sizeof(provisionedSSID));
+                }
                 forceRedraw = true;
                 xSemaphoreGive(stateMutex);
               }

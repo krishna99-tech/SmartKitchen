@@ -126,7 +126,8 @@ void TaskNetwork(void* pvParameters) {
     if (currentWifiState != lastReportedWifiState) {
       lastReportedWifiState = currentWifiState;
       if (currentWifiState) {
-        sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":true}");
+        String payload = "{\"connected\":true,\"ssid\":\"" + ssid + "\"}";
+        sendCommandToNodeA("ui", "wifi_status", -1, payload);
       } else {
         sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
       }
