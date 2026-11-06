@@ -21,6 +21,8 @@ void setup() {
   pirPresenceSem = xSemaphoreCreateBinary();
   eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
   displayQueue = xQueueCreate(8, sizeof(UiCommand));
+  consumptionQueue = xQueueCreate(10, sizeof(ConsumptionEvent));
+  alertQueue = xQueueCreate(5, sizeof(AlertItem));
 
   // Init SPIFFS and EEPROM BEFORE creating tasks so storage is mounted!
   loadConfigFromSPIFFS();

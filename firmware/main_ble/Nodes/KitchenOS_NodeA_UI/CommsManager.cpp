@@ -554,7 +554,7 @@ void TaskCommsA(void *pvParameters) {
                 xSemaphoreGive(stateMutex);
 
                 if (showGlobal) {
-                  setUIState(UI_INVENTORY_ALERT, 10000);
+                  queueAlert(cloudAlertTitle, cloudAlertMessage, 10000, true);
                 } else if (altMsg == "clear" && (currentUIState == UI_INVENTORY_ALERT || currentUIState == UI_APP_ALERT)) {
                   setUIState(UI_NORMAL, 0);
                 }

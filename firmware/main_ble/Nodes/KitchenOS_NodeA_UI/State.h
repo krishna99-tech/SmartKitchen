@@ -55,11 +55,31 @@ extern char cloudAlertMessage[128];
 extern char sensorAlertMessage[NUM_SCALES][128];
 extern bool hasSensorAlert[NUM_SCALES];
 
+struct ConsumptionEvent {
+  int scaleIdx;
+  char materialName[32];
+  float deltaGrams;       // amount consumed (positive, e.g. 25.0g)
+  float remainingGrams;   // current remaining weight in container
+  uint32_t timestampMs;
+};
+
+struct AlertItem {
+  char title[32];
+  char message[128];
+  unsigned long durationMs;
+  bool soundBuzzer;
+};
+
+extern QueueHandle_t consumptionQueue;
+extern QueueHandle_t alertQueue;
+extern ConsumptionEvent currentConsumptionDisplay;
+
 enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION, 
     UI_INVENTORY_ALERT, UI_APP_ALERT, UI_SYSTEM_ALERT,
     UI_CALIBRATING,
     UI_CALIBRATION_DONE,
-    UI_TARE_PROMPT };
+    UI_TARE_PROMPT,
+    UI_CONSUMPTION };
 extern UIState currentUIState;
 extern unsigned long uiStateTimeout;
 

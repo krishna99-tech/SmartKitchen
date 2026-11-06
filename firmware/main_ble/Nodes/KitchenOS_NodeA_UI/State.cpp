@@ -39,6 +39,10 @@ char cloudAlertMessage[128] = "";
 char sensorAlertMessage[NUM_SCALES][128] = {""};
 bool hasSensorAlert[NUM_SCALES] = {false};
 
+QueueHandle_t consumptionQueue = NULL;
+QueueHandle_t alertQueue = NULL;
+ConsumptionEvent currentConsumptionDisplay = {0, "Material", 0.0f, 0.0f, 0};
+
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
 
