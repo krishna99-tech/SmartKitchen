@@ -52,3 +52,5 @@ bool calibrationActive[NUM_SCALES] = {false};
 int calibratingScaleIndex = -1;
 int taringScaleIndex = -1;
 long calibration_raw_zero[NUM_SCALES] = {0};
+bool preCalibWasTared[NUM_SCALES] = {false};
+long preCalibTareOffset[NUM_SCALES] = {0};
