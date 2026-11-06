@@ -8,7 +8,7 @@
 #include "BuzzerManager.h"
 
 // ---- Config ----------------------------------------------------------------
-#define BUTTON_PIN        27      // active-low, wire button to GND this is for only for to updated the wifi creditionals
+#define BUTTON_PIN        26      // active-low, wire button to GND this is for only for to updated the wifi creditionals
 #define HOLD_MS           3000   // hold time to enter provisioning (ms)
 #define WIFI_TEST_TIMEOUT 15000  // ms to wait before declaring new-creds failure
 

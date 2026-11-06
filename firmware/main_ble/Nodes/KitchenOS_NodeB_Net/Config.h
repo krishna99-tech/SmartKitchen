@@ -11,7 +11,7 @@ extern String DEVICE_ID;
 extern const char* TOPIC_DATA;
 extern const char* TOPIC_COMMAND;
 
-const int RESET_BTN_PIN = 26;
+const int RESET_BTN_PIN = 27;
 constexpr int NUM_SCALES = 6;
 const int BUZZER_PIN = 12;
 
