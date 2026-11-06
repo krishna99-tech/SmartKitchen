@@ -547,15 +547,118 @@ void drawDashboardGrid(char names[6][32], float weights[6],
   const int cx[6] = {6, 110, 214, 6, 110, 214};
   const int cy[6] = {44, 44, 44, 132, 132, 132};
   for (int i = 0; i < NUM_SCALES; i++) {
+    if (i >= activeScaleCount) continue;
     String nStr   = String(names[i]);
     String defStr = "Sensor " + String(i);
-    if (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) {
-      drawUsageCard(cx[i], cy[i], 100, 84,
-                    names[i], weights[i],
-                    ACCENT_COLORS[i], CARD_COLORS[i]);
-    }
+    String dName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(i + 1));
+    drawUsageCard(cx[i], cy[i], 100, 84,
+                  dName.c_str(), weights[i],
+                  ACCENT_COLORS[i], CARD_COLORS[i]);
   }
   drawFooter(timeStr, dayStr);
+}
+
+void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx) {
+  tft.fillScreen(COLOR_BG);
+
+  char subHeader[24];
+  snprintf(subHeader, sizeof(subHeader), "Scale %d", scaleIdx + 1);
+  drawHeader("CONSUMPTION", subHeader);
+
+  int16_t x1, y1; uint16_t w, h;
+
+  // Center Content Card
+  uint16_t cardBg = tft.color565(18, 24, 34);
+  uint16_t cardBorder = tft.color565(45, 58, 78);
+  tft.fillRoundRect(14, 42, 292, 170, 12, cardBg);
+  tft.drawRoundRect(14, 42, 292, 170, 12, cardBorder);
+
+  // Accent pill / tag for Channel
+  uint16_t pillCol = ACCENT_COLORS[scaleIdx % 6];
+  tft.fillRoundRect(26, 52, 70, 20, 6, tft.color565(30, 40, 56));
+  tft.drawRoundRect(26, 52, 70, 20, 6, pillCol);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(pillCol);
+  tft.setCursor(32, 58);
+  tft.print("SLOT ");
+  tft.print(scaleIdx + 1);
+
+  // Material Name
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
+  tft.getTextBounds(mName, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 95);
+  tft.print(mName);
+
+  // Consumed Weight in large typography: "-25.0 g"
+  char valBuf[32];
+  snprintf(valBuf, sizeof(valBuf), "-%.1f g", consumedGrams);
+  tft.setFont(&FreeSansBold24pt7b);
+  tft.setTextColor(COLOR_SUCCESS); // Fresh Green
+  tft.getTextBounds(valBuf, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 145);
+  tft.print(valBuf);
+
+  // "CONSUMED" Tagline
+  const char* tag = "CONSUMED";
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(COLOR_ACCENT);
+  tft.getTextBounds(tag, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 170);
+  tft.print(tag);
+
+  // Remaining weight inside container
+  char remBuf[48];
+  snprintf(remBuf, sizeof(remBuf), "Remaining: %.1fg", remainingGrams);
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(160, 175, 195));
+  tft.getTextBounds(remBuf, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 198);
+  tft.print(remBuf);
+
+  // Bottom Status / Timer strip
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(ILI9341_YELLOW);
+  tft.setCursor(65, 225);
+  tft.print("Returning to dashboard in 3s...");
+
+  drawWiFiSymbol(isWifiConnected, 290, 20);
+}
+
+void queueAlert(const char* title, const char* message, unsigned long durationMs, bool soundBuzzer) {
+  AlertItem item;
+  strncpy(item.title, title ? title : "ALERT", sizeof(item.title) - 1);
+  item.title[sizeof(item.title) - 1] = '\0';
+  strncpy(item.message, message ? message : "", sizeof(item.message) - 1);
+  item.message[sizeof(item.message) - 1] = '\0';
+  item.durationMs = durationMs > 0 ? durationMs : 6000;
+  item.soundBuzzer = soundBuzzer;
+
+  if (soundBuzzer) {
+    Serial2.println("{\"type\":\"trigger_buzzer\"}");
+  }
+
+  if (alertQueue != NULL) {
+    xQueueSend(alertQueue, &item, 0); // Non-blocking send
+  }
+}
+
+void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float remainingGrams) {
+  if (scaleIdx < 0 || scaleIdx >= NUM_SCALES || deltaGrams <= 0.0f) return;
+  ConsumptionEvent ev;
+  ev.scaleIdx = scaleIdx;
+  strncpy(ev.materialName, (name && strlen(name) > 0) ? name : "Material", sizeof(ev.materialName) - 1);
+  ev.materialName[sizeof(ev.materialName) - 1] = '\0';
+  ev.deltaGrams = deltaGrams;
+  ev.remainingGrams = remainingGrams;
+  ev.timestampMs = millis();
+
+  if (consumptionQueue != NULL) {
+    xQueueSend(consumptionQueue, &ev, 0); // Non-blocking send
+  }
 }
 
 // =============================================================================
@@ -683,13 +786,100 @@ void TaskDisplay(void* pvParameters) {
       continue;
     }
 
-    // Revert timed states (e.g. "Tare Complete") back to UI_NORMAL
+    // ═══════════════════════════════════════════════════════════════════════
+    // Priority Dispatcher: Check Queues (Alerts have highest priority)
+    // ═══════════════════════════════════════════════════════════════════════
+    AlertItem nextAlert;
+    if (ui != UI_INVENTORY_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_APP_ALERT) {
+      if (alertQueue != NULL && xQueueReceive(alertQueue, &nextAlert, 0) == pdPASS) {
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        strncpy(cloudAlertTitle, nextAlert.title, sizeof(cloudAlertTitle) - 1);
+        cloudAlertTitle[sizeof(cloudAlertTitle) - 1] = '\0';
+        strncpy(cloudAlertMessage, nextAlert.message, sizeof(cloudAlertMessage) - 1);
+        cloudAlertMessage[sizeof(cloudAlertMessage) - 1] = '\0';
+        currentUIState = UI_INVENTORY_ALERT;
+        uiStateTimeout = millis() + nextAlert.durationMs;
+        displayOn = true;
+        lastActivityTime = millis();
+        forceRedraw = true;
+        xSemaphoreGive(stateMutex);
+        ui = UI_INVENTORY_ALERT;
+        uiTimeout = uiStateTimeout;
+      }
+    }
+
+    // When in UI_NORMAL (and paired & tared), check consumptionQueue
+    if (ui == UI_NORMAL && paired && tared) {
+      ConsumptionEvent cEvt;
+      if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &cEvt, 0) == pdPASS) {
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        currentConsumptionDisplay = cEvt;
+        currentUIState = UI_CONSUMPTION;
+        uiStateTimeout = millis() + 3000UL; // 3 seconds per user requirement
+        displayOn = true;
+        lastActivityTime = millis();
+        forceRedraw = true;
+        xSemaphoreGive(stateMutex);
+        ui = UI_CONSUMPTION;
+        uiTimeout = uiStateTimeout;
+      }
+    }
+
+    // Revert or chain timed states when timer expires
     if (uiTimeout > 0 && millis() > uiTimeout) {
-      xSemaphoreTake(stateMutex, portMAX_DELAY);
-      currentUIState = UI_NORMAL;
-      uiStateTimeout = 0;
-      xSemaphoreGive(stateMutex);
-      ui = UI_NORMAL;
+      if (ui == UI_CONSUMPTION) {
+        // Check if another consumption event is queued
+        ConsumptionEvent nextEvt;
+        if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &nextEvt, 0) == pdPASS) {
+          xSemaphoreTake(stateMutex, portMAX_DELAY);
+          currentConsumptionDisplay = nextEvt;
+          uiStateTimeout = millis() + 3000UL;
+          lastActivityTime = millis();
+          forceRedraw = true;
+          xSemaphoreGive(stateMutex);
+          uiTimeout = uiStateTimeout;
+        } else {
+          // No more consumption events: smoothly return to normal main screen
+          xSemaphoreTake(stateMutex, portMAX_DELAY);
+          currentUIState = UI_NORMAL;
+          uiStateTimeout = 0;
+          forceRedraw = true;
+          xSemaphoreGive(stateMutex);
+          ui = UI_NORMAL;
+          uiTimeout = 0;
+        }
+      } else if (ui == UI_INVENTORY_ALERT || ui == UI_APP_ALERT) {
+        // Check if another alert is queued
+        AlertItem queuedAlert;
+        if (alertQueue != NULL && xQueueReceive(alertQueue, &queuedAlert, 0) == pdPASS) {
+          xSemaphoreTake(stateMutex, portMAX_DELAY);
+          strncpy(cloudAlertTitle, queuedAlert.title, sizeof(cloudAlertTitle) - 1);
+          cloudAlertTitle[sizeof(cloudAlertTitle) - 1] = '\0';
+          strncpy(cloudAlertMessage, queuedAlert.message, sizeof(cloudAlertMessage) - 1);
+          cloudAlertMessage[sizeof(cloudAlertMessage) - 1] = '\0';
+          uiStateTimeout = millis() + queuedAlert.durationMs;
+          forceRedraw = true;
+          xSemaphoreGive(stateMutex);
+          uiTimeout = uiStateTimeout;
+        } else {
+          xSemaphoreTake(stateMutex, portMAX_DELAY);
+          currentUIState = UI_NORMAL;
+          uiStateTimeout = 0;
+          forceRedraw = true;
+          xSemaphoreGive(stateMutex);
+          ui = UI_NORMAL;
+          uiTimeout = 0;
+        }
+      } else {
+        // Standard reversion for other timed screens (e.g. Tare Complete)
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        currentUIState = UI_NORMAL;
+        uiStateTimeout = 0;
+        forceRedraw = true;
+        xSemaphoreGive(stateMutex);
+        ui = UI_NORMAL;
+        uiTimeout = 0;
+      }
     }
 
     // ── Change detection ──
@@ -736,6 +926,15 @@ void TaskDisplay(void* pvParameters) {
 
     } else if (ui == UI_CALIBRATION_DONE) {
       if (uiChanged) drawCalibrationDone(calibratingScaleIndex, calibration_factors[calibratingScaleIndex]);
+
+    } else if (ui == UI_CONSUMPTION) {
+      if (uiChanged) {
+        ConsumptionEvent disp;
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        disp = currentConsumptionDisplay;
+        xSemaphoreGive(stateMutex);
+        drawConsumptionScreen(disp.materialName, disp.deltaGrams, disp.remainingGrams, disp.scaleIdx);
+      }
 
     } else {
       // UI_NORMAL — pick the appropriate normal screen

@@ -48,6 +48,9 @@ void drawDashboardGrid(char names[6][32], float weights[6], const char* dayStr, 
 void drawInventoryAlert(const char* title, const char* message);
 void drawAppAlert(const char* title, const char* message);
 void drawSystemAlert(const char* message);
+void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx);
+void queueAlert(const char* title, const char* message, unsigned long durationMs = 6000, bool soundBuzzer = true);
+void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float remainingGrams);
 void TaskDisplay(void* pvParameters);
 void drawWiFiSymbol(bool connected, int x, int y, uint16_t bgColor = 0x0315);
 void setUIState(UIState s, unsigned long durationMs = 0);

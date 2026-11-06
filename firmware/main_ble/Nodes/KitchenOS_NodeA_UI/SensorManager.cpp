@@ -201,6 +201,12 @@ void TaskSensor(void* pvParameters) {
                   lastActivityTime = millis();
                   Serial.printf("[SensorManager] Scale %d weight update queued: %.1fg (delta: %.1fg, present: %d)\n",
                                 sIdx, actualWeight, totalDelta, (int)isHumanPresent);
+
+                  // If totalDelta > 0, it is a CONSUMPTION event! Queue the dedicated consumption screen (3s)
+                  if (totalDelta > 0.0f) {
+                    const char* mName = materialNames[sIdx];
+                    queueConsumption(sIdx, mName, totalDelta, actualWeight);
+                  }
               } else {
                   // Was bumped but returned to same weight, just update baseline
                   lastStableWeight[sIdx] = actualWeight;
@@ -217,8 +223,7 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreGive(stateMutex);
 
     if (triggerAlert) {
-      Serial2.println("{\"type\":\"trigger_buzzer\"}");
-      setUIState(UI_INVENTORY_ALERT, 10000);
+      queueAlert("INVENTORY ALERT", "Stock is critically low!", 10000, true);
     }
   }
 }
