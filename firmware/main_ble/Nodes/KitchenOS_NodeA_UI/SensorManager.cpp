@@ -15,7 +15,7 @@ enum ScaleState {
 void TaskSensor(void* pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(250); 
-  const unsigned long DEBOUNCE_TIME = 2000; 
+  const unsigned long DEBOUNCE_TIME = 2500; // 2.5s debounce to allow 3.3V rail and scale to settle 
 
   ScaleState currentState[NUM_SCALES];
   unsigned long stableTimestamp[NUM_SCALES];
@@ -63,25 +63,29 @@ void TaskSensor(void* pvParameters) {
       if (calibrating[sIdx]) continue;
       if (!tared[sIdx]) continue;
 
-      static float rawBuffer[NUM_SCALES][3] = {};
+      static float rawBuffer[NUM_SCALES][5] = {};
+      static int rawCount[NUM_SCALES] = {};
       static int rawIdx[NUM_SCALES] = {};
 
-      // Median filter
+      // 5-point sliding window median filter to eliminate Wi-Fi RF & switching spikes
       rawBuffer[sIdx][rawIdx[sIdx]] = raw_readings[sIdx];
-      rawIdx[sIdx] = (rawIdx[sIdx] + 1) % 3;
+      rawIdx[sIdx] = (rawIdx[sIdx] + 1) % 5;
+      if (rawCount[sIdx] < 5) rawCount[sIdx]++;
 
-      float r1 = rawBuffer[sIdx][0];
-      float r2 = rawBuffer[sIdx][1];
-      float r3 = rawBuffer[sIdx][2];
-      
-      float raw;
-      if ((r1 >= r2 && r1 <= r3) || (r1 >= r3 && r1 <= r2)) {
-          raw = r1;
-      } else if ((r2 >= r1 && r2 <= r3) || (r2 >= r3 && r2 <= r1)) {
-          raw = r2;
-      } else {
-          raw = r3;
+      float sorted[5];
+      for (int k = 0; k < rawCount[sIdx]; k++) {
+        sorted[k] = rawBuffer[sIdx][k];
       }
+      for (int i = 1; i < rawCount[sIdx]; i++) {
+        float key = sorted[i];
+        int j = i - 1;
+        while (j >= 0 && sorted[j] > key) {
+          sorted[j + 1] = sorted[j];
+          j--;
+        }
+        sorted[j + 1] = key;
+      }
+      float raw = sorted[rawCount[sIdx] / 2];
 
       weightHistory[sIdx][historyIndex[sIdx]] = raw;
       historyIndex[sIdx] = (historyIndex[sIdx] + 1) % STABILITY_SAMPLES;

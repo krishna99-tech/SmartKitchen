@@ -37,7 +37,7 @@ constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 
 constexpr float MIN_EVENT_DELTA = 1.5;
 constexpr float MAX_REASONABLE_DELTA = 2000.0;
-constexpr float STABILITY_THRESHOLD = 5.0;
+constexpr float STABILITY_THRESHOLD = 2.0;
 constexpr int STABILITY_SAMPLES = 8;
 constexpr float MIN_WEIGHT_THRESHOLD = 10.0;
 
