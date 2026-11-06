@@ -6,3 +6,5 @@ aws/package-lock.json
 wifible/
 esp32codes/main_ble/KitchenOS_main.zip
 esp32codes/main_ble/KitchenOS_main.bin
+*admin_portal/
+node_modules/

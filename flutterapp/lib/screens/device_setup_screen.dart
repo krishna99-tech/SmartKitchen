@@ -25,8 +25,12 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
   void initState() {
     super.initState();
     // Initialize with existing sensors or blank ones
+    final initialCount = widget.device.sensors.isNotEmpty
+        ? widget.device.sensors.length
+        : (widget.device.sensorCount > 0 ? widget.device.sensorCount : 1);
+
     _sensors = List.generate(
-      widget.device.sensorCount,
+      initialCount,
       (i) => widget.device.sensors.length > i
           ? widget.device.sensors[i]
           : KSensorConfig(
@@ -36,6 +40,28 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
               weeklyHealthLimit: 0.0,
             ),
     );
+  }
+
+  void _addScale() {
+    if (_sensors.length >= 6) return;
+    setState(() {
+      final nextIdx = _sensors.length;
+      _sensors.add(
+        KSensorConfig(
+          index: nextIdx,
+          materialName: 'Material ${nextIdx + 1}',
+          containerCapacity: 1000.0,
+          weeklyHealthLimit: 0.0,
+        ),
+      );
+    });
+  }
+
+  void _removeScale() {
+    if (_sensors.length <= 1) return;
+    setState(() {
+      _sensors.removeLast();
+    });
   }
 
   Future<void> _save() async {
@@ -57,7 +83,10 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
     if (mounted) {
       setState(() => _saving = false);
       if (ok) {
-        final updatedDevice = widget.device.copyWith(sensors: _sensors);
+        final updatedDevice = widget.device.copyWith(
+          sensors: _sensors,
+          sensorCount: _sensors.length,
+        );
         await Navigator.push(
           context,
           MaterialPageRoute(
@@ -78,6 +107,10 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? Colors.white : kFigmaCharcoal;
+    final hintColor = isDark ? Colors.white54 : kFigmaCharcoalSoft;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -111,7 +144,7 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
                   ),
                   SizedBox(height: 8.h),
                   Text(
-                    'Name each sensor and set optional weekly health limits.',
+                    'Configure scale count, container capacity, and optional health limits.',
                     style: TextStyle(
                       fontSize: 14.sp,
                       color: kFigmaCharcoalSoft,
@@ -120,12 +153,87 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
                 ],
               ),
             ),
-            SizedBox(height: 24.h),
+            SizedBox(height: 16.h),
+
+            // Active Scales Stepper Card (N+1 / N-1)
+            FigmaCard(
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40.w,
+                    height: 40.w,
+                    decoration: BoxDecoration(
+                      color: kFigmaTerracotta.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                    child: Icon(Icons.scale_rounded, color: kFigmaTerracotta, size: 22.sp),
+                  ),
+                  SizedBox(width: 14.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Active Scales (${_sensors.length}/6)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15.sp,
+                            color: textColor,
+                          ),
+                        ),
+                        SizedBox(height: 2.h),
+                        Text(
+                          'Adjust number of load cell sensors',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: hintColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline),
+                        color: _sensors.length > 1 ? kFigmaTerracotta : Colors.grey.withValues(alpha: 0.4),
+                        onPressed: _sensors.length > 1 ? _removeScale : null,
+                        tooltip: 'Decrease scale count',
+                      ),
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                        decoration: BoxDecoration(
+                          color: kFigmaTerracotta.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        child: Text(
+                          '${_sensors.length}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16.sp,
+                            color: kFigmaTerracotta,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle_outline),
+                        color: _sensors.length < 6 ? kFigmaTerracotta : Colors.grey.withValues(alpha: 0.4),
+                        onPressed: _sensors.length < 6 ? _addScale : null,
+                        tooltip: 'Increase scale count',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 20.h),
             ...List.generate(_sensors.length, (i) {
               final accent = figmaMaterialAccent(i);
               return Padding(
                 padding: EdgeInsets.only(bottom: 20.h),
                 child: _SensorConfigCard(
+                  key: ValueKey('sensor_card_${_sensors[i].index}_$i'),
                   sensor: _sensors[i],
                   index: i,
                   accent: accent,
@@ -158,6 +266,7 @@ class _SensorConfigCard extends StatefulWidget {
   final void Function(KSensorConfig) onChanged;
 
   const _SensorConfigCard({
+    super.key,
     required this.sensor,
     required this.index,
     required this.accent,
@@ -170,12 +279,18 @@ class _SensorConfigCard extends StatefulWidget {
 
 class _SensorConfigCardState extends State<_SensorConfigCard> {
   late TextEditingController _nameCtrl;
+  late TextEditingController _capacityCtrl;
   late TextEditingController _limitCtrl;
 
   @override
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.sensor.materialName);
+    _capacityCtrl = TextEditingController(
+      text: widget.sensor.containerCapacity > 0
+          ? widget.sensor.containerCapacity.toStringAsFixed(0)
+          : '1000',
+    );
     _limitCtrl = TextEditingController(
         text: widget.sensor.weeklyHealthLimit > 0
             ? widget.sensor.weeklyHealthLimit.toStringAsFixed(0)
@@ -183,17 +298,41 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
   }
 
   @override
+  void didUpdateWidget(covariant _SensorConfigCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sensor != widget.sensor) {
+      if (_nameCtrl.text != widget.sensor.materialName) {
+        _nameCtrl.text = widget.sensor.materialName;
+      }
+      final curCap = double.tryParse(_capacityCtrl.text.trim());
+      if (curCap != widget.sensor.containerCapacity) {
+        _capacityCtrl.text = widget.sensor.containerCapacity > 0
+            ? widget.sensor.containerCapacity.toStringAsFixed(0)
+            : '1000';
+      }
+      final curLimit = double.tryParse(_limitCtrl.text.trim()) ?? 0.0;
+      if (curLimit != widget.sensor.weeklyHealthLimit) {
+        _limitCtrl.text = widget.sensor.weeklyHealthLimit > 0
+            ? widget.sensor.weeklyHealthLimit.toStringAsFixed(0)
+            : '';
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _nameCtrl.dispose();
+    _capacityCtrl.dispose();
     _limitCtrl.dispose();
     super.dispose();
   }
 
   void _notify() {
+    final capParsed = double.tryParse(_capacityCtrl.text.trim());
     widget.onChanged(widget.sensor.copyWith(
       materialName: _nameCtrl.text,
-      containerCapacity: 0, // Auto-learned by backend
-      weeklyHealthLimit: double.tryParse(_limitCtrl.text) ?? 0,
+      containerCapacity: (capParsed != null && capParsed > 0) ? capParsed : 1000.0,
+      weeklyHealthLimit: double.tryParse(_limitCtrl.text.trim()) ?? 0,
     ));
   }
 
@@ -267,6 +406,39 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
           ),
           SizedBox(height: 12.h),
 
+          // Container capacity
+          TextField(
+            controller: _capacityCtrl,
+            onChanged: (_) => _notify(),
+            keyboardType: TextInputType.number,
+            style: TextStyle(color: textColor),
+            decoration: InputDecoration(
+              labelText: 'Container Capacity (grams)',
+              hintText: 'Default 1000g',
+              labelStyle: TextStyle(color: hintColor),
+              hintStyle: TextStyle(color: hintColor),
+              prefixIcon:
+                  Icon(Icons.fitness_center_outlined, color: widget.accent, size: 20.sp),
+              suffixText: 'g',
+              suffixStyle: TextStyle(color: hintColor, fontWeight: FontWeight.w600),
+              filled: true,
+              fillColor: fillColor,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: BorderSide(color: borderColor),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: BorderSide(color: borderColor),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: BorderSide(color: widget.accent, width: 1.5),
+              ),
+            ),
+          ),
+          SizedBox(height: 12.h),
+
           // Weekly health limit
           TextField(
             controller: _limitCtrl,
@@ -274,7 +446,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
             keyboardType: TextInputType.number,
             style: TextStyle(color: textColor),
             decoration: InputDecoration(
-              labelText: 'Weekly Health Limit (grams) ?" optional',
+              labelText: 'Weekly Health Limit (grams) – optional',
               hintText: 'Leave blank for no limit',
               labelStyle: TextStyle(color: hintColor),
               hintStyle: TextStyle(color: hintColor),
@@ -306,8 +478,8 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
               SizedBox(width: 6.w),
               Expanded(
                 child: Text(
-                  'Set a weekly limit to track healthy usage. '
-                  'You\'ll get alerts when you approach or exceed it.',
+                  'Default container capacity is 1000g. '
+                  'Weekly health limit is optional for usage tracking.',
                   style: TextStyle(
                     fontSize: 11.sp,
                     color: hintColor,
