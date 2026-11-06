@@ -438,39 +438,34 @@ void drawWrappedText(const char* message, int startX, int startY, int maxWidth, 
 void drawInventoryAlert(const char* title, const char* message) {
   tft.fillScreen(COLOR_BG);
   
-  // Determine if it's a warning (Orange) or critical limit exceeded (Red)
-  String t = String(title);
-  t.toUpperCase();
-  String m = String(message);
-  m.toUpperCase();
-  uint16_t headerColor = tft.color565(240, 100, 20); // Orange by default
-  if (t.indexOf("EXCEEDED") >= 0 || t.indexOf("LIMIT") >= 0 || m.indexOf("EXCEEDED") >= 0 || m.indexOf("LIMIT") >= 0) {
-    headerColor = COLOR_ERROR; // Bright Red
-  }
+  // Replace any legacy "INVENTORY ALERT" with the proper "LIMIT EXCEEDED" page
+  const char* finalTitle = (title && strlen(title) > 0 && strcmp(title, "INVENTORY ALERT") != 0) ? title : "LIMIT EXCEEDED";
+  uint16_t headerColor = COLOR_ERROR; // Critical Red for Limit Exceeded
   
-  // Full-bleed Top Header
+  // Full-bleed Top Header in Red
   tft.fillRect(0, 0, 320, 80, headerColor);
   tft.drawLine(0, 80, 320, 80, ILI9341_WHITE);
   tft.drawLine(0, 81, 320, 81, ILI9341_WHITE);
   
-  // Exclamation icon (simple)
+  // Exclamation warning icon
   tft.fillCircle(160, 25, 12, ILI9341_WHITE);
   tft.fillCircle(160, 25, 10, headerColor);
   tft.fillRect(158, 18, 5, 10, ILI9341_WHITE);
   tft.fillRect(158, 30, 5, 4, ILI9341_WHITE);
 
-  // Title
+  // Title: LIMIT EXCEEDED
   tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_WHITE);
   int16_t x1, y1; uint16_t w, h;
-  tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
+  tft.getTextBounds(finalTitle, 0, 0, &x1, &y1, &w, &h);
   tft.setCursor(max(10, (320 - (int)w) / 2), 65);
-  tft.print(title);
+  tft.print(finalTitle);
   
-  // Message
+  // Message: Limit Exceeded details
   tft.setFont(&FreeSans12pt7b);
   tft.setTextColor(COLOR_TEXT);
-  drawWrappedText(message, 20, 120, 280, 28);
+  const char* finalMsg = (message && strlen(message) > 0) ? message : "Weekly limit exceeded!";
+  drawWrappedText(finalMsg, 20, 120, 280, 28);
   
   // Wi-Fi Symbol blends into the colored header
   drawWiFiSymbol(isWifiConnected, 290, 20, headerColor);

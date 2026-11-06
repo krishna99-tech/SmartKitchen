@@ -556,7 +556,7 @@ void TaskCommsA(void *pvParameters) {
                     hasSensorAlert[sIdx] = true;
                     altMsg.toCharArray(sensorAlertMessage[sIdx], 128);
                     altMsg.toCharArray(cloudAlertMessage, 128);
-                    snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "Alert for %s", materialNames[sIdx]);
+                    strcpy(cloudAlertTitle, "LIMIT EXCEEDED");
                     showGlobal = true;
                   }
                 } else if (altMsg == "clear") {

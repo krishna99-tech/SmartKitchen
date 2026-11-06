@@ -117,8 +117,13 @@ void TaskSensor(void* pvParameters) {
           forceRedraw = true;
         }
         if (hasSensorAlert[sIdx]) {
-          strcpy(cloudAlertMessage, sensorAlertMessage[sIdx]);
-          snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "Alert for %s", materialNames[sIdx]);
+          if (strlen(sensorAlertMessage[sIdx]) > 0) {
+            strncpy(cloudAlertMessage, sensorAlertMessage[sIdx], sizeof(cloudAlertMessage) - 1);
+            cloudAlertMessage[sizeof(cloudAlertMessage) - 1] = '\0';
+          } else {
+            snprintf(cloudAlertMessage, sizeof(cloudAlertMessage), "Limit Exceeded: %s", materialNames[sIdx]);
+          }
+          strcpy(cloudAlertTitle, "LIMIT EXCEEDED");
           triggerAlert = true;
         }
       }
@@ -227,7 +232,7 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreGive(stateMutex);
 
     if (triggerAlert) {
-      queueAlert("INVENTORY ALERT", "Stock is critically low!", 10000, true);
+      queueAlert("LIMIT EXCEEDED", cloudAlertMessage, 8000, true);
     }
   }
 }

@@ -12,6 +12,7 @@ void setup() {
   Serial.println("KitchenOS Node A (UI & Sensors) Booting...");
 
   // DEVICE_ID will be provided by Node B (Gateway) over UART
+  
   DEVICE_ID = "Syncing...";
   Serial.println("Waiting for DEVICE_ID from Gateway...");
 
