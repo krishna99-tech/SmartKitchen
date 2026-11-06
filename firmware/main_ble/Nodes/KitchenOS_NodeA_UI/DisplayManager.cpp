@@ -558,6 +558,61 @@ void drawDashboardGrid(char names[6][32], float weights[6],
   drawFooter(timeStr, dayStr);
 }
 
+void drawWifiConnectedScreen(const char* ssid) {
+  tft.fillScreen(COLOR_BG);
+  drawHeader("WIFI CONNECTED", NULL);
+
+  int16_t x1, y1; uint16_t w, h;
+
+  // Center confirmation card
+  uint16_t cardBg = tft.color565(18, 26, 36);
+  uint16_t cardBorder = tft.color565(40, 60, 80);
+  tft.fillRoundRect(16, 44, 288, 168, 12, cardBg);
+  tft.drawRoundRect(16, 44, 288, 168, 12, cardBorder);
+
+  // Big Green Check Circle
+  tft.fillCircle(160, 78, 20, COLOR_SUCCESS);
+  tft.drawLine(150, 78, 157, 86, ILI9341_WHITE);
+  tft.drawLine(151, 78, 158, 86, ILI9341_WHITE);
+  tft.drawLine(157, 86, 171, 71, ILI9341_WHITE);
+  tft.drawLine(158, 86, 172, 71, ILI9341_WHITE);
+
+  // Subtitle: "Connected to Network:"
+  const char* sub = "Connected to Network:";
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(160, 175, 195));
+  tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 120);
+  tft.print(sub);
+
+  // Large Bold SSID
+  String sName = (ssid && strlen(ssid) > 0) ? String(ssid) : "Wi-Fi Network";
+  if (sName.length() > 20) sName = sName.substring(0, 19) + "...";
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(COLOR_ACCENT);
+  tft.getTextBounds(sName.c_str(), 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 150);
+  tft.print(sName.c_str());
+
+  // Status tag: "Internet & Cloud Online"
+  const char* statusStr = "Internet & Cloud Online";
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(COLOR_SUCCESS);
+  tft.getTextBounds(statusStr, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 184);
+  tft.print(statusStr);
+
+  // Footer bar: auto-reverting
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(ILI9341_YELLOW);
+  tft.setCursor(95, 225);
+  tft.print("Ready to pair & use!");
+
+  drawWiFiSymbol(true, 290, 20);
+}
+
 void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx) {
   tft.fillScreen(COLOR_BG);
 
@@ -870,6 +925,14 @@ void TaskDisplay(void* pvParameters) {
           ui = UI_NORMAL;
           uiTimeout = 0;
         }
+      } else if (ui == UI_WIFI_CONFIRMED) {
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        currentUIState = UI_NORMAL;
+        uiStateTimeout = 0;
+        forceRedraw = true;
+        xSemaphoreGive(stateMutex);
+        ui = UI_NORMAL;
+        uiTimeout = 0;
       } else {
         // Standard reversion for other timed screens (e.g. Tare Complete)
         xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -934,6 +997,16 @@ void TaskDisplay(void* pvParameters) {
         disp = currentConsumptionDisplay;
         xSemaphoreGive(stateMutex);
         drawConsumptionScreen(disp.materialName, disp.deltaGrams, disp.remainingGrams, disp.scaleIdx);
+      }
+
+    } else if (ui == UI_WIFI_CONFIRMED) {
+      if (uiChanged) {
+        char sName[34];
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        strncpy(sName, provisionedSSID, sizeof(sName) - 1);
+        sName[sizeof(sName) - 1] = '\0';
+        xSemaphoreGive(stateMutex);
+        drawWifiConnectedScreen(sName);
       }
 
     } else {

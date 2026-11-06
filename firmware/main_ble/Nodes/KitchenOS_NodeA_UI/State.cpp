@@ -45,6 +45,7 @@ ConsumptionEvent currentConsumptionDisplay = {0, "Material", 0.0f, 0.0f, 0};
 
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;
+char provisionedSSID[34] = "";
 
 volatile bool displayOn = true;
 volatile bool isWifiConnected = false;
