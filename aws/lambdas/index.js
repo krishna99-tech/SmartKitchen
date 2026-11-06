@@ -912,11 +912,12 @@ async function saveDeviceConfig(deviceId, labels) {
         await docClient.send(new UpdateCommand({
             TableName: DEVICE_TABLE,
             Key: { deviceId },
-            UpdateExpression: "SET isPaired = :p, configured = :c, labels = :l",
+            UpdateExpression: "SET isPaired = :p, configured = :c, labels = :l, dataCount = :d",
             ExpressionAttributeValues: {
                 ":p": 1,
                 ":c": true,
-                ":l": labels || []
+                ":l": labels || [],
+                ":d": (labels && labels.length > 0) ? labels.length : 1
             }
         }));
     } catch (e) {
