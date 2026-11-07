@@ -45,6 +45,7 @@ export async function getUsers(): Promise<{ users: CognitoUserItem[]; error?: st
 
       return {
         username: u.Username || "",
+        name: u.Attributes?.find(a => a.Name === "name")?.Value || "",
         email: u.Attributes?.find(a => a.Name === "email")?.Value || "No Email",
         sub: u.Attributes?.find(a => a.Name === "sub")?.Value || "",
         status: u.UserStatus || "UNKNOWN",
@@ -60,6 +61,28 @@ export async function getUsers(): Promise<{ users: CognitoUserItem[]; error?: st
   } catch (err: any) {
     console.error("Cognito users list error:", err);
     return { users: [], error: err.message || "Failed to list users from Cognito." };
+  }
+}
+
+export type UserDirectoryMap = Record<string, { name: string; email: string; username: string }>;
+
+export async function getUserDirectory(): Promise<UserDirectoryMap> {
+  try {
+    const { users } = await getUsers();
+    const map: UserDirectoryMap = {};
+    for (const u of users) {
+      const info = {
+        name: u.name || u.email?.split("@")[0] || u.username,
+        email: u.email || "",
+        username: u.username,
+      };
+      if (u.sub) map[u.sub] = info;
+      if (u.username) map[u.username] = info;
+    }
+    return map;
+  } catch (err) {
+    console.error("getUserDirectory error:", err);
+    return {};
   }
 }
 

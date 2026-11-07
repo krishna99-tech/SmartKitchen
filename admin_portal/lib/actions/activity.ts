@@ -146,10 +146,15 @@ export async function getActivityDeviceCounts(): Promise<Record<string, number>>
 
 export async function deleteActivityEvent(
   deviceId: string,
-  timestamp: number
+  timestamp: number | string
 ): Promise<{ success: boolean; error?: string }> {
   if (!isAwsConfigured) {
     return { success: false, error: "AWS credentials not configured." };
+  }
+
+  const numericTimestamp = typeof timestamp === "number" ? timestamp : Number(timestamp);
+  if (isNaN(numericTimestamp)) {
+    return { success: false, error: "Invalid timestamp key provided." };
   }
 
   try {
@@ -158,7 +163,7 @@ export async function deleteActivityEvent(
         TableName: TABLE_NAMES.ACTIVITY,
         Key: {
           deviceId,
-          timestamp,
+          timestamp: numericTimestamp,
         },
       })
     );
@@ -171,7 +176,7 @@ export async function deleteActivityEvent(
 }
 
 export async function deleteMultipleActivityEvents(
-  items: { deviceId: string; timestamp: number }[]
+  items: { deviceId: string; timestamp: number | string }[]
 ): Promise<{ success: boolean; deletedCount: number; error?: string }> {
   if (!isAwsConfigured) {
     return { success: false, deletedCount: 0, error: "AWS credentials not configured." };
@@ -180,13 +185,16 @@ export async function deleteMultipleActivityEvents(
   try {
     let deletedCount = 0;
     for (const item of items) {
-      if (!item.deviceId || !item.timestamp) continue;
+      if (!item.deviceId || item.timestamp === undefined || item.timestamp === null) continue;
+      const numTs = typeof item.timestamp === "number" ? item.timestamp : Number(item.timestamp);
+      if (isNaN(numTs)) continue;
+
       await ddb.send(
         new DeleteCommand({
           TableName: TABLE_NAMES.ACTIVITY,
           Key: {
             deviceId: item.deviceId,
-            timestamp: item.timestamp,
+            timestamp: numTs,
           },
         })
       );
