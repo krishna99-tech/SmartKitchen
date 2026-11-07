@@ -84,3 +84,15 @@ export interface DynamoScanResult {
   lastEvaluatedKey?: Record<string, any>;
   isMockData: boolean;
 }
+
+export interface ConsoleLogItem {
+  id: string;
+  deviceId: string;
+  timestamp: string;
+  rawTimestamp: number;
+  level: "INFO" | "WARN" | "ERROR" | "DEBUG";
+  source?: string;
+  message: string;
+  details?: Record<string, any>;
+  ttl?: number;
+}
