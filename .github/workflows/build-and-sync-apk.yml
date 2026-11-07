@@ -1,4 +1,4 @@
-name: Build Flutter APK & Sync to Admin Portal
+name: Build Flutter APK & Publish to GitHub Releases
 
 on:
   push:
@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 jobs:
-  build-and-deploy-apk:
+  build-and-release-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -68,48 +68,41 @@ jobs:
 
       # 5. Build Release APK
       - name: Build Flutter Release APK
+        id: build_step
         run: |
           cd flutterapp
           flutter pub get
           flutter build apk --release --build-name="${{ steps.versioning.outputs.app_version }}" --build-number="${{ steps.versioning.outputs.build_num }}"
-          cp build/app/outputs/flutter-apk/app-release.apk /tmp/kitchenos.apk
-
-      # 6. Switch to admin-portal branch
-      - name: Checkout admin-portal branch
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin admin-portal
-          git checkout admin-portal
-
-      # 7. Copy APK to public download directory & generate manifest
-      - name: Stage APK and Manifest in Admin Portal
-        run: |
-          mkdir -p admin_portal/public/downloads
           
-          # Fixed latest APK pointer
-          cp /tmp/kitchenos.apk admin_portal/public/downloads/kitchenos.apk
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/KitchenOS.apk
           
-          # Archived versioned APK
-          cp /tmp/kitchenos.apk "admin_portal/public/downloads/kitchenos-v${{ steps.versioning.outputs.app_version }}+${{ steps.versioning.outputs.build_num }}.apk"
-          
-          FILE_SIZE=$(du -h /tmp/kitchenos.apk | cut -f1)
-          
-          cat <<EOF > admin_portal/public/downloads/version.json
-          {
-            "version": "${{ steps.versioning.outputs.app_version }}",
-            "buildNumber": ${{ steps.versioning.outputs.build_num }},
-            "releaseDate": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
-            "fileName": "kitchenos.apk",
-            "fileSize": "${FILE_SIZE}",
-            "downloadUrl": "/downloads/kitchenos.apk"
-          }
-          EOF
+          FILE_SIZE=$(du -h /tmp/KitchenOS.apk | cut -f1)
+          echo "file_size=${FILE_SIZE}" >> $GITHUB_OUTPUT
+          echo "release_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
 
-      # 8. Commit and Push APK to admin-portal (triggers Vercel deployment)
-      - name: Commit and push APK to admin-portal
-        run: |
-          git add admin_portal/public/downloads/
-          git commit -m "chore(release): deploy KitchenOS APK v${{ steps.versioning.outputs.app_version }}+${{ steps.versioning.outputs.build_num }} [skip ci]" || echo "No changes to commit"
-          git push origin admin-portal
-
+      # 6. Publish Directly to GitHub Releases (Solution A)
+      - name: Create GitHub Release & Upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.versioning.outputs.full_version }}"
+          name: "KitchenOS v${{ steps.versioning.outputs.full_version }}"
+          body: |
+            ## KitchenOS Android Release v${{ steps.versioning.outputs.full_version }}
+            
+            - **Binary Artifact:** `KitchenOS.apk` (${{ steps.build_step.outputs.file_size }})
+            - **Target:** Android 8.0+ (ARM64 & Universal)
+            - **Source Commit:** `${{ github.sha }}`
+            - **Release Date:** ${{ steps.build_step.outputs.release_date }}
+            
+            ### Included Hardware & Mobile Improvements
+            - Multi-scale Tare channel routing fix (independent `tare_d0` through `tare_d5` execution).
+            - Excluded Tare events from cooking timeline counters and ML predictions.
+            - Real-time IoT radar motion card with synchronized pills.
+            - Dynamic scale count configuration stepper ($N+1$/$N-1$).
+          files: |
+            /tmp/KitchenOS.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
