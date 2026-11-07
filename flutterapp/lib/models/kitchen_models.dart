@@ -386,6 +386,7 @@ class KEvent {
   bool get isRefill => type == 'refill';
   bool get isAlert => type == 'alert';
   bool get isPresence => type == 'presence';
+  bool get isTare => type == 'tare';
   bool get isOccupied => occupied || 
       title.contains('Occupied') || 
       title.contains('Entered') || 
@@ -414,21 +415,35 @@ class KEvent {
       dt = DateTime.now();
     }
 
+    final titleLower = (j['title']?.toString() ?? '').toLowerCase();
+    final detailLower = (j['description']?.toString() ?? j['detail']?.toString() ?? '').toLowerCase();
+
     final isPresenceEvent = (j['type']?.toString() == 'presence') ||
         (j['type']?.toString() == 'presence_update') ||
         (j['isPresence'] == true) ||
         (j['material']?.toString() == 'System') ||
-        (j['title']?.toString().contains('Occupied') ?? false) ||
-        (j['title']?.toString().contains('Entered') ?? false) ||
-        (j['title']?.toString().contains('Left') ?? false);
+        titleLower.contains('occupied') ||
+        titleLower.contains('entered') ||
+        titleLower.contains('left');
 
-    String eventType = j['type']?.toString() ?? 'consumption';
-    if (isPresenceEvent) {
+    final isTareEvent = (j['type']?.toString() == 'tare') ||
+        (j['isTare'] == true) ||
+        titleLower.contains('zero') ||
+        titleLower.contains('tare') ||
+        detailLower.contains('zeroed') ||
+        detailLower.contains('tared');
+
+    String eventType;
+    if (isTareEvent) {
+      eventType = 'tare';
+    } else if (isPresenceEvent) {
       eventType = 'presence';
-    } else if (j.containsKey('isRefill') && j['isRefill'] == true) {
+    } else if (j['isRefill'] == true || j['type']?.toString() == 'refill') {
       eventType = 'refill';
-    } else if (j.containsKey('isConsumption') && j['isConsumption'] == true) {
+    } else if (j['isConsumption'] == true || j['type']?.toString() == 'consumption') {
       eventType = 'consumption';
+    } else {
+      eventType = j['type']?.toString() ?? 'info';
     }
 
     final bool occupiedState = (j['occupied'] == true) ||

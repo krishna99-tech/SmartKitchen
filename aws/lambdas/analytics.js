@@ -120,13 +120,15 @@ async function getActivityTimeline(deviceId, { docClient, respond, ACTIVITY_TABL
         const nutrition = getNutrition(i.material, i.amount || 0);
         const isPresence = i.type === 'presence' || i.isPresence === true;
         const isOccupied = i.occupied !== undefined ? Boolean(i.occupied) : (i.title?.includes('Entered') || i.title?.includes('Occupied'));
+        const isTare = i.type === 'tare' || i.event === 'tare' || (i.title?.toLowerCase().includes('zero') ?? false) || (i.title?.toLowerCase().includes('tare') ?? false);
         return {
             id: `${i.deviceId}_${i.timestamp}`, 
             happenedAt: new Date(i.timestamp).toISOString(),
-            type: isPresence ? 'presence' : (i.type || 'consumption'),
-            isConsumption: i.type === 'consumption', 
-            isRefill: i.type === 'refill',
+            type: isPresence ? 'presence' : (isTare ? 'tare' : (i.type || 'consumption')),
+            isConsumption: !isTare && i.type === 'consumption', 
+            isRefill: !isTare && i.type === 'refill',
             isPresence: isPresence,
+            isTare: isTare,
             occupied: isOccupied,
             amountGrams: i.amount || 0, 
             material: i.material || (isPresence ? 'Kitchen Area' : ''), 
