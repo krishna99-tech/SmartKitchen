@@ -37,6 +37,7 @@ export const TABLE_NAMES = {
   ACTIVITY: process.env.DYNAMODB_ACTIVITY_TABLE || "KitchenOS_Activity",
   USER_SETTINGS: process.env.DYNAMODB_USER_SETTINGS_TABLE || "KitchenOS_UserSettings",
   FCM_TOKENS: process.env.DYNAMODB_FCM_TOKEN_TABLE || "KitchenOS_FcmTokens",
+  LOGS: process.env.DYNAMODB_LOGS_TABLE || "KitchenOS_Logs",
 };
 
 export const COGNITO_CONFIG = {
