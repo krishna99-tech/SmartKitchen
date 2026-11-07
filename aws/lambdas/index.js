@@ -19,6 +19,7 @@ const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
 const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 
 const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
+const LOGS_TABLE = process.env.LOGS_TABLE || "KitchenOS_Logs";
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens"; // still needed for sending pushes in index.js
 const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
 
@@ -239,10 +240,50 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Calibration event broadcasted" };
         }
 
+        // Intercept log events from ESP32 (Node A / Node B) or Cloud services
+        if (event.event === 'log' || event.type === 'log') {
+            const now = Date.now();
+            const retentionDays = 14;
+            const ttl = Math.floor(now / 1000) + (retentionDays * 86400);
+            try {
+                await docClient.send(new PutCommand({
+                    TableName: LOGS_TABLE,
+                    Item: {
+                        deviceId,
+                        timestamp: event.timestamp || now,
+                        level: event.level || 'INFO',
+                        source: event.source || 'hardware',
+                        message: event.message || event.log || '',
+                        details: event.details || {},
+                        ttl
+                    }
+                }));
+                console.log(`[Logs] Stored log entry for ${deviceId}: ${event.level || 'INFO'} - ${event.message || event.log}`);
+            } catch (logErr) {
+                console.error("[Logs Table Error] Failed to write log:", logErr);
+            }
+            return { statusCode: 200, body: "Log recorded" };
+        }
+
         // Intercept presence events from Node B
         if (event.event === 'presence' || event.event === 'presence_update' || event.type === 'presence') {
             const isOccupied = event.occupied !== undefined ? Boolean(event.occupied) : true;
             
+            // Persist current presence state to Device Table for subsequent weight telemetry gating
+            try {
+                await docClient.send(new UpdateCommand({
+                    TableName: DEVICE_TABLE,
+                    Key: { deviceId },
+                    UpdateExpression: "SET isOccupied = :occ, lastPresenceAt = :ts",
+                    ExpressionAttributeValues: {
+                        ":occ": isOccupied,
+                        ":ts": Date.now()
+                    }
+                }));
+            } catch (devErr) {
+                console.warn(`[Presence Error] Failed to update device presence state:`, devErr);
+            }
+
             // Save to Activity Timeline with standard presence fields
             await docClient.send(new PutCommand({
                 TableName: ACTIVITY_TABLE,
@@ -421,12 +462,25 @@ async function handleIotEvent(event) {
                 isConsumption = false;
             }
 
-            // --- UNATTENDED PRESENCE GATE ---
-            isHumanPresent = event.occupied !== undefined ? Boolean(event.occupied) : true;
-            isUnattended = false;
-            if (isConsumption && !isHumanPresent) {
-                console.warn(`[Unattended Warning] Consumption of ${amount}g on ${material} occurred with NO human presence.`);
-                isUnattended = true;
+            // --- UNATTENDED PRESENCE GATE (Both Consumption & Refill) ---
+            // Determine human presence from event payload, device record, or fallback
+            if (event.occupied !== undefined) {
+                isHumanPresent = Boolean(event.occupied);
+            } else if (deviceData.isOccupied !== undefined) {
+                isHumanPresent = Boolean(deviceData.isOccupied);
+            } else {
+                isHumanPresent = true; // Fallback only if no PIR presence telemetry configured
+            }
+
+            // Both consumption AND refill when unattended are treated as phantom/thermal shifts
+            isUnattended = !isTare && !isHumanPresent;
+            const wasUnattendedShift = isUnattended && Boolean(type);
+
+            if (wasUnattendedShift) {
+                console.log(`[Unattended Gate Blocked] Shift of ${amount}g on ${material} (${type}) blocked: No human presence detected. Neutralizing event to prevent phantom activity and hardware buzzer.`);
+                type = null;
+                amount = 0;
+                isConsumption = false;
             }
 
             const now = new Date();
@@ -472,7 +526,8 @@ async function handleIotEvent(event) {
             const shouldCountConsumption = isConsumption && !isUnattended;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            const newCurrentWeight = Math.round(incomingWeight * 10) / 10;
+            // Preserve verified baseline oldWeight if shift occurred without human presence
+            const newCurrentWeight = wasUnattendedShift ? oldWeight : Math.round(incomingWeight * 10) / 10;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -648,33 +703,37 @@ async function handleIotEvent(event) {
             await broadcastWebSocketMessage(deviceId, wsPayload);
         }
 
-        // Send MQTT back to device for OLED update regardless of event,
-        // so it periodically gets the correct synced display data.
-        let lastConsumedAmount = updatedInventory.lastConsumedAmount || 0;
-        let lastConsumedAt = updatedInventory.lastConsumedAt || 0;
-        let dayName = "--";
-        let timeStr = "--:--";
-        if (lastConsumedAt > 0) {
-            const tzOffset = 5.5 * 60 * 60 * 1000;
-            const dt = new Date(lastConsumedAt + tzOffset);
-            const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-            dayName = days[dt.getUTCDay()];
-            const hh = String(dt.getUTCHours()).padStart(2, '0');
-            const mm = String(dt.getUTCMinutes()).padStart(2, '0');
-            timeStr = `${hh}:${mm}`;
+        // Send MQTT back to device for OLED update only when human is present or on boot sync,
+        // preventing unnecessary screen wakeups and buzzers when the room is empty.
+        if (isHumanPresent || isBootSync) {
+            let lastConsumedAmount = updatedInventory.lastConsumedAmount || 0;
+            let lastConsumedAt = updatedInventory.lastConsumedAt || 0;
+            let dayName = "--";
+            let timeStr = "--:--";
+            if (lastConsumedAt > 0) {
+                const tzOffset = 5.5 * 60 * 60 * 1000;
+                const dt = new Date(lastConsumedAt + tzOffset);
+                const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+                dayName = days[dt.getUTCDay()];
+                const hh = String(dt.getUTCHours()).padStart(2, '0');
+                const mm = String(dt.getUTCMinutes()).padStart(2, '0');
+                timeStr = `${hh}:${mm}`;
+            }
+
+            const oledPayload = {
+                action: "update_dashboard",
+                sensorIndex: sIdx,
+                materialName: material,
+                currentWeight: updatedInventory.currentWeight,
+                lastConsumedWeight: lastConsumedAmount,
+                lastConsumedDay: dayName,
+                lastConsumedTime: timeStr
+            };
+
+            await sendMqtt(`kitchen/${deviceId}/commands`, oledPayload);
+        } else {
+            console.log(`[Hardware Suppression] Device ${deviceId} unoccupied; skipping OLED update_dashboard to keep hardware in sleep/quiet mode.`);
         }
-
-        const oledPayload = {
-            action: "update_dashboard",
-            sensorIndex: sIdx,
-            materialName: material,
-            currentWeight: updatedInventory.currentWeight,
-            lastConsumedWeight: lastConsumedAmount,
-            lastConsumedDay: dayName,
-            lastConsumedTime: timeStr
-        };
-
-        await sendMqtt(`kitchen/${deviceId}/commands`, oledPayload);
 
         return { statusCode: 200, body: "IoT Event processed successfully" };
     } catch (err) {
@@ -804,6 +863,7 @@ async function handleApiRequest(event) {
             return await saveDeviceConfig(body.deviceId, body.labels);
         }
         if (path.includes('/kitchenos/v1/devices') && method === 'GET') return await getDevices(userId);
+        if (path.includes('/kitchenos/v1/devices/logs') && method === 'GET') return await getDeviceLogs(deviceId, event.queryStringParameters);
         if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE });
         if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE });
 
@@ -1068,6 +1128,27 @@ async function getDevices(userId) {
         lastSeenAt: i.lastSeenAt || null,
         sensors: (i.labels || []).map((l, idx) => ({ index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
     })));
+}
+
+async function getDeviceLogs(deviceId, queryParams = {}) {
+    const limit = Math.min(100, Math.max(1, parseInt(queryParams?.limit) || 50));
+    try {
+        const res = await docClient.send(new QueryCommand({
+            TableName: LOGS_TABLE,
+            KeyConditionExpression: "deviceId = :d",
+            ExpressionAttributeValues: { ":d": deviceId },
+            ScanIndexForward: false, // Newest logs first
+            Limit: limit
+        }));
+        return respond(200, {
+            deviceId,
+            count: res.Items?.length || 0,
+            logs: res.Items || []
+        });
+    } catch (err) {
+        console.error("Failed to query device logs:", err);
+        return respond(500, { error: "Failed to retrieve logs", details: err.message });
+    }
 }
 
 function respond(statusCode, bodyObj) {

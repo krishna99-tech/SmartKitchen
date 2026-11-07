@@ -29,6 +29,7 @@ Globals:
         FCM_TOKEN_TABLE: !Ref FcmTokenTable
         USER_SETTINGS_TABLE: !Ref UserSettingsTable
         CONNECTIONS_TABLE: !Ref ConnectionsTable
+        LOGS_TABLE: !Ref LogsTable
         WSS_ENDPOINT: !Sub "https://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
 
 Resources:
@@ -257,6 +258,30 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  LogsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
+      TableName: !If [IsProd, "KitchenOS_Logs_Prod", "KitchenOS_Logs"]
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: deviceId
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: N
+      KeySchema:
+        - AttributeName: deviceId
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
   # =========================================================
   # 2. Unified Lambda Function (API + IoT)
   # =========================================================
@@ -278,6 +303,8 @@ Resources:
             TableName: !Ref UserSettingsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LogsTable
         - Statement:
             - Effect: Allow
               Action:
@@ -853,3 +880,6 @@ Outputs:
   AppSyncGraphQLUrl:
     Description: "AppSync GraphQL API endpoint URL"
     Value: !GetAtt KitchenAppSyncAPI.GraphQLUrl
+  LogsTableName:
+    Description: "DynamoDB Logs Table Name"
+    Value: !Ref LogsTable
