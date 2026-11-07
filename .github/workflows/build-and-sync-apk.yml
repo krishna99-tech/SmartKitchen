@@ -1,0 +1,110 @@
+name: Build Flutter APK & Publish to GitHub Releases
+
+on:
+  push:
+    branches:
+      - work-from-8e09dc8
+    paths:
+      - 'flutterapp/**'
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: 'Version bump type'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout repository with full history
+      - name: Checkout work-from-8e09dc8 branch
+        uses: actions/checkout@v4
+        with:
+          ref: work-from-8e09dc8
+          fetch-depth: 0
+
+      # 2. Extract and auto-increment version
+      - name: Compute and Increment Version
+        id: versioning
+        run: |
+          BUILD_NUM=${{ github.run_number }}
+          # Read base version from pubspec.yaml (e.g., 1.0.0)
+          BASE_VERSION=$(grep '^version: ' flutterapp/pubspec.yaml | sed 's/version: //' | cut -d'+' -f1 | tr -d '[:space:]')
+          if [ -z "$BASE_VERSION" ]; then
+            BASE_VERSION="1.0.0"
+          fi
+          
+          NEW_VERSION="${BASE_VERSION}+${BUILD_NUM}"
+          echo "Setting version to ${NEW_VERSION} in pubspec.yaml..."
+          sed -i "s/^version: .*/version: ${NEW_VERSION}/g" flutterapp/pubspec.yaml
+          
+          echo "app_version=${BASE_VERSION}" >> $GITHUB_OUTPUT
+          echo "build_num=${BUILD_NUM}" >> $GITHUB_OUTPUT
+          echo "full_version=${NEW_VERSION}" >> $GITHUB_OUTPUT
+
+      # 3. Setup Java 17
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 4. Setup Flutter
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      # 5. Build Release APK
+      - name: Build Flutter Release APK
+        id: build_step
+        run: |
+          cd flutterapp
+          # Strip any local machine Java paths that may have been committed
+          sed -i '/org.gradle.java.home/d' android/gradle.properties
+          flutter pub get
+          flutter build apk --release --build-name="${{ steps.versioning.outputs.app_version }}" --build-number="${{ steps.versioning.outputs.build_num }}"
+          
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/KitchenOS.apk
+          
+          FILE_SIZE=$(du -h /tmp/KitchenOS.apk | cut -f1)
+          echo "file_size=${FILE_SIZE}" >> $GITHUB_OUTPUT
+          echo "release_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+
+      # 6. Publish Directly to GitHub Releases (Solution A)
+      - name: Create GitHub Release & Upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.versioning.outputs.full_version }}"
+          name: "KitchenOS v${{ steps.versioning.outputs.full_version }}"
+          body: |
+            ## KitchenOS Android Release v${{ steps.versioning.outputs.full_version }}
+            
+            - **Binary Artifact:** `KitchenOS.apk` (${{ steps.build_step.outputs.file_size }})
+            - **Target:** Android 8.0+ (ARM64 & Universal)
+            - **Source Commit:** `${{ github.sha }}`
+            - **Release Date:** ${{ steps.build_step.outputs.release_date }}
+            
+            ### Included Hardware & Mobile Improvements
+            - Multi-scale Tare channel routing fix (independent `tare_d0` through `tare_d5` execution).
+            - Excluded Tare events from cooking timeline counters and ML predictions.
+            - Real-time IoT radar motion card with synchronized pills.
+            - Dynamic scale count configuration stepper ($N+1$/$N-1$).
+          files: |
+            /tmp/KitchenOS.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_TOKEN || secrets.GH_PAT || secrets.GITHUB_TOKEN }}

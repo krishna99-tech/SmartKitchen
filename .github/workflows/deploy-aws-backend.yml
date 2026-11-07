@@ -1,0 +1,108 @@
+name: Deploy KitchenOS AWS Backend (All 4 Functions)
+
+on:
+  push:
+    branches:
+      - work-from-8e09dc8
+      - main
+    paths:
+      - 'aws/**'
+  workflow_dispatch:
+    inputs:
+      deploy_mode:
+        description: 'Deployment Strategy'
+        required: true
+        default: 'sam'
+        type: choice
+        options:
+          - sam          # Full SAM CloudFormation build & deploy (All 4 functions + DynamoDB + API)
+          - fast_lambda  # Quick code-only update for all 4 Lambda functions (~15 seconds)
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build & Deploy All 4 Functions
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 3. Setup AWS SAM CLI
+      - name: Setup AWS SAM CLI
+        uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+
+      # 4. Configure AWS Credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+
+      # 5. Validate Syntax for all 4 handlers
+      - name: Validate All Handler Scripts
+        working-directory: aws
+        run: |
+          npm install --no-audit
+          node --check lambdas/index.js
+          node --check lambdas/user.js
+          node --check lambdas/ws.js
+          node --check lambdas/reminders.js
+
+      # 6. SAM Build & Deploy (All 4 functions from build.toml)
+      - name: SAM Build & Deploy All Resources
+        if: "${{ github.event_name == 'push' || github.event.inputs.deploy_mode == 'sam' }}"
+        working-directory: aws
+        run: |
+          sam build --template-file template.yaml
+          sam deploy \
+            --config-file samconfig.toml \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset
+
+      # 7. Fast Direct Code Update for All 4 Functions
+      - name: Fast Direct Update (All 4 Lambdas)
+        if: "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_mode == 'fast_lambda' }}"
+        working-directory: aws
+        run: |
+          # Package the shared code bundle
+          zip -r /tmp/bundle.zip lambdas package.json package-lock.json node_modules -x "*.git*"
+
+          # All 4 logical functions from build.toml
+          FUNCTIONS=(
+            "KitchenOSUnifiedFunction"
+            "KitchenOSUserFunction"
+            "KitchenOSWebSocketFunction"
+            "KitchenOSRemindersFunction"
+          )
+
+          # Dynamically resolve physical CloudFormation resource ID and deploy
+          for FN in "${FUNCTIONS[@]}"; do
+            PHYSICAL_NAME=$(aws cloudformation describe-stack-resource \
+              --stack-name KitchenOS-Backend \
+              --logical-resource-id "$FN" \
+              --region ap-south-1 \
+              --query "StackResourceDetail.PhysicalResourceId" \
+              --output text)
+            
+            echo "⚡ Updating code for: $FN ($PHYSICAL_NAME)..."
+            aws lambda update-function-code \
+              --function-name "$PHYSICAL_NAME" \
+              --zip-file fileb:///tmp/bundle.zip \
+              --region ap-south-1 \
+              --no-cli-pager
+          done
+          echo "✅ All 4 Lambda functions successfully updated!"
+
