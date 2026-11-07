@@ -14,6 +14,7 @@ import {
   LogOut,
   Radio,
   QrCode,
+  Network,
   X
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ import { useNav } from "./NavContext";
 const navigation = [
   { name: "Overview", href: "/overview", icon: LayoutDashboard },
   { name: "Devices & Fleet", href: "/devices", icon: Cpu },
+  { name: "System Workflow", href: "/workflow", icon: Network },
   { name: "QR Provisioning", href: "/qr", icon: QrCode },
   { name: "Smart Inventory", href: "/inventory", icon: Boxes },
   { name: "Cognito Users", href: "/users", icon: Users },

@@ -69,7 +69,9 @@ export default function LoginPage() {
         setError(data.error || "Authentication failed. Please verify credentials.");
       } else {
         // Full window navigation ensures the newly set session cookie is immediately sent
-        window.location.href = data.redirect || "/overview";
+        const params = new URLSearchParams(window.location.search);
+        const targetRedirect = params.get("redirect") || data.redirect || "/overview";
+        window.location.href = targetRedirect;
       }
     } catch (err: any) {
       setError("Network or server connection error: " + err.message);
