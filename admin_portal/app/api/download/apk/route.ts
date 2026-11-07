@@ -6,13 +6,18 @@ const REPO_OWNER = process.env.GITHUB_REPO_OWNER || "krishna99-tech";
 const REPO_NAME = process.env.GITHUB_REPO_NAME || "SmartKitchen";
 
 export async function GET() {
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  const token =
+    process.env.GH_TOKEN ||
+    process.env.GH_PAT ||
+    process.env.RELEASE_TOKEN ||
+    process.env.GITHUB_ACCESS_TOKEN ||
+    process.env.GITHUB_TOKEN;
 
   if (!token) {
     return NextResponse.json(
       {
-        error: "GITHUB_TOKEN is not configured in server environment.",
-        hint: "Add GITHUB_TOKEN with 'repo' read scope to your Vercel/portal .env.local file.",
+        error: "Release access token is not configured in server environment.",
+        hint: "Add GH_TOKEN or GH_PAT (Personal Access Token with 'repo' scope) to your environment variables.",
       },
       { status: 500 }
     );
