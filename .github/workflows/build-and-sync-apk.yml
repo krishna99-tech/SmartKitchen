@@ -71,6 +71,8 @@ jobs:
         id: build_step
         run: |
           cd flutterapp
+          # Strip any local machine Java paths that may have been committed
+          sed -i '/org.gradle.java.home/d' android/gradle.properties
           flutter pub get
           flutter build apk --release --build-name="${{ steps.versioning.outputs.app_version }}" --build-number="${{ steps.versioning.outputs.build_num }}"
           
