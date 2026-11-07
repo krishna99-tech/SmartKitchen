@@ -45,6 +45,7 @@ export interface InventoryItem {
 
 export interface CognitoUserItem {
   username: string;
+  name?: string;
   email?: string;
   sub: string;
   status: string;

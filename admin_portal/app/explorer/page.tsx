@@ -6,6 +6,7 @@ import { Badge } from "@/components/Badge";
 import { JsonModal } from "@/components/JsonModal";
 import { Pagination } from "@/components/Pagination";
 import { scanDynamoTable, saveDynamoItem, deleteDynamoItem } from "@/lib/actions/explorer";
+import { getUserDirectory, UserDirectoryMap } from "@/lib/actions/users";
 import { TABLE_NAMES } from "@/lib/aws";
 import { 
   Database, 
@@ -36,6 +37,13 @@ export default function DynamoExplorerPage() {
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [userDirectory, setUserDirectory] = useState<UserDirectoryMap>({});
+
+  useEffect(() => {
+    getUserDirectory().then((map) => {
+      if (map) setUserDirectory(map);
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     loadTable(selectedTable);
@@ -211,10 +219,20 @@ export default function DynamoExplorerPage() {
                 ) : (
                   paginatedItems.map((item, idx) => {
                     const primaryKey = item.deviceId || item.userId || item.id || `Item #${idx + 1}`;
+                    const itemUserId = item.ownerId || item.userId;
+                    const resolvedUser = itemUserId ? userDirectory[String(itemUserId)] : null;
+
                     return (
                       <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
-                        <td className="py-3.5 px-6 font-bold text-zinc-900 dark:text-white truncate max-w-[200px]">
-                          {primaryKey}
+                        <td className="py-3.5 px-6 font-bold text-zinc-900 dark:text-white max-w-[240px]">
+                          <div className="truncate font-mono">{primaryKey}</div>
+                          {resolvedUser && (
+                            <div className="text-[11px] text-emerald-500 font-sans font-medium flex items-center gap-1 mt-0.5 truncate">
+                              <span>👤</span>
+                              <span className="truncate">{resolvedUser.name}</span>
+                              <span className="text-zinc-500 text-[10px] font-mono">({resolvedUser.email})</span>
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 px-6 text-zinc-500 dark:text-zinc-400 truncate max-w-[450px]">
                           {JSON.stringify(item)}
@@ -270,6 +288,7 @@ export default function DynamoExplorerPage() {
           title={`${isNewItemModal ? "Create Item in" : "Inspect Item:"} ${selectedTable}`}
           onSave={handleSave}
           onClose={() => setActiveModalItem(null)}
+          userMap={userDirectory}
         />
       )}
     </PageContainer>

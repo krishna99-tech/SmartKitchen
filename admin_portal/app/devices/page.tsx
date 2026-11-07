@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import PageContainer from "@/components/PageContainer";
 import { Badge } from "@/components/Badge";
 import { Pagination } from "@/components/Pagination";
-import { getDevices, sendDeviceCommand, unpairDevice, updateCalibrationFactor } from "@/lib/actions/devices";
+import { getDevices, sendDeviceCommand, unpairDevice, deleteDevice, updateCalibrationFactor } from "@/lib/actions/devices";
+import { getUserDirectory, UserDirectoryMap } from "@/lib/actions/users";
 import { DeviceItem } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { 
@@ -12,6 +13,7 @@ import {
   Volume2, 
   RotateCcw, 
   Unlink, 
+  Trash2,
   Wifi, 
   Battery, 
   Search,
@@ -32,6 +34,7 @@ export default function DevicesPage() {
   const [calValue, setCalValue] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+  const [userDirectory, setUserDirectory] = useState<UserDirectoryMap>({});
 
   useEffect(() => {
     loadDevices();
@@ -39,7 +42,11 @@ export default function DevicesPage() {
 
   async function loadDevices() {
     setLoading(true);
-    const res = await getDevices();
+    const [res, userDir] = await Promise.all([
+      getDevices(),
+      getUserDirectory(),
+    ]);
+    if (userDir) setUserDirectory(userDir);
     if (res.error) {
       setError(res.error);
     } else {
@@ -77,6 +84,20 @@ export default function DevicesPage() {
     setActionMessage(`Device ${deviceId} has been reset to factory state.`);
   }
 
+  async function handleDelete(deviceId: string) {
+    if (!confirm(`Are you sure you want to PERMANENTLY DELETE ${deviceId} from DynamoDB? All device data and associated inventory will be erased.`)) return;
+    setBusyAction(true);
+    const res = await deleteDevice(deviceId);
+    if (res.success) {
+      setActionMessage(`Device ${deviceId} was permanently deleted from DynamoDB.`);
+      setSelectedDevice(null);
+      await loadDevices();
+    } else {
+      setActionMessage(`Error deleting device: ${res.error}`);
+    }
+    setBusyAction(false);
+  }
+
   async function handleSaveCalibration(scaleIndex: number) {
     if (!selectedDevice) return;
     const factor = parseFloat(calValue);
@@ -90,11 +111,16 @@ export default function DevicesPage() {
     setActionMessage(`Updated Scale #${scaleIndex + 1} calibration to ${factor}`);
   }
 
-  const filteredDevices = devices.filter((d) =>
-    d.deviceId.toLowerCase().includes(search.toLowerCase()) ||
-    (d.deviceName || "").toLowerCase().includes(search.toLowerCase()) ||
-    (d.userId || "").toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredDevices = devices.filter((d) => {
+    const userInfo = d.userId ? userDirectory[d.userId] : null;
+    return (
+      d.deviceId.toLowerCase().includes(search.toLowerCase()) ||
+      (d.deviceName || "").toLowerCase().includes(search.toLowerCase()) ||
+      (d.userId || "").toLowerCase().includes(search.toLowerCase()) ||
+      (userInfo?.name || "").toLowerCase().includes(search.toLowerCase()) ||
+      (userInfo?.email || "").toLowerCase().includes(search.toLowerCase())
+    );
+  });
 
   const paginatedDevices = filteredDevices.slice(
     (currentPage - 1) * pageSize,
@@ -186,6 +212,14 @@ export default function DevicesPage() {
                       </span>
                     </div>
 
+                    {device.userId && userDirectory[device.userId] && (
+                      <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate flex items-center gap-1.5">
+                        <span>👤</span>
+                        <span className="font-semibold truncate">{userDirectory[device.userId].name}</span>
+                        <span className="text-zinc-400 font-mono text-[10px] truncate">({userDirectory[device.userId].email})</span>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between text-xs text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 font-mono">
                       <span className="flex items-center gap-1.5">
                         <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"}`} />
@@ -228,9 +262,23 @@ export default function DevicesPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs pt-3 border-t border-zinc-100 dark:border-zinc-800">
                   <div>
                     <p className="text-zinc-500 font-medium">Assigned User</p>
-                    <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1 truncate">
-                      {selectedDevice.userId || "Unassigned"}
-                    </p>
+                    {selectedDevice.userId && userDirectory[selectedDevice.userId] ? (
+                      <div className="mt-1 space-y-0.5">
+                        <p className="text-zinc-900 dark:text-white font-semibold truncate">
+                          {userDirectory[selectedDevice.userId].name}
+                        </p>
+                        <p className="text-[11px] text-emerald-500 truncate font-mono">
+                          {userDirectory[selectedDevice.userId].email}
+                        </p>
+                        <p className="text-[10px] text-zinc-400 truncate font-mono">
+                          UUID: {selectedDevice.userId}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-zinc-800 dark:text-zinc-200 font-mono mt-1 truncate">
+                        {selectedDevice.userId || "Unassigned"}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-zinc-500 font-medium">Configured Channels</p>
@@ -284,10 +332,19 @@ export default function DevicesPage() {
                   <button
                     onClick={() => handleUnpair(selectedDevice.deviceId)}
                     disabled={busyAction}
-                    className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2 transition disabled:opacity-50 cursor-pointer sm:ml-auto"
+                    className="px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-center gap-2 transition disabled:opacity-50 cursor-pointer sm:ml-auto"
                   >
                     <Unlink className="w-4 h-4" />
                     Unpair Device
+                  </button>
+
+                  <button
+                    onClick={() => handleDelete(selectedDevice.deviceId)}
+                    disabled={busyAction}
+                    className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2 transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete from DynamoDB
                   </button>
                 </div>
               </div>

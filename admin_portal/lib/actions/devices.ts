@@ -1,6 +1,6 @@
 "use server";
 
-import { ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { ScanCommand, UpdateCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
 import { PublishCommand } from "@aws-sdk/client-iot-data-plane";
 import { ddb, iotClient, isAwsConfigured, TABLE_NAMES } from "../aws";
 import { DeviceItem, DeviceScaleLabel } from "../types";
@@ -116,6 +116,47 @@ export async function sendDeviceCommand(deviceId: string, action: "tare" | "buzz
   } catch (err: any) {
     console.error("Failed to publish IoT command:", err);
     return { success: false, error: err.message };
+  }
+}
+
+export async function deleteDevice(deviceId: string) {
+  if (!isAwsConfigured) {
+    return { success: false, error: "AWS credentials not configured." };
+  }
+
+  try {
+    // 1. Delete device record from KitchenOS_Devices table
+    await ddb.send(new DeleteCommand({
+      TableName: TABLE_NAMES.DEVICES,
+      Key: { deviceId },
+    }));
+
+    // 2. Cleanup associated inventory containers in KitchenOS_Inventory
+    try {
+      const invScan = await ddb.send(new ScanCommand({
+        TableName: TABLE_NAMES.INVENTORY,
+        FilterExpression: "deviceId = :d",
+        ExpressionAttributeValues: { ":d": deviceId },
+      }));
+      for (const item of (invScan.Items || [])) {
+        if (item.deviceId && item.material) {
+          await ddb.send(new DeleteCommand({
+            TableName: TABLE_NAMES.INVENTORY,
+            Key: { deviceId: item.deviceId, material: item.material },
+          }));
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to purge device inventory:", e);
+    }
+
+    revalidatePath("/devices");
+    revalidatePath("/inventory");
+    revalidatePath("/overview");
+    return { success: true };
+  } catch (err: any) {
+    console.error("Failed to delete device from DynamoDB:", err);
+    return { success: false, error: err.message || "Failed to delete device." };
   }
 }
 

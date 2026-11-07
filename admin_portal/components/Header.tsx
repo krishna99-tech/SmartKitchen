@@ -4,6 +4,7 @@ import { Cloud, CloudOff, RefreshCw, Menu } from "lucide-react";
 import { useState, useEffect } from "react";
 import { ThemeToggle } from "./ThemeToggle";
 import { NotificationPopover } from "./NotificationPopover";
+import { LiveClock } from "./LiveClock";
 import { useNav } from "./NavContext";
 
 interface HeaderProps {
@@ -56,6 +57,9 @@ export default function Header({ title, subtitle, isConnected, actions }: Header
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Live IST 24-Hour Clock */}
+        <LiveClock />
+
         {/* Custom Actions (e.g. Page specific controls) */}
         {actions}
 

@@ -18,6 +18,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { LiveClock } from "@/components/LiveClock";
 
 export default function LandingPage() {
   return (
@@ -45,6 +46,7 @@ export default function LandingPage() {
         </Link>
 
         <div className="flex items-center gap-3">
+          <LiveClock />
           <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full border border-orange-500/20 bg-orange-500/10 text-orange-600 dark:text-orange-400 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-orange-500 animate-ping" />
             <span>Platform Active</span>
