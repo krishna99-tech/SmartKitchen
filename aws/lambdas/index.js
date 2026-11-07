@@ -103,29 +103,35 @@ async function handleAppSyncRequest(event) {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
 
             // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
-            if (args.action.startsWith('tare_d') || args.action.startsWith('tare_scale_') || args.action.startsWith('tare_')) {
-                let sIdx = 0;
-                if (args.action.startsWith('tare_d')) {
-                    sIdx = parseInt(args.action.substring(6)) || 0;
-                } else if (args.action.startsWith('tare_scale_')) {
+            // Explicitly ignore tare_start and tare_cancel (these are OLED screen prompts only)
+            const isTarePrompt = args.action.startsWith('tare_start') || args.action.startsWith('tare_cancel');
+            if (!isTarePrompt) {
+                let sIdx = -1;
+                if (args.action.startsWith('tare_d') && args.action.length > 6) {
+                    sIdx = parseInt(args.action.substring(6));
+                } else if (args.action.startsWith('tare_scale_') && args.action.length > 11) {
                     sIdx = (parseInt(args.action.substring(11)) || 1) - 1;
-                } else if (args.action.startsWith('tare_')) {
-                    sIdx = parseInt(args.action.substring(5)) || 0;
+                } else if (args.action === 'tare') {
+                    sIdx = 0;
                 }
-                try {
-                    const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
-                    if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > sIdx) {
-                        const material = configResp.Item.labels[sIdx].name || configResp.Item.labels[sIdx].materialName || 'Unknown';
-                        await handleIotEvent({
-                            deviceId: args.deviceId,
-                            event: 'tare',
-                            weight: 0,
-                            material: material,
-                            timestamp: Date.now()
-                        });
+
+                if (!isNaN(sIdx) && sIdx >= 0) {
+                    try {
+                        const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
+                        if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > sIdx) {
+                            const material = configResp.Item.labels[sIdx].name || configResp.Item.labels[sIdx].materialName || 'Unknown';
+                            await handleIotEvent({
+                                deviceId: args.deviceId,
+                                event: 'tare',
+                                weight: 0,
+                                material: material,
+                                sensorIndex: sIdx,
+                                timestamp: Date.now()
+                            });
+                        }
+                    } catch (e) {
+                        console.error("Error simulating tare event:", e);
                     }
-                } catch (e) {
-                    console.error("Error simulating tare event:", e);
                 }
             }
             return true;

@@ -336,8 +336,8 @@ class QuickStatsRow extends StatelessWidget {
     }
     int cooking = 0, refills = 0;
     for (final a in activity) {
-      if (a.type == 'consumption') cooking++;
-      if (a.type == 'refill') refills++;
+      if (a.isConsumption && !a.isTare) cooking++;
+      if (a.isRefill && !a.isTare) refills++;
     }
 
     return SingleChildScrollView(
@@ -684,7 +684,9 @@ class KitchenSessionTile extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(8.r),
                                     ),
                                     child: Text(
-                                      '${it.isConsumption ? "-" : "+"}${formatWeight(it.amountGrams, compact: true)} ${it.material}',
+                                      it.isTare
+                                          ? 'Zeroed ${it.material}'
+                                          : '${it.isConsumption ? "-" : "+"}${formatWeight(it.amountGrams, compact: true)} ${it.material}',
                                       style: GoogleFonts.workSans(
                                         fontSize: 10.sp,
                                         fontWeight: FontWeight.w600,
@@ -773,13 +775,12 @@ class EventTile extends StatelessWidget {
 
     if (event.isPresence) {
       final isOccupied = event.isOccupied;
-      final accent = isOccupied ? kFigmaSage : kFigmaTerracotta;
-      final statusLabel = isOccupied ? 'KITCHEN ENTERED' : 'KITCHEN VACATED';
+      final accent = isOccupied ? kFigmaSage : kFigmaCharcoalSoft;
+      final statusLabel = isOccupied ? 'MOTION DETECTED' : 'KITCHEN CLEAR';
       final titleText = isOccupied ? 'User Entered Kitchen' : 'User Left Kitchen';
       final detailText = isOccupied
-          ? 'Motion detected near smart scale. Session active.'
-          : 'No motion detected. Kitchen area clear.';
-      final statusIcon = isOccupied ? Icons.sensor_occupied : Icons.sensor_door_outlined;
+          ? 'Motion detected near smart scale. Kitchen session active.'
+          : 'No motion detected. Kitchen area is now clear.';
 
       return IntrinsicHeight(
         child: Row(
@@ -791,7 +792,7 @@ class EventTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  SizedBox(height: 16.h),
+                  SizedBox(height: 20.h),
                   Text(
                     _timeOnly(event.happenedAt),
                     style: GoogleFonts.workSans(
@@ -814,85 +815,102 @@ class EventTile extends StatelessWidget {
 
             SizedBox(width: 14.w),
 
-            // ── Connecting Line & Radar/Sensor Node ──
+            // ── Connecting Line & Radar/Sensor Pulse Node ──
             Column(
               children: [
                 Container(
                   width: 2.w,
-                  height: 18.h,
+                  height: 24.h,
                   color: accent.withValues(alpha: 0.3),
                 ),
                 Container(
-                  width: 22.w,
-                  height: 22.w,
+                  width: 14.w,
+                  height: 14.w,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.15),
+                    color: isDark ? kFigmaDarkBg : kFigmaWhite,
                     shape: BoxShape.circle,
-                    border: Border.all(color: accent, width: 2.w),
+                    border: Border.all(color: accent, width: 3.w),
                     boxShadow: [
-                      BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 6, spreadRadius: 1),
+                      BoxShadow(
+                        color: accent.withValues(alpha: isOccupied ? 0.5 : 0.2),
+                        blurRadius: isOccupied ? 8 : 4,
+                        spreadRadius: isOccupied ? 2 : 0,
+                      ),
                     ],
-                  ),
-                  child: Icon(
-                    statusIcon,
-                    size: 12.sp,
-                    color: accent,
                   ),
                 ),
                 Expanded(
                   child: Container(
                     width: 2.w,
-                    color: accent.withValues(alpha: 0.2),
+                    color: accent.withValues(alpha: 0.15),
                   ),
                 ),
               ],
             ),
 
-            SizedBox(width: 14.w),
+            SizedBox(width: 16.w),
 
-            // ── Sleek Compact Smart Sensor Info Card (No Image/Social UI) ──
+            // ── Option 1: Modern IoT Radar Presence Card ──
             Expanded(
               child: Padding(
                 padding: EdgeInsets.only(bottom: 16.h, right: 16.w),
                 child: Container(
-                  padding: EdgeInsets.all(14.w),
+                  padding: EdgeInsets.all(16.w),
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.08),
+                    color: accent.withValues(alpha: isDark ? 0.10 : 0.06),
                     borderRadius: BorderRadius.only(
                       topRight: Radius.circular(20.r),
                       bottomRight: Radius.circular(20.r),
                       bottomLeft: Radius.circular(20.r),
-                      topLeft: Radius.circular(4.r),
+                      topLeft: Radius.circular(4.r), // Sharp corner pointing to timeline node
                     ),
-                    border: Border.all(color: accent.withValues(alpha: 0.25), width: 1.w),
+                    border: Border.all(
+                      color: accent.withValues(alpha: isOccupied ? 0.35 : 0.2),
+                      width: 1.w,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Header Row: Status Radar Badge + Hardware Sensor Pill
                       Row(
                         children: [
                           Container(
                             padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
                             decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(14.r),
+                              color: isOccupied
+                                  ? accent.withValues(alpha: 0.2)
+                                  : (isDark ? kFigmaWhite.withValues(alpha: 0.08) : kFigmaLine),
+                              borderRadius: BorderRadius.circular(12.r),
                               border: Border.all(color: accent.withValues(alpha: 0.3)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  isOccupied ? Icons.motion_photos_on_rounded : Icons.nightlight_round,
-                                  size: 11.sp,
-                                  color: accent,
+                                Container(
+                                  width: 6.w,
+                                  height: 6.w,
+                                  decoration: BoxDecoration(
+                                    color: isOccupied ? accent : kFigmaCharcoalSoft,
+                                    shape: BoxShape.circle,
+                                    boxShadow: isOccupied
+                                        ? [
+                                            BoxShadow(
+                                              color: accent.withValues(alpha: 0.6),
+                                              blurRadius: 4,
+                                              spreadRadius: 1,
+                                            )
+                                          ]
+                                        : null,
+                                  ),
                                 ),
-                                SizedBox(width: 4.w),
+                                SizedBox(width: 6.w),
                                 Text(
                                   statusLabel,
                                   style: GoogleFonts.workSans(
                                     fontSize: 10.sp,
                                     fontWeight: FontWeight.w800,
-                                    color: accent,
+                                    color: isOccupied ? accent : (isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
                                     letterSpacing: 0.5,
                                   ),
                                 ),
@@ -900,29 +918,58 @@ class EventTile extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          Icon(
-                            Icons.sensors_rounded,
-                            size: 15.sp,
-                            color: accent,
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: isDark ? kFigmaWhite.withValues(alpha: 0.05) : kFigmaCream2.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(
+                                color: isDark ? kFigmaWhite.withValues(alpha: 0.1) : kFigmaLine,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.sensors_rounded,
+                                  size: 11.sp,
+                                  color: accent,
+                                ),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  'PIR RADAR',
+                                  style: GoogleFonts.workSans(
+                                    fontSize: 10.sp,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                      SizedBox(height: 8.h),
+                      SizedBox(height: 10.h),
+
+                      // Card Title
                       Text(
                         titleText,
                         style: GoogleFonts.fraunces(
-                          fontSize: 15.sp,
+                          fontSize: 16.sp,
                           fontWeight: FontWeight.w700,
                           color: isDark ? kFigmaWhite : kFigmaCharcoal,
                         ),
                       ),
                       SizedBox(height: 4.h),
+
+                      // Detail Text
                       Text(
                         detailText,
                         style: GoogleFonts.workSans(
-                          fontSize: 12.sp,
+                          fontSize: 13.sp,
                           color: isDark ? kFigmaCream2.withValues(alpha: 0.8) : kFigmaCharcoalSoft,
-                          height: 1.35,
+                          height: 1.4,
                         ),
                       ),
                     ],
@@ -935,20 +982,25 @@ class EventTile extends StatelessWidget {
       ).animate().fade(duration: 300.ms).slideX(begin: 0.05);
     }
 
+    final isTare = event.isTare;
     final accent = event.isPresence
         ? kFigmaTerraDeep
-        : event.isRefill
-            ? kFigmaSage
-            : event.isAlert
-                ? kFigmaDanger
-                : kFigmaTerracotta;
+        : isTare
+            ? const Color(0xFF00B4D8)
+            : event.isRefill
+                ? kFigmaSage
+                : event.isAlert
+                    ? kFigmaDanger
+                    : kFigmaTerracotta;
     final icon = event.isPresence
         ? Icons.directions_walk_outlined
-        : event.isRefill
-            ? Icons.shopping_basket_outlined
-            : event.isAlert
-                ? Icons.warning_amber_rounded
-                : Icons.restaurant_outlined;
+        : isTare
+            ? Icons.scale_rounded
+            : event.isRefill
+                ? Icons.shopping_basket_outlined
+                : event.isAlert
+                    ? Icons.warning_amber_rounded
+                    : Icons.restaurant_outlined;
 
     return IntrinsicHeight(
       child: Row(

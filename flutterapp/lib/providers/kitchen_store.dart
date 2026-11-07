@@ -932,7 +932,7 @@ class KitchenStore extends ChangeNotifier {
     int cCount = 0;
     for (final e in recent) {
       if (e.isPresence) pCount++;
-      if (e.isConsumption) cCount++;
+      if (e.isConsumption && !e.isTare) cCount++;
     }
     
     if (recent.isEmpty && hoursSinceLast < 4) return "💤 Idle";
