@@ -20,10 +20,12 @@ void TaskSensor(void* pvParameters) {
   ScaleState currentState[NUM_SCALES];
   unsigned long stableTimestamp[NUM_SCALES];
   unsigned long idleStartTime[NUM_SCALES];
+  unsigned long lastCreepCheck[NUM_SCALES];
   for (int i = 0; i < NUM_SCALES; i++) {
       currentState[i] = STATE_IDLE;
       stableTimestamp[i] = 0;
       idleStartTime[i] = millis();
+      lastCreepCheck[i] = millis();
   }
   
   while (true) {
@@ -152,13 +154,25 @@ void TaskSensor(void* pvParameters) {
               forceRedraw = true;
             }
           } else {
-            // Creep Compensation (Auto-Zero Tracking)
-            if (millis() - idleStartTime[sIdx] > 60000) {
-                float totalDelta = lastStableWeight[sIdx] - actualWeight;
-                if (abs(totalDelta) > 0.0 && abs(totalDelta) < MAX_REASONABLE_DELTA && actualWeight >= MIN_WEIGHT_THRESHOLD) {
-                    lastStableWeight[sIdx] = actualWeight;
+            // Continuous Creep Compensation (Auto-Zero Tracking / Slew Rate Filter)
+            // Evaluated every 5 seconds when scale is stable and within drift bounds (< MIN_EVENT_DELTA)
+            if (millis() - lastCreepCheck[sIdx] >= 5000) {
+              lastCreepCheck[sIdx] = millis();
+              float driftDelta = actualWeight - lastStableWeight[sIdx];
+              if (abs(driftDelta) > 0.05f && abs(driftDelta) < MIN_EVENT_DELTA) {
+                // Slew baseline smoothly by at most 0.05g per 5s (~0.6g/min max drift absorption)
+                if (driftDelta > 0.0f) {
+                  lastStableWeight[sIdx] += min(driftDelta, 0.05f);
+                } else {
+                  lastStableWeight[sIdx] += max(driftDelta, -0.05f);
                 }
-                idleStartTime[sIdx] = millis();
+              }
+            }
+
+            // Fallback: 60-second full synchronization
+            if (millis() - idleStartTime[sIdx] > 60000) {
+              lastStableWeight[sIdx] = actualWeight;
+              idleStartTime[sIdx] = millis();
             }
           }
           break;
@@ -176,7 +190,7 @@ void TaskSensor(void* pvParameters) {
           break;
 
         case STATE_UNSTABLE:
-          idleStartTime[sIdx] = millis(); // Reset idle timer since it moved
+          lastCreepCheck[sIdx] = millis();
           if (actualWeight < MIN_WEIGHT_THRESHOLD) {
             currentState[sIdx] = STATE_REMOVED;
           } else if (stableNow) {
