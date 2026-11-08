@@ -71,6 +71,14 @@ jobs:
         id: build_step
         run: |
           cd flutterapp
+          # Ensure .env asset exists on CI runner (required by pubspec.yaml assets)
+          if [ ! -f .env ]; then
+            if [ -f .env.example ]; then
+              cp .env.example .env
+            else
+              touch .env
+            fi
+          fi
           # Strip any local machine Java paths that may have been committed
           sed -i '/org.gradle.java.home/d' android/gradle.properties
           flutter pub get
