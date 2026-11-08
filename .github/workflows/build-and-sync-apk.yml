@@ -29,10 +29,9 @@ jobs:
 
     steps:
       # 1. Checkout repository with full history
-      - name: Checkout work-from-8e09dc8 branch
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: work-from-8e09dc8
           fetch-depth: 0
 
       # 2. Extract and auto-increment version
@@ -94,6 +93,18 @@ jobs:
             if [ -n "$SECRET_WEBSOCKET_URL" ]; then
               sed -i "s|^WEBSOCKET_URL=.*|WEBSOCKET_URL=$SECRET_WEBSOCKET_URL|g" .env
             fi
+          fi
+
+          # Ensure keystore exists on CI runner
+          if [ ! -f android/key.properties ]; then
+            echo "Configuring release keystore for CI..."
+            if [ ! -f android/app/upload-keystore.jks ]; then
+              keytool -genkey -v -keystore android/app/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000 -storepass smartkitchen123 -keypass smartkitchen123 -dname "CN=KitchenOS, OU=KitchenOS, O=KitchenOS, L=City, S=State, C=US"
+            fi
+            echo "storePassword=smartkitchen123" > android/key.properties
+            echo "keyPassword=smartkitchen123" >> android/key.properties
+            echo "keyAlias=upload" >> android/key.properties
+            echo "storeFile=upload-keystore.jks" >> android/key.properties
           fi
 
           # Strip any local machine Java paths that may have been committed
