@@ -74,6 +74,7 @@ jobs:
           ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
           SECRET_API_BASE_URL: ${{ secrets.API_BASE_URL || vars.API_BASE_URL }}
           SECRET_WEBSOCKET_URL: ${{ secrets.WEBSOCKET_URL || vars.WEBSOCKET_URL }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           cd flutterapp
           # Ensure .env asset exists on CI runner using GitHub Environment / Secrets
@@ -98,7 +99,10 @@ jobs:
           # Ensure keystore exists on CI runner
           if [ ! -f android/key.properties ]; then
             echo "Configuring release keystore for CI..."
-            if [ ! -f android/app/upload-keystore.jks ]; then
+            if [ -n "$KEYSTORE_BASE64" ]; then
+              echo "Restoring permanent release keystore from secrets..."
+              echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            elif [ ! -f android/app/upload-keystore.jks ]; then
               keytool -genkey -v -keystore android/app/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000 -storepass smartkitchen123 -keypass smartkitchen123 -dname "CN=KitchenOS, OU=KitchenOS, O=KitchenOS, L=City, S=State, C=US"
             fi
             echo "storePassword=smartkitchen123" > android/key.properties
