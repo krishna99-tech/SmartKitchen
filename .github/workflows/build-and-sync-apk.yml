@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - work-from-8e09dc8
+      - main
     paths:
       - 'flutterapp/**'
+      - '.github/workflows/build-and-sync-apk.yml'
   workflow_dispatch:
     inputs:
       bump_type:
@@ -69,16 +71,31 @@ jobs:
       # 5. Build Release APK
       - name: Build Flutter Release APK
         id: build_step
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
+          SECRET_API_BASE_URL: ${{ secrets.API_BASE_URL || vars.API_BASE_URL }}
+          SECRET_WEBSOCKET_URL: ${{ secrets.WEBSOCKET_URL || vars.WEBSOCKET_URL }}
         run: |
           cd flutterapp
-          # Ensure .env asset exists on CI runner (required by pubspec.yaml assets)
-          if [ ! -f .env ]; then
+          # Ensure .env asset exists on CI runner using GitHub Environment / Secrets
+          if [ -n "$ENV_FILE_CONTENT" ]; then
+            echo "$ENV_FILE_CONTENT" > .env
+          else
             if [ -f .env.example ]; then
               cp .env.example .env
             else
               touch .env
             fi
+            
+            # Inject secrets from GitHub Environment if configured
+            if [ -n "$SECRET_API_BASE_URL" ]; then
+              sed -i "s|^API_BASE_URL=.*|API_BASE_URL=$SECRET_API_BASE_URL|g" .env
+            fi
+            if [ -n "$SECRET_WEBSOCKET_URL" ]; then
+              sed -i "s|^WEBSOCKET_URL=.*|WEBSOCKET_URL=$SECRET_WEBSOCKET_URL|g" .env
+            fi
           fi
+
           # Strip any local machine Java paths that may have been committed
           sed -i '/org.gradle.java.home/d' android/gradle.properties
           flutter pub get
@@ -94,6 +111,7 @@ jobs:
       - name: Create GitHub Release & Upload APK
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.GH_TOKEN || secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           tag_name: "v${{ steps.versioning.outputs.full_version }}"
           name: "KitchenOS v${{ steps.versioning.outputs.full_version }}"
           body: |
