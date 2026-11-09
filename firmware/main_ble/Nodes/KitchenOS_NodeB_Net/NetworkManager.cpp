@@ -67,6 +67,28 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     // Forward the action and full JSON message to Node A for hardware processing
     sendCommandToNodeA("mqtt_action", action, -1, message);
 
+    // Keep Node B's material configuration in sync with Node A and Cloud
+    if (action == "config_update" || action == "pair_confirm") {
+      bool configChanged = false;
+      xSemaphoreTake(stateMutex, portMAX_DELAY);
+      for (int i = 0; i < NUM_SCALES; i++) {
+        String key = "d" + String(i) + "_name";
+        if (doc.containsKey(key)) {
+          String val = doc[key].as<String>();
+          if (val.length() > 0) {
+            strncpy(materialNames[i], val.c_str(), 31);
+            materialNames[i][31] = '\0';
+            configChanged = true;
+          }
+        }
+      }
+      xSemaphoreGive(stateMutex);
+      if (configChanged) {
+        saveConfigToSPIFFS();
+        Serial.println("[CommsB] Synced and saved material names to SPIFFS.");
+      }
+    }
+
     // If it's an active limit alert (not a clear command), trigger the buzzer
     if (action == "alert") {
       String altMsg = doc["message"] | "";

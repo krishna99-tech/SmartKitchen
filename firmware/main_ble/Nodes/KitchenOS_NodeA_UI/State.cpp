@@ -42,6 +42,8 @@ bool hasSensorAlert[NUM_SCALES] = {false};
 QueueHandle_t consumptionQueue = NULL;
 QueueHandle_t alertQueue = NULL;
 ConsumptionEvent currentConsumptionDisplay = {0, "Material", 0.0f, 0.0f, 0};
+bool awaitingConsumptionConfirm[NUM_SCALES] = {false};
+unsigned long consumptionConfirmTimestamp[NUM_SCALES] = {0};
 
 UIState currentUIState = UI_NORMAL;
 unsigned long uiStateTimeout = 0;

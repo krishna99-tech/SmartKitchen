@@ -73,6 +73,8 @@ struct AlertItem {
 extern QueueHandle_t consumptionQueue;
 extern QueueHandle_t alertQueue;
 extern ConsumptionEvent currentConsumptionDisplay;
+extern bool awaitingConsumptionConfirm[NUM_SCALES];
+extern unsigned long consumptionConfirmTimestamp[NUM_SCALES];
 
 enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION, 
     UI_INVENTORY_ALERT, UI_APP_ALERT, UI_SYSTEM_ALERT,

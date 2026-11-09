@@ -225,10 +225,15 @@ void TaskSensor(void* pvParameters) {
                   Serial.printf("[SensorManager] Scale %d weight update queued: %.1fg (delta: %.1fg, present: %d)\n",
                                 sIdx, actualWeight, totalDelta, (int)isHumanPresent);
 
-                  // If totalDelta > 0, it is a CONSUMPTION event! Queue the dedicated consumption screen (3s)
+                  // All consumption calculations are 100% cloud-driven.
+                  // If weight dropped (totalDelta > 0), mark scale as awaiting cloud calculation.
+                  // The dedicated preview screen and card update will be triggered upon receiving
+                  // the authoritative update_dashboard response from AWS Lambda.
                   if (totalDelta > 0.0f) {
-                    const char* mName = materialNames[sIdx];
-                    queueConsumption(sIdx, mName, totalDelta, actualWeight);
+                    awaitingConsumptionConfirm[sIdx] = true;
+                    consumptionConfirmTimestamp[sIdx] = millis();
+                  } else {
+                    awaitingConsumptionConfirm[sIdx] = false;
                   }
               } else {
                   // Was bumped but returned to same weight, just update baseline

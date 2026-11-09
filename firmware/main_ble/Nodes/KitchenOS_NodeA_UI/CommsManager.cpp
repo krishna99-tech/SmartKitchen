@@ -132,8 +132,20 @@ void TaskCommsA(void *pvParameters) {
   UpdateMessage msg;
   static char incomingBuffer[1024];
   size_t incomingIdx = 0;
+  static unsigned long lastSyncRetryTime = 0;
 
   while (true) {
+    // Retry request_sync every 2s until gateway responds and provides DEVICE_ID
+    if (DEVICE_ID == "Syncing..." && (millis() - lastSyncRetryTime > 2000)) {
+      lastSyncRetryTime = millis();
+      StaticJsonDocument<128> retryDoc;
+      retryDoc["type"] = "request_sync";
+      String retryOut;
+      serializeJson(retryDoc, retryOut);
+      Serial2.println(retryOut);
+      Serial.println("[CommsA] Retrying request_sync to Gateway...");
+    }
+
     // 1. Check for incoming commands from Node B (Network/Buttons)
     while (Serial2.available()) {
       char c = Serial2.read();
@@ -603,8 +615,14 @@ void TaskCommsA(void *pvParameters) {
                   }
                 }
                 int sIdx = mqttDoc["sensorIndex"] | -1;
-                if (resolvedIdx >= 0) lastConsumedWeights[resolvedIdx] = incomingConsumed;
-                else if (sIdx >= 0 && sIdx < NUM_SCALES) lastConsumedWeights[sIdx] = incomingConsumed;
+                int targetIdx = (resolvedIdx >= 0) ? resolvedIdx : ((sIdx >= 0 && sIdx < NUM_SCALES) ? sIdx : -1);
+
+                if (targetIdx >= 0) {
+                  lastConsumedWeights[targetIdx] = incomingConsumed;
+                  if (mqttDoc.containsKey("currentWeight")) {
+                    currentWeight[targetIdx] = mqttDoc["currentWeight"].as<float>();
+                  }
+                }
 
                 day.toCharArray(oledLastConsumedDay, 10);
                 timeStr.toCharArray(oledLastConsumedTime, 10);
@@ -614,8 +632,31 @@ void TaskCommsA(void *pvParameters) {
                   isPaired = true;
                   lastActivityTime = millis();
                 }
+
+                // Check if this update corresponds to a verified consumption event from the Cloud
+                bool triggerPreview = false;
+                float currentRemaining = (targetIdx >= 0) ? currentWeight[targetIdx] : 0.0f;
+
+                if (targetIdx >= 0 && awaitingConsumptionConfirm[targetIdx]) {
+                  // Awaiting confirmation within valid window (15s)
+                  if (millis() - consumptionConfirmTimestamp[targetIdx] < 15000) {
+                    if (incomingConsumed > 0.0f) {
+                      triggerPreview = true;
+                    }
+                  }
+                  awaitingConsumptionConfirm[targetIdx] = false;
+                }
+
                 forceRedraw = true;
                 xSemaphoreGive(stateMutex);
+
+                // Trigger dedicated preview screen with 100% authoritative Cloud calculation
+                if (triggerPreview && targetIdx >= 0) {
+                  const char* displayName = (matName.length() > 0) ? matName.c_str() : materialNames[targetIdx];
+                  queueConsumption(targetIdx, displayName, incomingConsumed, currentRemaining);
+                  Serial.printf("[CommsA] Cloud consumption confirmed for scale %d: %.1fg consumed, %.1fg remaining\n",
+                                targetIdx, incomingConsumed, currentRemaining);
+                }
               }
             }
           }
@@ -639,6 +680,7 @@ void TaskCommsA(void *pvParameters) {
       doc["isTare"] = msg.isTare;
       doc["isBootSync"] = msg.isBootSync;
       doc["timestamp"] = msg.timestamp;
+      doc["seq"] = msg.seq;
       
       String output;
       serializeJson(doc, output);

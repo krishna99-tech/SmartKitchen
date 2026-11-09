@@ -62,6 +62,20 @@ void setup() {
     if (i >= activeScaleCount) continue;
     currentWeight[i] = bootWeights[i];
     lastStableWeight[i] = bootWeights[i];
+
+    // If scale is tared, enqueue boot sync so AWS Cloud and Node B learn the real physical baseline
+    // on reboot without generating false consumption or activity log entries
+    if (isTared[i]) {
+      UpdateMessage syncMsg;
+      syncMsg.sensorIndex = i;
+      syncMsg.weight = bootWeights[i];
+      time_t now; time(&now);
+      syncMsg.timestamp = now;
+      syncMsg.isTare = false;
+      syncMsg.isBootSync = true;
+      syncMsg.seq = nextSeq();
+      xQueueSend(eventQueue, &syncMsg, 0);
+    }
   }
   saveStateToEEPROM();
 

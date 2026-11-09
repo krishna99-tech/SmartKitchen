@@ -61,7 +61,7 @@ void TaskCommsB(void *pvParameters) {
             msg.isTare = doc["isTare"];
             msg.isBootSync = doc["isBootSync"];
             msg.timestamp = doc["timestamp"];
-            msg.seq = nextSeq();
+            msg.seq = doc.containsKey("seq") ? doc["seq"].as<uint32_t>() : nextSeq();
             
             if (doc.containsKey("name")) {
               String name = doc["name"].as<String>();
@@ -108,7 +108,12 @@ void TaskCommsB(void *pvParameters) {
             } else if (WiFi.status() == WL_CONNECTED) {
               sendCommandToNodeA("ui", "hide_provisioning", -1, "");
               vTaskDelay(pdMS_TO_TICKS(50));
-              sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":true}");
+              Preferences prefs;
+              prefs.begin("wifi", true);
+              String savedSSID = prefs.getString("ssid", WiFi.SSID());
+              prefs.end();
+              String payload = "{\"connected\":true,\"ssid\":\"" + savedSSID + "\"}";
+              sendCommandToNodeA("ui", "wifi_status", -1, payload);
             } else {
               sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
             }
