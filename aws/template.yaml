@@ -11,6 +11,16 @@ Parameters:
       - prod
     Description: Environment name (dev or prod)
 
+  SesRegion:
+    Type: String
+    Default: us-east-1
+    Description: AWS Region where Amazon SES is in production
+
+  SesSenderEmail:
+    Type: String
+    Default: reports@smartkitchen.io
+    Description: Verified sender email address in Amazon SES
+
 Conditions:
   IsProd: !Equals [!Ref Environment, prod]
 Globals:
@@ -31,6 +41,8 @@ Globals:
         CONNECTIONS_TABLE: !Ref ConnectionsTable
         LOGS_TABLE: !Ref LogsTable
         WSS_ENDPOINT: !Sub "https://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
+        SES_REGION: !Ref SesRegion
+        SES_SENDER_EMAIL: !Ref SesSenderEmail
 
 Resources:
   # =========================================================
@@ -316,6 +328,12 @@ Resources:
               Action:
                 - execute-api:ManageConnections
               Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*/*"
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ses:SendRawEmail
+                - ses:SendEmail
+              Resource: "*"
         - LambdaInvokePolicy:
             FunctionName: !Ref KitchenOSRemindersFunction
       Environment:
@@ -374,6 +392,14 @@ Resources:
             TableName: !Ref InventoryTable
         - DynamoDBReadPolicy:
             TableName: !Ref UserSettingsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ses:SendRawEmail
+                - ses:SendEmail
+              Resource: "*"
       Environment:
         Variables:
           USER_SETTINGS_TABLE: !Ref UserSettingsTable
@@ -413,6 +439,13 @@ Resources:
             Name: WeeklyReviewSchedule
             Description: Trigger weekly health gamification review
             Input: '{"type": "weekly_review"}'
+        DailyReport:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 16 * * ? *)
+            Name: DailyReportSchedule
+            Description: Trigger automated daily CSV report generation & email dispatch via SES us-east-1
+            Input: '{"type": "daily_report"}'
 
   # =========================================================
   # 3. IoT Core Integration (Rule Triggering Unified Lambda)

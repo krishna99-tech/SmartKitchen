@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "cd admin_portal && npm install",
+  "buildCommand": "cd admin_portal && npm run build",
+  "outputDirectory": "admin_portal/.next"
+}
+

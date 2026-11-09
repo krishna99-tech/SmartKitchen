@@ -25,6 +25,7 @@ const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSe
 
 const { getNutrition } = require('./nutrition');
 const { getHealthMetrics, getActivityTimeline, getPredictions, getInsights } = require('./analytics');
+const { generateDailyCsv, sendDailyReportEmail } = require('./reports');
 
 /**
  * UNIFIED LAMBDA HANDLER
@@ -820,6 +821,22 @@ function extractUserId(event) {
     }
 }
 
+function extractUserEmail(event) {
+    const authHeader = (event.headers && (event.headers.Authorization || event.headers.authorization)) || '';
+    if (!authHeader) return null;
+    const token = authHeader.replace('Bearer ', '');
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    try {
+        const base64Str = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payloadStr = Buffer.from(base64Str, 'base64').toString('utf8');
+        const payload = JSON.parse(payloadStr);
+        return payload.email || null;
+    } catch (err) {
+        return null;
+    }
+}
+
 async function handleApiRequest(event) {
     const path = event.path || '';
     const method = event.httpMethod || 'GET';
@@ -866,6 +883,62 @@ async function handleApiRequest(event) {
         if (path.includes('/kitchenos/v1/devices/logs') && method === 'GET') return await getDeviceLogs(deviceId, event.queryStringParameters);
         if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE });
         if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE });
+
+        // Daily CSV Report - Direct Download
+        if (path.includes('/kitchenos/v1/reports/download-csv') && method === 'GET') {
+            const dateStr = (event.queryStringParameters && event.queryStringParameters.date) || null;
+            const report = await generateDailyCsv(deviceId, dateStr, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE });
+            return {
+                statusCode: 200,
+                headers: {
+                    "Content-Type": "text/csv; charset=utf-8",
+                    "Content-Disposition": `attachment; filename="${report.fileName}"`,
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Expose-Headers": "Content-Disposition"
+                },
+                body: report.csvContent
+            };
+        }
+
+        // Daily CSV Report - Send via SES (Production us-east-1)
+        if (path.includes('/kitchenos/v1/reports/send-email') && method === 'POST') {
+            const body = JSON.parse(event.body || '{}');
+            const targetDevice = body.deviceId || deviceId;
+            const dateStr = body.date || null;
+
+            // Recipient priority: explicit custom recipient -> user settings -> auth token email
+            let recipient = body.recipientEmail;
+            if (!recipient) {
+                const userRes = await docClient.send(new GetCommand({ TableName: USER_SETTINGS_TABLE, Key: { userId } }));
+                recipient = userRes.Item?.dailyEmailReport?.recipientEmail;
+            }
+            if (!recipient) {
+                recipient = extractUserEmail(event);
+            }
+            if (!recipient) {
+                return respond(400, { error: "Missing recipient email address." });
+            }
+
+            const report = await generateDailyCsv(targetDevice, dateStr, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE });
+            const result = await sendDailyReportEmail({
+                toEmail: recipient,
+                deviceId: targetDevice,
+                deviceName: report.deviceName,
+                dateStr: report.date,
+                csvContent: report.csvContent,
+                fileName: report.fileName,
+                summary: report.summary
+            });
+
+            return respond(200, {
+                success: true,
+                message: `Daily report successfully sent to ${recipient}`,
+                messageId: result.messageId,
+                fileName: report.fileName,
+                date: report.date,
+                summary: report.summary
+            });
+        }
 
         return respond(404, { error: "Endpoint not found" });
     } catch (err) {

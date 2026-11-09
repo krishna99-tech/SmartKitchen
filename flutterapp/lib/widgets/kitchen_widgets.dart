@@ -455,7 +455,6 @@ class KitchenSessionTile extends StatelessWidget {
   final DateTime? endTime;
   final bool isOngoing;
   final int itemCount;
-  final List<KEvent> items;
   final VoidCallback? onTap;
 
   const KitchenSessionTile({
@@ -464,7 +463,6 @@ class KitchenSessionTile extends StatelessWidget {
     this.endTime,
     this.isOngoing = false,
     this.itemCount = 0,
-    this.items = const [],
     this.onTap,
   });
 
@@ -483,12 +481,12 @@ class KitchenSessionTile extends StatelessWidget {
     final mins = duration.inMinutes;
     if (mins < 1) {
       final secs = duration.inSeconds;
-      return secs <= 0 ? '< 1 min' : '${secs}s duration';
+      return secs <= 0 ? '< 1 min' : '${secs}s';
     }
-    if (mins < 60) return '$mins min${mins > 1 ? 's' : ''} duration';
+    if (mins < 60) return '$mins min${mins > 1 ? 's' : ''}';
     final hrs = mins ~/ 60;
     final remMins = mins % 60;
-    return remMins > 0 ? '${hrs}h ${remMins}m' : '${hrs}h duration';
+    return remMins > 0 ? '${hrs}h ${remMins}m' : '${hrs}h';
   }
 
   String _timeOnly(DateTime dt) {
@@ -499,257 +497,113 @@ class KitchenSessionTile extends StatelessWidget {
     return '$hr12:$m $ampm';
   }
 
-  String _dateOnly(DateTime dt) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[dt.month - 1]} ${dt.day}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? kFigmaDarkCard : kFigmaWhite;
+    final accent = isOngoing ? kFigmaTerracotta : kFigmaSage;
     final borderColor = isDark ? kFigmaDarkLine : kFigmaLine;
 
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      padding: EdgeInsets.all(16.w),
+      margin: EdgeInsets.only(bottom: 0.h), // No margin to look like continuous ledger lines
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(
-          color: isOngoing ? kFigmaSage.withValues(alpha: 0.6) : borderColor,
-          width: isOngoing ? 1.5.w : 1.w,
+        color: Colors.transparent,
+        border: Border(
+          bottom: BorderSide(color: borderColor, width: 1.w),
         ),
-        boxShadow: isDark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // ── Header: Icon + Title + Duration Pill ──
-          Row(
-            children: [
-              Container(
-                width: 32.w,
-                height: 32.w,
-                decoration: BoxDecoration(
-                  color: (isOngoing ? kFigmaSage : kFigmaTerracotta).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10.r),
-                ),
-                child: Center(
-                  child: Icon(
-                    isOngoing ? Icons.soup_kitchen_rounded : Icons.restaurant_rounded,
-                    size: 16.sp,
-                    color: isOngoing ? kFigmaSage : kFigmaTerracotta,
+          // ── Timestamp (Monospaced) ──
+          SizedBox(
+            width: 75.w,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _timeOnly(startTime),
+                  style: GoogleFonts.courierPrime(
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
                   ),
                 ),
-              ),
-              SizedBox(width: 10.w),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                if (endTime != null) ...[
+                  SizedBox(height: 4.h),
                   Text(
-                    isOngoing ? 'ACTIVE KITCHEN VISIT' : 'KITCHEN VISIT',
-                    style: GoogleFonts.workSans(
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.w800,
-                      color: isOngoing ? kFigmaSage : (isDark ? kFigmaWhite : kFigmaCharcoal),
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  Text(
-                    _dateOnly(startTime),
-                    style: GoogleFonts.workSans(
+                    _timeOnly(endTime!),
+                    style: GoogleFonts.courierPrime(
                       fontSize: 10.sp,
-                      color: isDark ? kFigmaCream2.withValues(alpha: 0.6) : kFigmaCharcoalSoft,
+                      fontWeight: FontWeight.w400,
+                      color: isDark ? kFigmaCream2.withValues(alpha: 0.7) : kFigmaCharcoalSoft,
                     ),
                   ),
                 ],
-              ),
-              const Spacer(),
-              // Duration Pill Badge
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                decoration: BoxDecoration(
-                  color: (isOngoing ? kFigmaSage : kFigmaTerracotta).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20.r),
-                  border: Border.all(
-                    color: (isOngoing ? kFigmaSage : kFigmaTerracotta).withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isOngoing) ...[
-                      Container(
-                        width: 6.w,
-                        height: 6.w,
-                        decoration: const BoxDecoration(
-                          color: kFigmaSage,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      SizedBox(width: 6.w),
-                    ],
-                    Text(
-                      isOngoing ? 'LIVE NOW' : durationString,
-                      style: GoogleFonts.courierPrime(
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.w700,
-                        color: isOngoing ? kFigmaSage : kFigmaTerracotta,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-
-          SizedBox(height: 16.h),
-
-          // ── Connected Span Bracket ──
-          Padding(
-            padding: EdgeInsets.only(left: 4.w),
+          
+          SizedBox(width: 12.w),
+          
+          // ── Vertical Ledger Line ──
+          Container(
+            width: 1.w,
+            height: 36.h,
+            color: borderColor,
+          ),
+          
+          SizedBox(width: 16.w),
+          
+          // ── Session Event Description ──
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // 🟢 Arrival Point
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 10.w,
-                      height: 10.w,
-                      decoration: BoxDecoration(
-                        color: kFigmaSage,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(color: kFigmaSage.withValues(alpha: 0.5), blurRadius: 4),
-                        ],
-                      ),
+                    Icon(
+                      isOngoing ? Icons.sensors_rounded : Icons.history_rounded,
+                      size: 14.sp,
+                      color: accent,
                     ),
-                    SizedBox(width: 12.w),
+                    SizedBox(width: 6.w),
                     Text(
-                      _timeOnly(startTime),
-                      style: GoogleFonts.courierPrime(
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                      ),
-                    ),
-                    SizedBox(width: 8.w),
-                    Text(
-                      'User Entered (Motion detected)',
+                      isOngoing ? 'ACTIVE SESSION' : 'LOGGED SESSION',
                       style: GoogleFonts.workSans(
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? kFigmaCream2 : kFigmaCharcoal,
+                        fontSize: 10.sp,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
                 ),
 
-                // ── Vertical Connector Line & Ingredients Used ──
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      margin: EdgeInsets.only(left: 4.5.w),
-                      width: 1.5.w,
-                      height: items.isNotEmpty ? 42.h : 24.h,
-                      color: isDark ? kFigmaDarkLine : kFigmaLine,
-                    ),
-                    SizedBox(width: 16.w),
-                    Expanded(
-                      child: items.isNotEmpty
-                          ? Padding(
-                              padding: EdgeInsets.symmetric(vertical: 6.h),
-                              child: Wrap(
-                                spacing: 6.w,
-                                runSpacing: 4.h,
-                                children: items.map((it) {
-                                  return Container(
-                                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? kFigmaWhite.withValues(alpha: 0.05)
-                                          : kFigmaCream2.withValues(alpha: 0.5),
-                                      borderRadius: BorderRadius.circular(8.r),
-                                    ),
-                                    child: Text(
-                                      it.isTare
-                                          ? 'Zeroed ${it.material}'
-                                          : '${it.isConsumption ? "-" : "+"}${formatWeight(it.amountGrams, compact: true)} ${it.material}',
-                                      style: GoogleFonts.workSans(
-                                        fontSize: 10.sp,
-                                        fontWeight: FontWeight.w600,
-                                        color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            )
-                          : Padding(
-                              padding: EdgeInsets.symmetric(vertical: 4.h),
-                              child: Text(
-                                itemCount > 0 ? '$itemCount items weighed' : 'Quick visit • No scales used',
-                                style: GoogleFonts.workSans(
-                                  fontSize: 11.sp,
-                                  color: isDark ? kFigmaCream2.withValues(alpha: 0.4) : kFigmaCharcoalSoft,
-                                ),
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-
-                // 🟠 Departure Point (or Ongoing Indicator)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 10.w,
-                      height: 10.w,
-                      decoration: BoxDecoration(
-                        color: isOngoing ? kFigmaSage : kFigmaTerracotta,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: (isOngoing ? kFigmaSage : kFigmaTerracotta).withValues(alpha: 0.4),
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: 12.w),
-                    Text(
-                      isOngoing ? 'Active now' : _timeOnly(endTime ?? startTime),
-                      style: GoogleFonts.courierPrime(
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w700,
-                        color: isOngoing ? kFigmaSage : (isDark ? kFigmaWhite : kFigmaCharcoal),
-                      ),
-                    ),
-                    SizedBox(width: 8.w),
-                    Text(
-                      isOngoing ? 'Still in kitchen' : 'User Left (Area vacated)',
-                      style: GoogleFonts.workSans(
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? kFigmaCream2 : kFigmaCharcoal,
-                      ),
-                    ),
-                  ],
-                ),
+                SizedBox(height: 6.h),
+                Text(
+                  isOngoing 
+                      ? 'Currently in kitchen' 
+                      : itemCount > 0 ? '$itemCount items weighed' : 'Area vacated',
+                  style: GoogleFonts.fraunces(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                  ),
+                ),
               ],
+            ),
+          ),
+          
+          // ── Duration ──
+          Text(
+            isOngoing ? 'Live' : durationString,
+            style: GoogleFonts.courierPrime(
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w700,
+              color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft,
             ),
           ),
         ],
@@ -757,6 +611,9 @@ class KitchenSessionTile extends StatelessWidget {
     ).animate().fade(duration: 300.ms).slideY(begin: 0.05);
   }
 }
+
+
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // EventTile — warm farmhouse row

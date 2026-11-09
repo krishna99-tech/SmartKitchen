@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - work-from-8e09dc8
+      - admin-portal
       - main
     paths:
       - 'aws/**'
+      - '.github/workflows/deploy-aws-backend.yml'
   workflow_dispatch:
     inputs:
       deploy_mode:

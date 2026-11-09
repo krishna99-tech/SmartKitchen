@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "buildNumber": 1,
+  "releaseDate": "2026-11-08T03:45:00Z",
+  "fileName": "kitchenos.apk",
+  "fileSize": "98.7 MB",
+  "downloadUrl": "/downloads/kitchenos.apk",
+  "changelog": "Initial public release featuring dual ESP32 smart kitchen telemetry, automated scale zeroing/tare fix, real-time container level tracking, and motion radar monitoring."
+}
+
