@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work-from-8e09dc8
+      - admin-portal
       - main
     paths:
       - 'flutterapp/**'

@@ -124,30 +124,45 @@ async function getUserSettings(userId) {
                 healthBreach: true,
                 freshness: true,
                 weeklyReport: true
+            },
+            dailyEmailReport: {
+                enabled: false,
+                recipientEmail: "",
+                selectedDeviceId: null
             }
         });
     }
 }
 
 async function updateUserSettings(userId, settings) {
-    const themeMode = settings.themeMode || 'system';
-    const pushEnabled = settings.pushEnabled !== undefined ? settings.pushEnabled : true;
-    const householdSize = settings.householdSize !== undefined ? settings.householdSize : 1;
-    const notificationPreferences = settings.notificationPreferences || {
+    // Fetch existing settings to preserve existing fields not passed
+    let existing = {};
+    try {
+        const curRes = await docClient.send(new GetCommand({ TableName: USER_SETTINGS_TABLE, Key: { userId } }));
+        if (curRes.Item) existing = curRes.Item;
+    } catch (e) {}
+
+    const themeMode = settings.themeMode || existing.themeMode || 'system';
+    const pushEnabled = settings.pushEnabled !== undefined ? settings.pushEnabled : (existing.pushEnabled !== undefined ? existing.pushEnabled : true);
+    const householdSize = settings.householdSize !== undefined ? settings.householdSize : (existing.householdSize !== undefined ? existing.householdSize : 1);
+    const notificationPreferences = settings.notificationPreferences || existing.notificationPreferences || {
         lowStock: true,
         healthBreach: true,
         freshness: true,
         weeklyReport: true
     };
+    const dailyEmailReport = settings.dailyEmailReport !== undefined ? settings.dailyEmailReport : (existing.dailyEmailReport || null);
     
     await docClient.send(new PutCommand({
         TableName: USER_SETTINGS_TABLE,
         Item: {
+            ...existing,
             userId,
             themeMode,
             pushEnabled,
             householdSize,
             notificationPreferences,
+            dailyEmailReport,
             updatedAt: Date.now()
         }
     }));

@@ -482,7 +482,6 @@ class _ActivityTabState extends State<ActivityTab> {
           // Look ahead for corresponding entry event (which is older in time, at j > i)
           KEvent? entryEvent;
           int itemCount = 0;
-          final sessionItems = <KEvent>[];
           for (int j = i + 1; j < dayEvents.length; j++) {
             final older = dayEvents[j];
             if (older.isPresence) {
@@ -493,37 +492,22 @@ class _ActivityTabState extends State<ActivityTab> {
               break; // Reached session start boundary
             } else {
               itemCount++;
-              sessionItems.add(older);
             }
           }
 
-          if (entryEvent != null) {
-            widgets.add(KitchenSessionTile(
-              startTime: entryEvent.happenedAt,
-              endTime: e.happenedAt,
-              isOngoing: false,
-              itemCount: itemCount,
-              items: sessionItems,
-            ));
-          } else {
-            // Standalone exit event without a logged entry
-            widgets.add(KitchenSessionTile(
-              startTime: e.happenedAt,
-              endTime: e.happenedAt,
-              isOngoing: false,
-              itemCount: 0,
-              items: const [],
-            ));
-          }
+          widgets.add(KitchenSessionTile(
+            startTime: entryEvent?.happenedAt ?? e.happenedAt,
+            endTime: e.happenedAt,
+            isOngoing: false,
+            itemCount: itemCount,
+          ));
         } else {
           // Entry event that was not paired with an exit event above -> Live ongoing session!
           int itemCount = 0;
-          final ongoingItems = <KEvent>[];
           for (int j = 0; j < i; j++) {
             final newer = dayEvents[j];
             if (!newer.isPresence) {
               itemCount++;
-              ongoingItems.add(newer);
             }
           }
 
@@ -531,7 +515,6 @@ class _ActivityTabState extends State<ActivityTab> {
             startTime: e.happenedAt,
             isOngoing: true,
             itemCount: itemCount,
-            items: ongoingItems,
           ));
         }
       } else {

@@ -18,6 +18,9 @@ const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens";
 const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
 const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
+const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
+
+const { generateDailyCsv, sendDailyReportEmail } = require('./reports');
 
 exports.handler = async (event, context) => {
     // console.log("Triggered Notifications/Reminders Lambda. Event:", JSON.stringify(event));
@@ -29,6 +32,8 @@ exports.handler = async (event, context) => {
             return await handleWeeklyReview(event);
         } else if (event.type === 'freshness_check') {
             return await handleFreshnessCheck(event);
+        } else if (event.type === 'daily_report') {
+            return await handleDailyReportScheduled(event);
         } else {
             return await handleDailyReminder(event);
         }
@@ -304,4 +309,72 @@ async function handleFreshnessCheck(event) {
         }
     }
     return { statusCode: 200, body: "Freshness checks complete." };
+}
+
+async function handleDailyReportScheduled(event) {
+    console.log("Starting scheduled Daily CSV Report batch dispatch via SES us-east-1...");
+
+    let dispatchedCount = 0;
+    try {
+        // 1. Scan USER_SETTINGS_TABLE for users with dailyEmailReport enabled
+        const usersRes = await docClient.send(new ScanCommand({ TableName: USER_SETTINGS_TABLE }));
+        const users = usersRes.Items || [];
+
+        for (const user of users) {
+            const reportCfg = user.dailyEmailReport;
+            if (!reportCfg || reportCfg.enabled !== true || !reportCfg.recipientEmail) {
+                continue;
+            }
+
+            const recipientEmail = reportCfg.recipientEmail;
+            const targetDeviceId = reportCfg.selectedDeviceId;
+
+            let deviceIds = [];
+            if (targetDeviceId) {
+                deviceIds = [targetDeviceId];
+            } else {
+                // Find all devices owned by user
+                const devRes = await docClient.send(new ScanCommand({
+                    TableName: DEVICE_TABLE,
+                    FilterExpression: "ownerId = :o",
+                    ExpressionAttributeValues: { ":o": user.userId }
+                }));
+                deviceIds = (devRes.Items || []).map(d => d.deviceId);
+            }
+
+            for (const devId of deviceIds) {
+                try {
+                    const report = await generateDailyCsv(devId, null, {
+                        docClient,
+                        ACTIVITY_TABLE,
+                        INVENTORY_TABLE,
+                        DEVICE_TABLE
+                    });
+
+                    await sendDailyReportEmail({
+                        toEmail: recipientEmail,
+                        deviceId: devId,
+                        deviceName: report.deviceName,
+                        dateStr: report.date,
+                        csvContent: report.csvContent,
+                        fileName: report.fileName,
+                        summary: report.summary
+                    });
+
+                    dispatchedCount++;
+                    console.log(`Dispatched scheduled daily CSV report for device ${devId} to ${recipientEmail}`);
+                } catch (err) {
+                    console.error(`Error sending daily report for device ${devId} to ${recipientEmail}:`, err);
+                }
+            }
+        }
+    } catch (err) {
+        console.error("Scheduled daily report error:", err);
+        return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
+    }
+
+    return {
+        statusCode: 200,
+        body: JSON.stringify({ message: "Daily report batch completed", dispatchedCount })
+    };
 }
