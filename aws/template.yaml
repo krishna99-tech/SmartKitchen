@@ -18,7 +18,7 @@ Parameters:
 
   SesSenderEmail:
     Type: String
-    Default: reports@smartkitchen.io
+    Default: info@thingsnxt.com
     Description: Verified sender email address in Amazon SES
 
 Conditions:
@@ -465,9 +465,9 @@ Resources:
         DailyReport:
           Type: Schedule
           Properties:
-            Schedule: cron(30 16 * * ? *)
+            Schedule: cron(30 18 * * ? *)
             Name: DailyReportSchedule
-            Description: Trigger automated daily CSV report generation & email dispatch via SES us-east-1
+            Description: Trigger automated daily CSV report generation & email dispatch via SES us-east-1 at Midnight IST (18:30 UTC)
             Input: '{"type": "daily_report"}'
 
   # =========================================================

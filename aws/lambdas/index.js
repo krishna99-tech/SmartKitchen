@@ -937,7 +937,9 @@ async function handleApiRequest(event) {
                 dateLabel: report.dateLabel,
                 csvContent: report.csvContent,
                 fileName: report.fileName,
-                summary: report.summary
+                summary: report.summary,
+                validActivities: report.validActivities,
+                inventoryMap: report.inventoryMap
             });
 
             return respond(200, {
