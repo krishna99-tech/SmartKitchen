@@ -91,16 +91,24 @@ class KApiClient {
         maxAttempts: 2,
       );
 
-  Uri _buildUri(String path, {String? deviceId}) {
+  Uri _buildUri(String path, {String? deviceId, Map<String, dynamic>? queryParams}) {
     String base = _httpBase;
     if (!base.endsWith('/') && !path.startsWith('/')) {
       base = '$base/';
     }
     base = '$base$path';
     
-    if (deviceId == null) return Uri.parse(base);
-    final sep = base.contains('?') ? '&' : '?';
-    return Uri.parse('$base${sep}deviceId=$deviceId');
+    final uri = Uri.parse(base);
+    final params = Map<String, dynamic>.from(uri.queryParameters);
+    if (deviceId != null) params['deviceId'] = deviceId;
+    if (queryParams != null) {
+      queryParams.forEach((k, v) {
+        if (v != null) params[k] = v.toString();
+      });
+    }
+
+    if (params.isEmpty) return uri;
+    return uri.replace(queryParameters: params);
   }
 
   void _guard(http.Response r, String op) {
@@ -571,6 +579,25 @@ class KApiClient {
       return jsonDecode(r.body) as Map<String, dynamic>;
     }
     throw Exception(r.body.isNotEmpty ? r.body : 'Failed to send CSV report');
+  }
+
+  Future<String> downloadReportCsv({
+    required String deviceId,
+    String? startDate,
+    String? endDate,
+  }) async {
+    final query = {
+      if (startDate != null) 'startDate': startDate,
+      if (endDate != null) 'endDate': endDate,
+      'deviceId': deviceId,
+    };
+    final uri = _buildUri('kitchenos/v1/reports/download-csv', queryParams: query, deviceId: deviceId);
+    final headers = await _headers(deviceId: deviceId);
+    final r = await _http.get(uri, headers: headers);
+    if (r.statusCode >= 200 && r.statusCode < 300) {
+      return r.body;
+    }
+    throw Exception(r.body.isNotEmpty ? r.body : 'Failed to download CSV');
   }
 
   // ══════════════════════════════════════════════════════════════════════════

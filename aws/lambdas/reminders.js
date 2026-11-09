@@ -330,18 +330,22 @@ async function handleDailyReportScheduled(event) {
 
             const devId = sched.deviceId || "all";
 
-            // Calculate date window based on schedule setting
+            // Calculate date window: at midnight (12:00 AM IST), default to the complete 24-hr day that just ended
             let dateRange = null;
-            if (sched.dateRangeType === 'yesterday') {
-                const y = new Date(Date.now() - 24 * 60 * 60 * 1000);
-                const yStr = y.toISOString().split('T')[0];
-                dateRange = { startDate: yStr, endDate: yStr };
-            } else if (sched.dateRangeType === 'last_7_days') {
-                const end = new Date();
-                const start = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-                dateRange = { startDate: start.toISOString().split('T')[0], endDate: end.toISOString().split('T')[0] };
+            const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+            const formatD = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+
+            if (sched.dateRangeType === 'last_7_days') {
+                const end = new Date(Date.now() + IST_OFFSET_MS);
+                const start = new Date(Date.now() + IST_OFFSET_MS - 7 * 24 * 60 * 60 * 1000);
+                dateRange = { startDate: formatD(start), endDate: formatD(end) };
             } else if (sched.dateRangeType === 'custom' && sched.startDate) {
                 dateRange = { startDate: sched.startDate, endDate: sched.endDate || sched.startDate };
+            } else {
+                // Default daily schedule: the full 24-hour day from 00:00:00 to 23:59:59 IST
+                const y = new Date(Date.now() + IST_OFFSET_MS - 24 * 60 * 60 * 1000);
+                const yStr = formatD(y);
+                dateRange = { startDate: yStr, endDate: yStr };
             }
 
             try {
@@ -359,7 +363,9 @@ async function handleDailyReportScheduled(event) {
                     dateLabel: report.dateLabel,
                     csvContent: report.csvContent,
                     fileName: report.fileName,
-                    summary: report.summary
+                    summary: report.summary,
+                    validActivities: report.validActivities,
+                    inventoryMap: report.inventoryMap
                 });
 
                 dispatchedCount++;
@@ -427,7 +433,9 @@ async function handleDailyReportScheduled(event) {
 
             for (const devId of deviceIds) {
                 try {
-                    const report = await generateDailyCsv(devId, null, {
+                    const y = new Date(Date.now() + IST_OFFSET_MS - 24 * 60 * 60 * 1000);
+                    const yStr = formatD(y);
+                    const report = await generateDailyCsv(devId, { startDate: yStr, endDate: yStr }, {
                         docClient,
                         ACTIVITY_TABLE,
                         INVENTORY_TABLE,
@@ -441,7 +449,9 @@ async function handleDailyReportScheduled(event) {
                         dateLabel: report.dateLabel,
                         csvContent: report.csvContent,
                         fileName: report.fileName,
-                        summary: report.summary
+                        summary: report.summary,
+                        validActivities: report.validActivities,
+                        inventoryMap: report.inventoryMap
                     });
 
                     dispatchedCount++;

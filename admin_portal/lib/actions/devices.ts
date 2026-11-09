@@ -249,7 +249,7 @@ export async function saveDailyReportConfig(deviceId: string, recipientEmail: st
     return {
       success: true,
       message: enabled
-        ? `Daily report schedule saved for ${email} (Automated dispatch every evening at 10:00 PM IST).`
+        ? `Daily report schedule saved for ${email} (Automated dispatch daily at Midnight / 12:00 AM IST).`
         : `Daily automated report schedule disabled for ${deviceId}.`,
     };
   } catch (err: any) {
@@ -323,7 +323,6 @@ export async function sendDailyReportNow(deviceId: string, recipientEmail: strin
       "Timestamp (IST)",
       "Device ID",
       "Device Name",
-      "Channel / Slot",
       "Spice / Material",
       "Event Type",
       "Amount (g)",
@@ -336,9 +335,36 @@ export async function sendDailyReportNow(deviceId: string, recipientEmail: strin
     let totalConsumed = 0;
     let totalRefilled = 0;
 
+    // Sort chronologically first
     activities.sort((a: any, b: any) => (a.timestamp || 0) - (b.timestamp || 0));
 
+    // Filter out presence events and deduplicate duplicate tare events within 5 seconds
+    const validActivities: any[] = [];
+    const lastTareMap = new Map<string, number>();
+
     activities.forEach((act: any) => {
+      const type = (act.type || act.eventType || "unknown").toLowerCase();
+      const material = (act.material || act.materialName || "").toLowerCase();
+
+      // Exclude presence events
+      if (type === "presence" || type === "kitchen_entered" || type === "kitchen_vacated" || material === "kitchen area") {
+        return;
+      }
+
+      // Deduplicate tare events within 5 seconds for the same material
+      if (type === "tare") {
+        const currentTs = Number(act.timestamp) || 0;
+        const lastTs = lastTareMap.get(material) || 0;
+        if (Math.abs(currentTs - lastTs) < 5000) {
+          return; // Skip duplicate simulated tare
+        }
+        lastTareMap.set(material, currentTs);
+      }
+
+      validActivities.push(act);
+    });
+
+    validActivities.forEach((act: any) => {
       const type = (act.type || act.eventType || "unknown").toLowerCase();
       const material = act.material || act.materialName || "Unknown";
       const amount = Number(act.amount || 0);
@@ -353,13 +379,10 @@ export async function sendDailyReportNow(deviceId: string, recipientEmail: strin
         return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}:${String(d.getUTCSeconds()).padStart(2, "0")}`;
       };
 
-      const slot = act.slot !== undefined ? `CH ${Number(act.slot) + 1}` : (act.sensorIndex !== undefined ? `CH ${Number(act.sensorIndex) + 1}` : "");
-
       rows.push([
         formatTime(act.timestamp),
         deviceId,
         deviceName,
-        slot,
         material,
         type.toUpperCase(),
         amount ? amount.toFixed(1) : "0.0",
@@ -374,32 +397,153 @@ export async function sendDailyReportNow(deviceId: string, recipientEmail: strin
 
     const boundary = "====_KitchenOS_Admin_" + Date.now().toString(16) + "_====";
     const base64Csv = Buffer.from(csvContent, "utf-8").toString("base64");
-    const sender = process.env.SES_SENDER_EMAIL || "reports@smartkitchen.io";
+    const sender = process.env.SES_SENDER_EMAIL || "info@thingsnxt.com";
+    const sesRegion = process.env.SES_REGION || "us-east-1";
     const subject = `KitchenOS Daily Report — ${deviceName} — ${formattedDate}`;
 
     const htmlBody = `
-<!DOCTYPE html>
-<html>
-<body style="font-family: Arial, sans-serif; background-color: #0b0f17; color: #f8fafc; padding: 24px; margin: 0;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #151c28; border: 1px solid #263244; border-radius: 12px; padding: 28px;">
-    <h2 style="color: #10b981; margin: 0 0 8px 0;">KitchenOS Daily Activity Report</h2>
-    <p style="color: #94a3b8; margin: 0 0 16px 0; font-size: 13px;">Device: <strong style="color: #f59e0b;">${deviceName} (${deviceId})</strong> | Date: <strong>${formattedDate}</strong></p>
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0;">
-      <div style="background-color: #0d131d; padding: 12px; border-radius: 8px; border: 1px solid #1e293b;">
-        <span style="font-size: 11px; color: #94a3b8;">Total Consumed</span>
-        <div style="font-size: 22px; font-weight: bold; color: #10b981;">${totalConsumed.toFixed(1)} g</div>
-      </div>
-      <div style="background-color: #0d131d; padding: 12px; border-radius: 8px; border: 1px solid #1e293b;">
-        <span style="font-size: 11px; color: #94a3b8;">Total Refilled</span>
-        <div style="font-size: 22px; font-weight: bold; color: #38bdf8;">${totalRefilled.toFixed(1)} g</div>
-      </div>
-    </div>
-    <div style="background-color: #0d1824; border: 1px solid #0284c7; border-radius: 8px; padding: 12px; margin-top: 16px;">
-      <p style="margin: 0; font-size: 13px; color: #38bdf8; font-weight: bold;">📎 Attached: ${fileName}</p>
-      <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">(${activities.length} total events recorded today in IST)</p>
-    </div>
-    <p style="font-size: 11px; color: #64748b; margin-top: 20px; border-top: 1px solid #263244; padding-top: 12px;">Dispatched on-demand from KitchenOS Admin Portal via Amazon SES (${process.env.SES_REGION || "us-east-1"}).</p>
-  </div>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KitchenOS Report</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B;">
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F1F5F9; padding: 32px 12px;">
+    <tr>
+      <td align="center">
+        <!-- Main Card (600px max) -->
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 15px -2px rgba(0,0,0,0.06);">
+          <!-- Top Accent Gradient Bar -->
+          <tr>
+            <td height="4" style="background: linear-gradient(90deg, #059669 0%, #0284C7 50%, #7C3AED 100%); line-height: 4px; font-size: 0px;">&nbsp;</td>
+          </tr>
+
+          <!-- Header Padding -->
+          <tr>
+            <td style="padding: 28px 28px 24px 28px;">
+              <!-- Header Row -->
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td valign="middle">
+                    <span style="font-size: 22px; font-weight: 800; color: #0F172A; letter-spacing: -0.5px;">Kitchen<span style="color: #059669;">OS</span></span>
+                    <span style="display: block; font-size: 11px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px;">Smart Kitchen Intelligence</span>
+                  </td>
+                  <td align="right" valign="middle">
+                    <div style="display: inline-block; background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 20px; padding: 6px 14px; font-size: 12px; font-weight: 700; color: #15803D;">
+                      📅 ${formattedDate}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Divider -->
+              <div style="height: 1px; background-color: #E2E8F0; margin: 20px 0;"></div>
+
+              <!-- Title & Appliance Context -->
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px;">
+                <tr>
+                  <td>
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td valign="top">
+                          <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.8px;">Target Appliance</span>
+                          <div style="font-size: 17px; font-weight: 700; color: #0F172A; margin-top: 3px;">${deviceName}</div>
+                          <div style="font-size: 12px; font-family: monospace; color: #D97706; margin-top: 2px;">ID: ${deviceId}</div>
+                        </td>
+                        <td align="right" valign="top">
+                          <span style="display: inline-block; background-color: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; padding: 4px 10px; font-size: 11px; font-weight: 700; color: #059669;">
+                            ● Active
+                          </span>
+                        </td>
+                      </tr>
+                    </table>
+                    <div style="margin-top: 10px; font-size: 11px; color: #64748B;">
+                      Delivered to: <strong style="color: #334155;">${email}</strong>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- KPI Metrics Grid (2x2 Table) -->
+              <div style="margin-top: 20px;">
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <!-- Consumed -->
+                    <td width="48%" style="background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">Total Consumed</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #059669; margin-top: 6px;">
+                        ${totalConsumed.toFixed(1)} <span style="font-size: 14px; font-weight: 600; color: #15803D;">g</span>
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Spice dispenses recorded</div>
+                    </td>
+                    <td width="4%">&nbsp;</td>
+                    <!-- Refilled -->
+                    <td width="48%" style="background-color: #F0F9FF; border: 1px solid #BAE6FD; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #075985; text-transform: uppercase; letter-spacing: 0.5px;">Total Refilled</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #0284C7; margin-top: 6px;">
+                        ${totalRefilled.toFixed(1)} <span style="font-size: 14px; font-weight: 600; color: #0369A1;">g</span>
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Container refills logged</div>
+                    </td>
+                  </tr>
+                  <tr><td height="12" colspan="3"></td></tr>
+                  <tr>
+                    <!-- Events -->
+                    <td width="48%" style="background-color: #FAF5FF; border: 1px solid #E9D5FF; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #6B21A8; text-transform: uppercase; letter-spacing: 0.5px;">Scale Events</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #7C3AED; margin-top: 6px;">
+                        ${validActivities.length}
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Consumption & tare logs</div>
+                    </td>
+                    <td width="4%">&nbsp;</td>
+                    <!-- Status -->
+                    <td width="48%" style="background-color: #FFFBEB; border: 1px solid #FDE68A; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #92400E; text-transform: uppercase; letter-spacing: 0.5px;">Report Cycle</div>
+                      <div style="font-size: 20px; font-weight: 800; color: #D97706; margin-top: 6px;">
+                        Full 24h
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">00:00 – 23:59 IST</div>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- Attachment Box -->
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F0F9FF; border: 1px solid #0284C7; border-radius: 12px; padding: 16px; margin-top: 20px;">
+                <tr>
+                  <td width="36" valign="middle">
+                    <div style="width: 32px; height: 32px; background-color: #0284C7; border-radius: 8px; text-align: center; line-height: 32px; font-size: 16px; color: #FFFFFF;">
+                      📎
+                    </div>
+                  </td>
+                  <td style="padding-left: 12px;" valign="middle">
+                    <div style="font-size: 14px; font-weight: 700; color: #0369A1;">${fileName}</div>
+                    <div style="font-size: 11px; color: #475569; margin-top: 2px;">
+                      Attached RFC-4180 CSV spreadsheet. Ready for Microsoft Excel, Apple Numbers, or Google Sheets.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Security & Domain Verification Notice -->
+              <div style="margin-top: 22px; padding: 12px 14px; background-color: #F8FAFC; border-radius: 8px; border-left: 3px solid #059669; font-size: 11px; color: #475569; line-height: 1.5;">
+                🔒 <strong>Authenticated Dispatch:</strong> Sent via Amazon SES (<span style="color: #0F172A;">${sesRegion}</span>) from verified domain <strong style="color: #059669;">notify.thingsnxt.com</strong>.
+              </div>
+
+              <!-- Footer -->
+              <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #E2E8F0; text-align: center; font-size: 11px; color: #94A3B8;">
+                KitchenOS Fleet Platform • Automated Report Engine<br />
+                Generated on-demand from KitchenOS Admin Portal.
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 

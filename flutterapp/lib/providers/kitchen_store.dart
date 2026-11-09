@@ -485,6 +485,22 @@ class KitchenStore extends ChangeNotifier {
     );
   }
 
+  /// Downloads CSV report content directly for the currently paired appliance
+  Future<String> downloadReportCsv({
+    String? startDate,
+    String? endDate,
+  }) async {
+    final devId = activeDeviceId;
+    if (devId == null || devId.isEmpty) {
+      throw Exception('No active kitchen appliance paired.');
+    }
+    return await api.downloadReportCsv(
+      deviceId: devId,
+      startDate: startDate,
+      endDate: endDate,
+    );
+  }
+
   Future<void> testPushNotification() async {
     try {
       await _setupFcm();

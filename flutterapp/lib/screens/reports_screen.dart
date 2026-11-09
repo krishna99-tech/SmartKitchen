@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:path_provider/path_provider.dart';
 import '../providers/kitchen_store.dart';
 import '../core/theme/colors.dart';
 import '../widgets/figma_components.dart';
@@ -15,27 +17,13 @@ class ReportsScreen extends StatefulWidget {
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
-  final TextEditingController _emailController = TextEditingController();
   String _datePreset = 'today'; // 'today', 'yesterday', 'week', 'custom'
   DateTime? _customStartDate;
   DateTime? _customEndDate;
-  bool _isSending = false;
+  bool _isDownloading = false;
+  bool _isSendingEmail = false;
   String? _statusMessage;
   bool _isSuccess = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final store = context.read<KitchenStore>();
-    final initialEmail = store.userSettings.emailReportRecipient ?? store.auth.userInfo()['email'] ?? '';
-    _emailController.text = initialEmail;
-  }
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    super.dispose();
-  }
 
   String _formatDate(DateTime d) {
     return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -62,12 +50,99 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return (s, s);
   }
 
-  Future<void> _handleSendNow(KitchenStore store) async {
-    final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
+  String _getDateRangeLabel() {
+    if (_datePreset == 'today') return 'Today (IST)';
+    if (_datePreset == 'yesterday') return 'Yesterday (IST)';
+    if (_datePreset == 'week') return 'Past 7 Days (IST)';
+    if (_datePreset == 'custom' && _customStartDate != null) {
+      return '${_formatDate(_customStartDate!)} → ${_formatDate(_customEndDate ?? _customStartDate!)}';
+    }
+    return 'Today (IST)';
+  }
+
+  // ── ACTION 1: Download CSV Now ──────────────────────────────────────────────
+  Future<void> _handleDownloadNow(KitchenStore store) async {
+    final (start, end) = _getDateRangeParams();
+    final deviceId = store.activeDeviceId ?? 'appliance';
+
+    setState(() {
+      _isDownloading = true;
+      _statusMessage = null;
+    });
+
+    try {
+      final csvContent = await store.downloadReportCsv(
+        startDate: start,
+        endDate: end,
+      );
+
+      final dateTag = start == end ? (start ?? 'report') : '${start}_to_$end';
+      final fileName = 'KitchenOS_Report_${deviceId}_$dateTag.csv';
+
+      // Save to phone's public Downloads directory if available, or App Documents
+      Directory? targetDir;
+      if (Platform.isAndroid) {
+        final standardDownloads = Directory('/storage/emulated/0/Download');
+        if (await standardDownloads.exists()) {
+          targetDir = standardDownloads;
+        } else {
+          targetDir = await getExternalStorageDirectory();
+        }
+      } else {
+        targetDir = await getApplicationDocumentsDirectory();
+      }
+
+      final file = File('${targetDir!.path}/$fileName');
+      await file.writeAsString(csvContent);
+
+      final msg = 'CSV downloaded successfully!\nSaved to: ${file.path}';
+
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _isSuccess = true;
+          _statusMessage = msg;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.download_done_rounded, color: Colors.white, size: 20),
+                const SizedBox(width: 10),
+                Expanded(child: Text(msg)),
+              ],
+            ),
+            backgroundColor: kFigmaSage,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _isSuccess = false;
+          _statusMessage = 'Failed to download report: $e';
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Download failed: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  // ── ACTION 2: Send CSV to User Email ───────────────────────────────────────
+  Future<void> _handleSendEmailNow(KitchenStore store) async {
+    final userEmail = store.userSettings.emailReportRecipient ?? store.auth.userInfo()['email'] ?? '';
+    if (userEmail.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter a valid recipient email address.'),
+          content: Text('No email address associated with this account.'),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -77,23 +152,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final (start, end) = _getDateRangeParams();
 
     setState(() {
-      _isSending = true;
+      _isSendingEmail = true;
       _statusMessage = null;
     });
 
     try {
       final res = await store.sendDeviceReportNow(
-        recipientEmail: email,
+        recipientEmail: userEmail,
         startDate: start,
         endDate: end,
       );
 
-      final fileName = res['fileName'] ?? 'KitchenOS_Report.csv';
-      final msg = 'CSV report ($fileName) sent successfully to $email via Amazon SES (us-east-1)!';
+      final fileName = res['fileName'] ?? 'KitchenOS_Report';
+      final msg = 'Audit report ($fileName) sent to $userEmail via Amazon SES!';
 
       if (mounted) {
         setState(() {
-          _isSending = false;
+          _isSendingEmail = false;
           _isSuccess = true;
           _statusMessage = msg;
         });
@@ -115,9 +190,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _isSending = false;
+          _isSendingEmail = false;
           _isSuccess = false;
-          _statusMessage = 'Failed to send report: $e';
+          _statusMessage = 'Failed to email report: $e';
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,11 +205,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Future<void> _handleSaveDailySchedule(KitchenStore store, bool enabled) async {
-    final email = _emailController.text.trim();
+  Future<void> _handleToggleDailySchedule(KitchenStore store, bool enabled) async {
     await store.updateSettings(
       emailReportsEnabled: enabled,
-      emailReportRecipient: email.isNotEmpty ? email : null,
     );
 
     if (mounted) {
@@ -142,7 +215,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         SnackBar(
           content: Text(
             enabled
-                ? 'Automated daily report enabled for this appliance (10:00 PM IST).'
+                ? 'Automated daily report enabled (dispatched at Midnight / 12:00 AM IST).'
                 : 'Automated daily report paused.',
           ),
           backgroundColor: enabled ? kFigmaSage : kFigmaCharcoalSoft,
@@ -157,13 +230,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final store = context.watch<KitchenStore>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // 1. Paired Appliance Verification: User can ONLY see/generate reports for paired device
+    // 1. Paired Appliance Verification: User can ONLY see/download reports for paired device
     if (store.devicesAsync case AsyncData(value: final list)) {
       if (list.isEmpty || store.activeDeviceId == null) {
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              'Automated Reports',
+              'Appliance Reports',
               style: GoogleFonts.fraunces(fontWeight: FontWeight.w700),
             ),
           ),
@@ -174,7 +247,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       return Scaffold(
         appBar: AppBar(
           title: Text(
-            'Automated Reports',
+            'Appliance Reports',
             style: GoogleFonts.fraunces(fontWeight: FontWeight.w700),
           ),
         ),
@@ -185,6 +258,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final activeDev = store.activeDevice;
     final deviceId = store.activeDeviceId ?? 'Unknown Device';
     final deviceName = activeDev?.name.isNotEmpty == true ? activeDev!.name : deviceId;
+    final userEmail = store.userSettings.emailReportRecipient ?? store.auth.userInfo()['email'] ?? 'Your account email';
 
     // Email reports default to ON (true)
     final emailReportsEnabled = store.userSettings.emailReportsEnabled;
@@ -193,7 +267,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
-          'Automated Reports',
+          'Appliance Reports',
           style: GoogleFonts.fraunces(
             fontSize: 20.sp,
             fontWeight: FontWeight.w700,
@@ -272,170 +346,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
             SizedBox(height: 16.h),
 
-            // ── Automated Daily Email Switch (Default: ON) ────────────────
-            FigmaCard(
-              padding: EdgeInsets.all(18.r),
-              color: isDark ? kFigmaDarkCard : Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 38.r,
-                        height: 38.r,
-                        decoration: BoxDecoration(
-                          color: kFigmaTerracotta.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                        child: Icon(Icons.mark_email_read_rounded, color: kFigmaTerracotta, size: 20.sp),
-                      ),
-                      SizedBox(width: 12.w),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Daily Email Reports',
-                              style: GoogleFonts.fraunces(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w700,
-                                color: Theme.of(context).textTheme.titleLarge?.color,
-                              ),
-                            ),
-                            SizedBox(height: 2.h),
-                            Text(
-                              'Automatically email a .csv spreadsheet with all consumption, refills, and tares every night at 10:00 PM IST.',
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                height: 1.35,
-                                color: Theme.of(context).textTheme.bodySmall?.color,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      // The master button to enable email reports (DEFAULT: ON)
-                      FigmaToggle(
-                        value: emailReportsEnabled,
-                        onChanged: (val) {
-                          _handleSaveDailySchedule(store, val);
-                        },
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 14.h),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.black26 : Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(8.r),
-                      border: Border.all(
-                        color: isDark ? Colors.white10 : Colors.black12,
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.cloud_done_rounded, size: 14.sp, color: kFigmaSage),
-                        SizedBox(width: 6.w),
-                        Expanded(
-                          child: Text(
-                            'Amazon SES Production Region: us-east-1 (Attached CSV)',
-                            style: GoogleFonts.workSans(
-                              fontSize: 11.sp,
-                              fontWeight: FontWeight.w500,
-                              color: Theme.of(context).textTheme.bodySmall?.color,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 20.h),
-
-            // ── Recipient Email Configuration ──────────────────────────────
+            // ── Select Date / Day Range ────────────────────────────────────
             Text(
-              'RECIPIENT EMAIL ADDRESS',
-              style: GoogleFonts.workSans(
-                fontSize: 11.sp,
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).textTheme.bodySmall?.color,
-                letterSpacing: 0.8,
-              ),
-            ),
-            SizedBox(height: 8.h),
-            FigmaCard(
-              padding: EdgeInsets.all(14.r),
-              color: isDark ? kFigmaDarkCard : Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    style: GoogleFonts.workSans(fontSize: 14.sp),
-                    decoration: InputDecoration(
-                      prefixIcon: Icon(Icons.email_outlined, size: 18.sp, color: kFigmaCharcoalSoft),
-                      hintText: 'e.g. electrogadgedc@gmail.com',
-                      hintStyle: TextStyle(fontSize: 13.sp, color: Colors.grey.shade400),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                        borderSide: BorderSide(color: isDark ? Colors.white12 : Colors.grey.shade300),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                        borderSide: BorderSide(color: isDark ? Colors.white12 : Colors.grey.shade300),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                        borderSide: const BorderSide(color: kFigmaTerracotta, width: 1.5),
-                      ),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
-                    ),
-                  ),
-                  SizedBox(height: 10.h),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () {
-                          final userEmail = store.auth.userInfo()['email'];
-                          if (userEmail != null && userEmail.isNotEmpty) {
-                            _emailController.text = userEmail;
-                          }
-                        },
-                        icon: Icon(Icons.person_outline_rounded, size: 14.sp, color: kFigmaTerracotta),
-                        label: Text(
-                          'Use Account Email',
-                          style: TextStyle(fontSize: 11.sp, color: kFigmaTerracotta, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton.icon(
-                        onPressed: () {
-                          _handleSaveDailySchedule(store, emailReportsEnabled);
-                        },
-                        icon: Icon(Icons.save_outlined, size: 14.sp, color: kFigmaSage),
-                        label: Text(
-                          'Save Address',
-                          style: TextStyle(fontSize: 11.sp, color: kFigmaSage, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 20.h),
-
-            // ── Date Range Presets ─────────────────────────────────────────
-            Text(
-              'REPORT DATE WINDOW',
+              '1. SELECT DATE / DAY RANGE',
               style: GoogleFonts.workSans(
                 fontSize: 11.sp,
                 fontWeight: FontWeight.w700,
@@ -483,25 +396,49 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
               ],
             ),
-            if (_datePreset == 'custom' && _customStartDate != null) ...[
-              SizedBox(height: 8.h),
-              Text(
-                'Selected: ${_formatDate(_customStartDate!)} → ${_formatDate(_customEndDate ?? _customStartDate!)} (IST)',
-                style: TextStyle(fontSize: 12.sp, color: kFigmaSage, fontWeight: FontWeight.w600),
-              ),
-            ],
-            SizedBox(height: 24.h),
-
-            // ── Send CSV Now Button ────────────────────────────────────────
-            FigmaPrimaryButton(
-              text: 'Send CSV Report Now',
-              icon: Icons.send_rounded,
-              isLoading: _isSending,
-              onPressed: _isSending ? null : () => _handleSendNow(store),
+            SizedBox(height: 6.h),
+            Row(
+              children: [
+                Icon(Icons.calendar_today_rounded, size: 12.sp, color: kFigmaSage),
+                SizedBox(width: 6.w),
+                Text(
+                  'Range: ${_getDateRangeLabel()}',
+                  style: TextStyle(fontSize: 12.sp, color: kFigmaSage, fontWeight: FontWeight.w600),
+                ),
+              ],
             ),
-            SizedBox(height: 12.h),
+            SizedBox(height: 20.h),
 
-            // Status message feedback card
+            // ── Action Buttons: Download Now & Email to Me ────────────────
+            Text(
+              '2. EXPORT & DOWNLOAD',
+              style: GoogleFonts.workSans(
+                fontSize: 11.sp,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).textTheme.bodySmall?.color,
+                letterSpacing: 0.8,
+              ),
+            ),
+            SizedBox(height: 10.h),
+
+            // Button 1: Download CSV Directly (Download Now)
+            FigmaPrimaryButton(
+              text: 'Download CSV Directly',
+              icon: Icons.download_rounded,
+              isLoading: _isDownloading,
+              onPressed: _isDownloading ? null : () => _handleDownloadNow(store),
+            ),
+            SizedBox(height: 10.h),
+
+            // Button 2: Email Report to My Account (Delivers PDF + CSV)
+            FigmaSecondaryButton(
+              text: 'Email Report (PDF + CSV) to Me',
+              icon: Icons.email_outlined,
+              onPressed: _isSendingEmail ? null : () => _handleSendEmailNow(store),
+            ),
+            SizedBox(height: 16.h),
+
+            // Status message card
             if (_statusMessage != null) ...[
               Container(
                 padding: EdgeInsets.all(12.r),
@@ -517,6 +454,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
                       _isSuccess ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
@@ -537,12 +475,81 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ],
                 ),
               ),
-              SizedBox(height: 12.h),
+              SizedBox(height: 16.h),
             ],
+
+            // ── Automated Daily Email Switch (Default: ON) ────────────────
+            Text(
+              '3. AUTOMATED DAILY DISPATCH',
+              style: GoogleFonts.workSans(
+                fontSize: 11.sp,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).textTheme.bodySmall?.color,
+                letterSpacing: 0.8,
+              ),
+            ),
+            SizedBox(height: 8.h),
+            FigmaCard(
+              padding: EdgeInsets.all(16.r),
+              color: isDark ? kFigmaDarkCard : Colors.white,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 38.r,
+                        height: 38.r,
+                        decoration: BoxDecoration(
+                          color: kFigmaTerracotta.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        child: Icon(Icons.mark_email_read_rounded, color: kFigmaTerracotta, size: 20.sp),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Automated Daily Report',
+                              style: GoogleFonts.fraunces(
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w700,
+                                color: Theme.of(context).textTheme.titleLarge?.color,
+                              ),
+                            ),
+                            SizedBox(height: 2.h),
+                            Text(
+                              'Emailed to $userEmail every night at Midnight (12:00 AM IST) covering the full 00:00 to 23:59 day.',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                height: 1.35,
+                                color: Theme.of(context).textTheme.bodySmall?.color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      // The master switch (DEFAULT: ON)
+                      FigmaToggle(
+                        value: emailReportsEnabled,
+                        onChanged: (val) {
+                          _handleToggleDailySchedule(store, val);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 16.h),
 
             Center(
               child: Text(
-                'Spreadsheet formatted as RFC-4180 CSV with spice consumption, tare weights, and container refills.',
+                'Spreadsheet formatted as RFC-4180 CSV with spice consumption, remaining stock, tare weights, and refills.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11.sp, color: Theme.of(context).textTheme.bodySmall?.color),
               ),
@@ -553,4 +560,3 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 }
-

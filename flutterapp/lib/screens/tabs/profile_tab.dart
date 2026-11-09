@@ -1218,7 +1218,7 @@ class _ProfileTabState extends State<ProfileTab> {
           ).animate().fade(delay: 200.ms).slideY(begin: 0.1),
           SizedBox(height: 16.h),
           SizedBox(
-            height: 110.h,
+            height: 135.h,
             child: _buildCompactTile(
               icon: Icons.mark_email_read_rounded,
               iconColor: store.userSettings.emailReportsEnabled ? kFigmaSage : kFigmaCharcoalSoft,
@@ -1659,9 +1659,10 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
               ],
             ),
-            SizedBox(height: 12.h),
+            const Spacer(),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,

@@ -11,11 +11,13 @@ import {
   toggleReportSchedule, 
   triggerReportScheduleNow, 
   sendReportNow, 
-  downloadReportCsv 
+  downloadReportCsv,
+  downloadReportPdf
 } from "@/lib/actions/reports";
 import { DeviceItem, ReportScheduleItem } from "@/lib/types";
 import { 
   FileSpreadsheet, 
+  FileText,
   Mail, 
   Calendar, 
   Clock, 
@@ -64,6 +66,7 @@ export default function ReportsPage() {
   const [sendingNow, setSendingNow] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   // Feedback notifications
@@ -226,7 +229,7 @@ export default function ReportsPage() {
       });
 
       if (res.success) {
-        setNotice("Automated Daily Schedule activated! Reports will be dispatched daily via SES us-east-1 at 10:00 PM IST.");
+        setNotice("Automated Daily Schedule activated! Reports will be dispatched daily via SES us-east-1 at Midnight (12:00 AM IST).");
         setScheduleName("");
         await loadInitialData();
       } else {
@@ -239,7 +242,7 @@ export default function ReportsPage() {
     }
   }
 
-  // ACTION 3: Direct Download
+  // ACTION 3: Direct CSV Download
   async function handleDownloadNow() {
     const { start, end } = getEffectiveDateRange();
     const devObj = devices.find(d => d.deviceId === selectedDevice);
@@ -275,6 +278,51 @@ export default function ReportsPage() {
       setErrorNotice(err.message || "Failed to download CSV.");
     } finally {
       setDownloading(false);
+    }
+  }
+
+  // ACTION 4: Direct Executive PDF Download
+  async function handleDownloadPdfNow() {
+    const { start, end } = getEffectiveDateRange();
+    const devObj = devices.find(d => d.deviceId === selectedDevice);
+    const devName = selectedDevice === "all" ? "All Fleet Appliances" : (devObj?.deviceName || selectedDevice);
+
+    setDownloadingPdf(true);
+    setNotice(null);
+    setErrorNotice(null);
+
+    try {
+      const res = await downloadReportPdf({
+        deviceId: selectedDevice,
+        deviceName: devName,
+        startDate: start,
+        endDate: end,
+      });
+
+      if (res.success && res.pdfBase64 && res.fileName) {
+        const byteCharacters = atob(res.pdfBase64);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", res.fileName);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        setNotice(`Downloaded Executive PDF: ${res.fileName} (${res.totalEvents} scale events)`);
+      } else {
+        setErrorNotice(res.error || "Failed to generate Executive PDF.");
+      }
+    } catch (err: any) {
+      setErrorNotice(err.message || "Failed to download PDF report.");
+    } finally {
+      setDownloadingPdf(false);
     }
   }
 
@@ -393,7 +441,7 @@ export default function ReportsPage() {
           <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
             <div className="text-right hidden sm:block">
               <div className="text-[11px] font-semibold text-zinc-500">Cron Schedule</div>
-              <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">10:00 PM IST (16:30 UTC)</div>
+              <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Midnight (12:00 AM IST / 18:30 UTC)</div>
             </div>
           </div>
         </div>
@@ -619,6 +667,17 @@ export default function ReportsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              {/* Direct Executive PDF Download */}
+              <button
+                type="button"
+                onClick={handleDownloadPdfNow}
+                disabled={downloadingPdf}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 hover:bg-rose-100/60 dark:hover:bg-rose-900/30 transition shadow-xs disabled:opacity-50"
+              >
+                <FileText className={`w-3.5 h-3.5 ${downloadingPdf ? "animate-bounce" : ""}`} />
+                {downloadingPdf ? "Generating PDF..." : "Download Executive PDF"}
+              </button>
+
               {/* Direct CSV Download */}
               <button
                 type="button"
@@ -630,7 +689,7 @@ export default function ReportsPage() {
                 {downloading ? "Compiling..." : "Download CSV Directly"}
               </button>
 
-              {/* Send CSV Now */}
+              {/* Send Report (PDF + CSV) */}
               <button
                 type="button"
                 onClick={handleSendNow}
@@ -638,7 +697,7 @@ export default function ReportsPage() {
                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:opacity-90 transition shadow-sm disabled:opacity-50"
               >
                 <Send className={`w-3.5 h-3.5 ${sendingNow ? "animate-spin" : ""}`} />
-                {sendingNow ? "Sending via SES..." : "Send CSV Now"}
+                {sendingNow ? "Sending via SES..." : "Email Report (PDF + CSV)"}
               </button>
 
               {/* Save & Send Later (Every Day Schedule) */}

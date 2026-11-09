@@ -11,6 +11,7 @@
 
 const { QueryCommand, GetCommand, ScanCommand } = require("@aws-sdk/lib-dynamodb");
 const { SESClient, SendRawEmailCommand } = require("@aws-sdk/client-ses");
+const { generateReportPdfBuffer } = require("./pdf_report");
 
 // Configuration: SES in production region (us-east-1)
 const SES_REGION = process.env.SES_REGION || "us-east-1";
@@ -192,44 +193,61 @@ async function generateDailyCsv(deviceId, dateOrRange, { docClient, ACTIVITY_TAB
         deviceName = "All Fleet Appliances";
     }
 
-    // 4. Build CSV Rows
-    const headers = [
-        "Timestamp (IST)",
-        "Device ID",
-        "Device Name",
-        "Channel / Slot",
-        "Spice / Material",
-        "Event Type",
-        "Amount (g)",
-        "Remaining Weight (g)",
-        "Weekly Budget Limit (g)",
-        "Notes"
-    ];
-
-    const rows = [headers.map(escapeCsv).join(",")];
-
+    // 4. Build CSV Rows with Section 1 (Inventory Balance) & Section 2 (Activity Timeline)
     let totalConsumedGrams = 0;
     let totalRefilledGrams = 0;
     let eventCounts = { consumption: 0, refill: 0, tare: 0, alert: 0 };
     const materialsSet = new Set();
 
-    // Sort chronologically
-    activities.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    // Sort chronologically first
+    activities.sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+
+    // Filter out presence events and deduplicate duplicate tare events within 5 seconds
+    const validActivities = [];
+    const lastTareMap = new Map();
 
     activities.forEach(act => {
+        const type = (act.type || act.eventType || 'unknown').toLowerCase();
+        const material = (act.material || act.materialName || '').toLowerCase();
+
+        // Exclude presence events
+        if (type === 'presence' || type === 'kitchen_entered' || type === 'kitchen_vacated' || material === 'kitchen area') {
+            return;
+        }
+
+        // Deduplicate tare events within 5 seconds for the same material
+        if (type === 'tare') {
+            const currentTs = Number(act.timestamp) || 0;
+            const lastTs = lastTareMap.get(material) || 0;
+            if (Math.abs(currentTs - lastTs) < 5000) {
+                return; // Skip duplicate simulated tare
+            }
+            lastTareMap.set(material, currentTs);
+        }
+
+        validActivities.push(act);
+    });
+
+    // Material balance statistics for Section 1
+    const materialStats = {};
+
+    validActivities.forEach(act => {
         const type = (act.type || act.eventType || 'unknown').toLowerCase();
         const material = act.material || act.materialName || 'Unknown';
         materialsSet.add(material);
 
-        const amount = Number(act.amount || 0);
-        const remaining = act.remainingWeight !== undefined ? Number(act.remainingWeight) : (inventoryMap[material]?.currentWeight ?? '');
-        const limit = inventoryMap[material]?.weeklyLimit || '';
+        if (!materialStats[material]) {
+            materialStats[material] = { consumed: 0, refilled: 0, lastType: '', lastTime: 0 };
+        }
 
+        const amount = Number(act.amount || act.weightDelta || 0);
         if (type === 'consumption') {
-            totalConsumedGrams += amount;
+            totalConsumedGrams += Math.abs(amount);
+            materialStats[material].consumed += Math.abs(amount);
             eventCounts.consumption++;
         } else if (type === 'refill') {
-            totalRefilledGrams += amount;
+            totalRefilledGrams += Math.abs(amount);
+            materialStats[material].refilled += Math.abs(amount);
             eventCounts.refill++;
         } else if (type === 'tare') {
             eventCounts.tare++;
@@ -237,44 +255,139 @@ async function generateDailyCsv(deviceId, dateOrRange, { docClient, ACTIVITY_TAB
             eventCounts.alert++;
         }
 
-        const slot = act.slot !== undefined ? `CH ${Number(act.slot) + 1}` : (act.sensorIndex !== undefined ? `CH ${Number(act.sensorIndex) + 1}` : '');
-
-        let notes = act.notes || '';
-        if (type === 'consumption' && limit > 0 && totalConsumedGrams > limit) {
-            notes = 'Budget Exceeded Warning';
+        const ts = Number(act.timestamp || act.rawTimestamp || 0);
+        if (ts >= materialStats[material].lastTime) {
+            materialStats[material].lastTime = ts;
+            materialStats[material].lastType = type.toUpperCase();
         }
+    });
+
+    // Construct Dual-Section CSV
+    const lines = [
+        "# ==============================================================================================================",
+        "# KITCHENOS MASTER INVENTORY & ACTIVITY AUDIT REPORT",
+        `# Appliance: ${deviceId} | Device Name: ${deviceName} | Period: ${dateLabel} (IST)`,
+        "# ==============================================================================================================",
+        "",
+        "# --------------------------------------------------------------------------------------------------------------",
+        "# SECTION 1: INVENTORY STOCK & BALANCE SHEET",
+        "# --------------------------------------------------------------------------------------------------------------",
+        [
+            "Spice / Material",
+            "Remaining Stock (g)",
+            "Capacity (g)",
+            "Stock Level (%)",
+            "Consumed in Period (g)",
+            "Refilled in Period (g)",
+            "Weekly Limit (g)",
+            "Budget Status",
+            "Restock Health",
+            "Last Event Type",
+            "Last Event (IST)"
+        ].map(escapeCsv).join(",")
+    ];
+
+    const spiceList = Object.keys(inventoryMap).length > 0 
+        ? Object.keys(inventoryMap) 
+        : Object.keys(materialStats).length > 0 
+            ? Object.keys(materialStats) 
+            : ["Sugar", "Jaggery", "Salt", "Ghee", "Coconut Oil", "Till Oil"];
+
+    spiceList.forEach(spice => {
+        const inv = inventoryMap[spice] || {};
+        const remaining = inv.currentWeight !== undefined ? Number(inv.currentWeight) : 0;
+        const capacity = Number(inv.containerCapacity || 1000.0);
+        const stockPct = capacity > 0 ? Math.round((remaining / capacity) * 100) : 0;
+        const consumed = materialStats[spice]?.consumed || 0;
+        const refilled = materialStats[spice]?.refilled || 0;
+        const limit = Number(inv.weeklyLimit || 50.0);
+
+        let budgetStatus = `NORMAL (${limit > 0 ? Math.round((consumed / limit) * 100) : 0}%)`;
+        if (consumed > limit && limit > 0) {
+            budgetStatus = `BUDGET EXCEEDED (${Math.round((consumed / limit) * 100)}%)`;
+        }
+
+        let restockHealth = "HEALTHY";
+        if (stockPct <= 10) {
+            restockHealth = "DEPLETED / REFILL NEEDED";
+        } else if (stockPct <= 25) {
+            restockHealth = "LOW STOCK";
+        }
+
+        const lastType = materialStats[spice]?.lastType || "INITIAL";
+        const lastTimeStr = materialStats[spice]?.lastTime ? formatIstDateTime(materialStats[spice].lastTime) : "-";
+
+        lines.push([
+            spice,
+            remaining.toFixed(1),
+            capacity.toFixed(1),
+            `${stockPct}%`,
+            consumed.toFixed(1),
+            refilled.toFixed(1),
+            limit.toFixed(1),
+            budgetStatus,
+            restockHealth,
+            lastType,
+            lastTimeStr
+        ].map(escapeCsv).join(","));
+    });
+
+    lines.push("");
+    lines.push("# --------------------------------------------------------------------------------------------------------------");
+    lines.push("# SECTION 2: DETAILED ACTIVITY TIMELINE LOG (CHRONOLOGICAL)");
+    lines.push("# --------------------------------------------------------------------------------------------------------------");
+    lines.push([
+        "Timestamp (IST)",
+        "Device ID",
+        "Device Name",
+        "Spice / Material",
+        "Event Type",
+        "Amount (g)",
+        "Remaining Weight (g)",
+        "Weekly Budget Limit (g)",
+        "Notes"
+    ].map(escapeCsv).join(","));
+
+    validActivities.forEach(act => {
+        const type = (act.type || act.eventType || 'unknown').toLowerCase();
+        const material = act.material || act.materialName || 'Unknown';
+        const amount = Number(act.amount || act.weightDelta || 0);
+        const remaining = act.remainingWeight !== undefined ? Number(act.remainingWeight) : (inventoryMap[material]?.currentWeight ?? '');
+        const limit = inventoryMap[material]?.weeklyLimit || '';
 
         const row = [
             formatIstDateTime(act.timestamp),
             act.deviceId || deviceId,
             deviceName,
-            slot,
             material,
             type.toUpperCase(),
             amount ? amount.toFixed(1) : '0.0',
             remaining !== '' ? Number(remaining).toFixed(1) : '',
             limit !== '' ? Number(limit).toFixed(1) : '',
-            notes
+            act.notes || (type === "tare" ? "Scale Zeroed" : type === "refill" ? "Container Refilled" : "")
         ];
 
-        rows.push(row.map(escapeCsv).join(","));
+        lines.push(row.map(escapeCsv).join(","));
     });
 
-    const csvContent = rows.join("\r\n");
+    const csvContent = lines.join("\r\n");
     const safeDevTag = (!deviceId || deviceId.toLowerCase() === "all") ? "FLEET" : deviceId.replace(/[^a-zA-Z0-9_-]/g, "_");
     const fileName = `KitchenOS_Report_${safeDevTag}_${dateLabel}.csv`;
 
     return {
         csvContent,
         fileName,
+        safeDevTag,
         dateLabel,
         startDate: formattedStartDate,
         endDate: formattedEndDate,
         isSingleDay,
         deviceId,
         deviceName,
+        validActivities,
+        inventoryMap,
         summary: {
-            totalEvents: activities.length,
+            totalEvents: validActivities.length,
             totalConsumedGrams: Math.round(totalConsumedGrams * 10) / 10,
             totalRefilledGrams: Math.round(totalRefilledGrams * 10) / 10,
             materialsCount: materialsSet.size,
@@ -284,15 +397,15 @@ async function generateDailyCsv(deviceId, dateOrRange, { docClient, ACTIVITY_TAB
 }
 
 /**
- * Builds a MIME multipart raw email string with attached CSV.
+ * Builds a MIME multipart raw email string with attached PDF and CSV.
  * Supports multiple recipient emails in To header.
  */
-function buildMimeMessage({ toEmails, fromEmail, subject, htmlBody, fileName, csvContent }) {
+function buildMimeMessage({ toEmails, fromEmail, subject, htmlBody, fileName, csvContent, pdfFileName, pdfBuffer }) {
     const boundary = "====_KitchenOS_Boundary_" + Date.now().toString(16) + "_====";
     const base64Csv = Buffer.from(csvContent, "utf-8").toString("base64");
     const toHeader = Array.isArray(toEmails) ? toEmails.join(", ") : toEmails;
 
-    const lines = [
+    const parts = [
         `From: KitchenOS Reports <${fromEmail}>`,
         `To: ${toHeader}`,
         `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`,
@@ -305,6 +418,22 @@ function buildMimeMessage({ toEmails, fromEmail, subject, htmlBody, fileName, cs
         ``,
         htmlBody,
         ``,
+    ];
+
+    if (pdfBuffer && pdfFileName) {
+        parts.push(
+            `--${boundary}`,
+            `Content-Type: application/pdf; name="${pdfFileName}"`,
+            `Content-Description: ${pdfFileName}`,
+            `Content-Disposition: attachment; filename="${pdfFileName}"; size=${pdfBuffer.length}`,
+            `Content-Transfer-Encoding: base64`,
+            ``,
+            pdfBuffer.toString("base64"),
+            ``
+        );
+    }
+
+    parts.push(
         `--${boundary}`,
         `Content-Type: text/csv; name="${fileName}"`,
         `Content-Description: ${fileName}`,
@@ -314,25 +443,16 @@ function buildMimeMessage({ toEmails, fromEmail, subject, htmlBody, fileName, cs
         base64Csv,
         ``,
         `--${boundary}--`
-    ];
+    );
 
-    return lines.join("\r\n");
+    return parts.join("\r\n");
 }
 
 /**
  * Dispatches the report email to one or multiple recipients via Amazon SES in us-east-1.
- * @param {object} params
- * @param {string|string[]} params.toEmails Recipient email address(es)
- * @param {string} [params.fromEmail]
- * @param {string} params.deviceId
- * @param {string} params.deviceName
- * @param {string} params.dateLabel
- * @param {string} params.csvContent
- * @param {string} params.fileName
- * @param {object} params.summary
+ * Attaches both Executive PDF and CSV spreadsheet.
  */
-async function sendDailyReportEmail({ toEmails, fromEmail, deviceId, deviceName, dateLabel, csvContent, fileName, summary }) {
-    // Normalize recipients
+async function sendDailyReportEmail({ toEmails, fromEmail, deviceId, deviceName, dateLabel, csvContent, fileName, summary, validActivities = [], inventoryMap = {} }) {
     const recipientList = (Array.isArray(toEmails) ? toEmails : [toEmails])
         .flatMap(e => String(e).split(','))
         .map(e => e.trim())
@@ -343,66 +463,181 @@ async function sendDailyReportEmail({ toEmails, fromEmail, deviceId, deviceName,
     }
 
     const sender = fromEmail || SES_SENDER_EMAIL;
-    const subject = `KitchenOS Activity Report — ${deviceName || deviceId} — ${dateLabel}`;
+    const finalDevName = deviceName || deviceId;
+    const subject = `KitchenOS Activity & Inventory Audit — ${finalDevName} — ${dateLabel}`;
+
+    const safeDevTag = (!deviceId || deviceId.toLowerCase() === "all") ? "FLEET" : deviceId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const pdfFileName = `KitchenOS_Report_${safeDevTag}_${dateLabel}.pdf`;
+
+    let pdfBuffer = null;
+    try {
+        pdfBuffer = await generateReportPdfBuffer({
+            deviceId,
+            deviceName: finalDevName,
+            dateLabel,
+            activities: validActivities,
+            inventoryMap,
+            summary
+        });
+    } catch (e) {
+        console.warn("Could not generate PDF buffer in sendDailyReportEmail, proceeding with CSV only:", e.message);
+    }
 
     const htmlBody = `
-<!DOCTYPE html>
-<html>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
-  <meta charset="utf-8">
-  <style>
-    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #0b0f17; color: #f8fafc; margin: 0; padding: 24px; }
-    .card { max-width: 600px; margin: 0 auto; background-color: #151c28; border: 1px solid #263244; border-radius: 12px; padding: 28px; }
-    .header { border-bottom: 1px solid #263244; padding-bottom: 16px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; }
-    .brand { color: #10b981; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
-    .badge { background-color: #101622; color: #38bdf8; border: 1px solid #0284c7; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; }
-    .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
-    .metric-box { background-color: #0d131d; border: 1px solid #1e293b; border-radius: 8px; padding: 14px; }
-    .metric-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
-    .metric-val { font-size: 24px; font-weight: bold; color: #10b981; margin-top: 4px; }
-    .note { font-size: 12px; color: #94a3b8; line-height: 1.5; margin-top: 20px; border-top: 1px solid #263244; padding-top: 14px; }
-    .recipients-tag { font-size: 11px; color: #64748b; margin-top: 8px; }
-  </style>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KitchenOS Report</title>
 </head>
-<body>
-  <div class="card">
-    <div class="header">
-      <div class="brand">KitchenOS</div>
-      <div class="badge">${dateLabel}</div>
-    </div>
-    
-    <h2 style="margin: 0 0 6px 0; font-size: 18px; color: #ffffff;">Consumption & Kitchen Activity Report</h2>
-    <p style="margin: 0; font-size: 13px; color: #94a3b8;">Target Appliance: <strong style="color: #f59e0b;">${deviceName} (${deviceId})</strong></p>
-    <p class="recipients-tag">Delivered to: ${recipientList.join(", ")}</p>
-    
-    <div class="metric-grid">
-      <div class="metric-box">
-        <div class="metric-label">Total Consumed</div>
-        <div class="metric-val">${summary.totalConsumedGrams} <span style="font-size: 14px; color: #6ee7b7;">g</span></div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Total Refilled</div>
-        <div class="metric-val" style="color: #38bdf8;">${summary.totalRefilledGrams} <span style="font-size: 14px; color: #93c5fd;">g</span></div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Spices Active</div>
-        <div class="metric-val" style="color: #f59e0b;">${summary.materialsCount}</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Scale Events Logged</div>
-        <div class="metric-val" style="color: #c084fc;">${summary.totalEvents}</div>
-      </div>
-    </div>
-    
-    <div style="background-color: #0d1824; border: 1px solid #0284c7; border-radius: 8px; padding: 12px; margin-top: 16px;">
-      <p style="margin: 0; font-size: 13px; color: #38bdf8; font-weight: 600;">📎 Attached: ${fileName}</p>
-      <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">Open directly in Microsoft Excel, Apple Numbers, Google Sheets, or any CSV viewer.</p>
-    </div>
-    
-    <div class="note">
-      This is an automated report dispatched by your KitchenOS System via Amazon SES Production (${SES_REGION}).
-    </div>
-  </div>
+<body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B;">
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F1F5F9; padding: 32px 12px;">
+    <tr>
+      <td align="center">
+        <!-- Main Card (600px max) -->
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 15px -2px rgba(0,0,0,0.06);">
+          <!-- Top Accent Gradient Bar -->
+          <tr>
+            <td height="4" style="background: linear-gradient(90deg, #059669 0%, #0284C7 50%, #7C3AED 100%); line-height: 4px; font-size: 0px;">&nbsp;</td>
+          </tr>
+
+          <!-- Header Padding -->
+          <tr>
+            <td style="padding: 28px 28px 24px 28px;">
+              <!-- Header Row -->
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td valign="middle">
+                    <span style="font-size: 22px; font-weight: 800; color: #0F172A; letter-spacing: -0.5px;">Kitchen<span style="color: #059669;">OS</span></span>
+                    <span style="display: block; font-size: 11px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px;">Smart Kitchen Intelligence</span>
+                  </td>
+                  <td align="right" valign="middle">
+                    <div style="display: inline-block; background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 20px; padding: 6px 14px; font-size: 12px; font-weight: 700; color: #15803D;">
+                      📅 ${dateLabel}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Divider -->
+              <div style="height: 1px; background-color: #E2E8F0; margin: 20px 0;"></div>
+
+              <!-- Title & Appliance Context -->
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px;">
+                <tr>
+                  <td>
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td valign="top">
+                          <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.8px;">Target Appliance</span>
+                          <div style="font-size: 17px; font-weight: 700; color: #0F172A; margin-top: 3px;">${finalDevName}</div>
+                          <div style="font-size: 12px; font-family: monospace; color: #D97706; margin-top: 2px;">ID: ${deviceId}</div>
+                        </td>
+                        <td align="right" valign="top">
+                          <span style="display: inline-block; background-color: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; padding: 4px 10px; font-size: 11px; font-weight: 700; color: #059669;">
+                            ● Active
+                          </span>
+                        </td>
+                      </tr>
+                    </table>
+                    <div style="margin-top: 10px; font-size: 11px; color: #64748B;">
+                      Delivered to: <strong style="color: #334155;">${recipientList.join(", ")}</strong>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- KPI Metrics Grid (2x2 Table) -->
+              <div style="margin-top: 20px;">
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <!-- Consumed -->
+                    <td width="48%" style="background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">Total Consumed</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #059669; margin-top: 6px;">
+                        ${summary.totalConsumedGrams} <span style="font-size: 14px; font-weight: 600; color: #15803D;">g</span>
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Spice dispenses recorded</div>
+                    </td>
+                    <td width="4%">&nbsp;</td>
+                    <!-- Refilled -->
+                    <td width="48%" style="background-color: #F0F9FF; border: 1px solid #BAE6FD; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #075985; text-transform: uppercase; letter-spacing: 0.5px;">Total Refilled</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #0284C7; margin-top: 6px;">
+                        ${summary.totalRefilledGrams} <span style="font-size: 14px; font-weight: 600; color: #0369A1;">g</span>
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Container refills logged</div>
+                    </td>
+                  </tr>
+                  <tr><td height="12" colspan="3"></td></tr>
+                  <tr>
+                    <!-- Active Spices -->
+                    <td width="48%" style="background-color: #FFFBEB; border: 1px solid #FDE68A; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #92400E; text-transform: uppercase; letter-spacing: 0.5px;">Active Spices</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #D97706; margin-top: 6px;">
+                        ${summary.materialsCount}
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Monitored ingredients</div>
+                    </td>
+                    <td width="4%">&nbsp;</td>
+                    <!-- Logged Events -->
+                    <td width="48%" style="background-color: #FAF5FF; border: 1px solid #E9D5FF; border-radius: 12px; padding: 16px;" valign="top">
+                      <div style="font-size: 11px; font-weight: 700; color: #6B21A8; text-transform: uppercase; letter-spacing: 0.5px;">Scale Events</div>
+                      <div style="font-size: 26px; font-weight: 800; color: #7C3AED; margin-top: 6px;">
+                        ${summary.totalEvents}
+                      </div>
+                      <div style="font-size: 11px; color: #475569; margin-top: 4px;">Consumption & tare logs</div>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- Attachments Box (Dual Attachments) -->
+              <div style="margin-top: 20px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px;">
+                <div style="font-size: 12px; font-weight: 700; color: #0F172A; margin-bottom: 10px;">ATTACHED AUDIT REPORTS (2 FILES)</div>
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td width="36" valign="middle">
+                      <div style="width: 32px; height: 32px; background-color: #DC2626; border-radius: 8px; text-align: center; line-height: 32px; font-size: 14px; color: #FFFFFF; font-weight: bold;">
+                        PDF
+                      </div>
+                    </td>
+                    <td style="padding-left: 12px;" valign="middle">
+                      <div style="font-size: 13px; font-weight: 700; color: #0F172A;">${pdfFileName}</div>
+                      <div style="font-size: 11px; color: #64748B; margin-top: 1px;">
+                        Executive Summary PDF with Inventory Balance Sheet & Activity Log.
+                      </div>
+                    </td>
+                  </tr>
+                  <tr><td height="10" colspan="2"></td></tr>
+                  <tr>
+                    <td width="36" valign="middle">
+                      <div style="width: 32px; height: 32px; background-color: #059669; border-radius: 8px; text-align: center; line-height: 32px; font-size: 14px; color: #FFFFFF; font-weight: bold;">
+                        CSV
+                      </div>
+                    </td>
+                    <td style="padding-left: 12px;" valign="middle">
+                      <div style="font-size: 13px; font-weight: 700; color: #0F172A;">${fileName}</div>
+                      <div style="font-size: 11px; color: #64748B; margin-top: 1px;">
+                        RFC-4180 Spreadsheet compatible with Microsoft Excel, Apple Numbers & Google Sheets.
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- Footer -->
+              <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #E2E8F0; text-align: center; font-size: 11px; color: #94A3B8;">
+                KitchenOS Fleet Platform • Automated Report Engine<br />
+                Generated on-schedule for complete 24-hr day cycle (00:00 – 23:59 IST).
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>
     `;
@@ -413,7 +648,9 @@ async function sendDailyReportEmail({ toEmails, fromEmail, deviceId, deviceName,
         subject,
         htmlBody,
         fileName,
-        csvContent
+        csvContent,
+        pdfFileName,
+        pdfBuffer
     });
 
     const command = new SendRawEmailCommand({
@@ -430,12 +667,14 @@ async function sendDailyReportEmail({ toEmails, fromEmail, deviceId, deviceName,
         messageId: sesResult.MessageId,
         recipients: recipientList,
         fileName,
+        pdfFileName,
         dateLabel
     };
 }
 
 module.exports = {
     generateDailyCsv,
+    generateReportPdfBuffer,
     sendDailyReportEmail,
     getIstDayWindow,
     getIstDateRangeWindow,
