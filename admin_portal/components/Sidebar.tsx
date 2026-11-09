@@ -16,6 +16,7 @@ import {
   QrCode,
   Network,
   Terminal,
+  FileSpreadsheet,
   X
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ const navigation = [
   { name: "Smart Inventory", href: "/inventory", icon: Boxes },
   { name: "Cognito Users", href: "/users", icon: Users },
   { name: "Kitchen Activity", href: "/activity", icon: Activity },
+  { name: "Reports Center", href: "/reports", icon: FileSpreadsheet },
   { name: "Console Logs", href: "/logs", icon: Terminal },
   { name: "DynamoDB Explorer", href: "/explorer", icon: Database },
   { name: "System Settings", href: "/settings", icon: Settings },

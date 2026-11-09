@@ -419,6 +419,8 @@ class KitchenStore extends ChangeNotifier {
     String? themeMode, 
     bool? pushEnabled, 
     int? householdSize,
+    bool? emailReportsEnabled,
+    String? emailReportRecipient,
     Map<String, dynamic>? notificationPreferences,
   }) async {
     final oldHouseholdSize = _userSettings.householdSize;
@@ -426,6 +428,8 @@ class KitchenStore extends ChangeNotifier {
       themeMode: themeMode,
       pushEnabled: pushEnabled,
       householdSize: householdSize,
+      emailReportsEnabled: emailReportsEnabled,
+      emailReportRecipient: emailReportRecipient,
       notificationPreferences: notificationPreferences,
     );
     _userSettings = newSettings;
@@ -458,6 +462,27 @@ class KitchenStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('Failed to save settings to cloud: $e');
     }
+  }
+
+  /// Dispatches an immediate CSV report email for the currently paired appliance via Amazon SES us-east-1
+  Future<Map<String, dynamic>> sendDeviceReportNow({
+    String? recipientEmail,
+    String? startDate,
+    String? endDate,
+  }) async {
+    final devId = activeDeviceId;
+    if (devId == null || devId.isEmpty) {
+      throw Exception('No active kitchen appliance paired.');
+    }
+    final email = (recipientEmail != null && recipientEmail.isNotEmpty)
+        ? recipientEmail
+        : (_userSettings.emailReportRecipient ?? auth.userInfo()['email']);
+    return await api.sendEmailReport(
+      deviceId: devId,
+      recipientEmail: email,
+      startDate: startDate,
+      endDate: endDate,
+    );
   }
 
   Future<void> testPushNotification() async {

@@ -772,12 +772,16 @@ class KUserSettings {
   final String themeMode;
   final bool pushEnabled;
   final int householdSize;
+  final bool emailReportsEnabled;
+  final String? emailReportRecipient;
   final Map<String, dynamic> notificationPreferences;
 
   const KUserSettings({
     this.themeMode = 'system',
     this.pushEnabled = true,
     this.householdSize = 1,
+    this.emailReportsEnabled = true, // Default to ON as requested
+    this.emailReportRecipient,
     this.notificationPreferences = const {
       'lowStock': true,
       'healthBreach': true,
@@ -786,22 +790,33 @@ class KUserSettings {
     },
   });
 
-  factory KUserSettings.fromJson(Map<String, dynamic> j) => KUserSettings(
-        themeMode: j['themeMode'] as String? ?? 'system',
-        pushEnabled: j['pushEnabled'] as bool? ?? true,
-        householdSize: (j['householdSize'] as num?)?.toInt() ?? 1,
-        notificationPreferences: j['notificationPreferences'] as Map<String, dynamic>? ?? {
-          'lowStock': true,
-          'healthBreach': true,
-          'freshness': true,
-          'weeklyReport': true,
-        },
-      );
+  factory KUserSettings.fromJson(Map<String, dynamic> j) {
+    final dailyMap = j['dailyEmailReport'] as Map<String, dynamic>?;
+    return KUserSettings(
+      themeMode: j['themeMode'] as String? ?? 'system',
+      pushEnabled: j['pushEnabled'] as bool? ?? true,
+      householdSize: (j['householdSize'] as num?)?.toInt() ?? 1,
+      emailReportsEnabled: j['emailReportsEnabled'] as bool? ?? (dailyMap?['enabled'] as bool?) ?? true,
+      emailReportRecipient: j['emailReportRecipient'] as String? ?? (dailyMap?['recipientEmail'] as String?),
+      notificationPreferences: j['notificationPreferences'] as Map<String, dynamic>? ?? {
+        'lowStock': true,
+        'healthBreach': true,
+        'freshness': true,
+        'weeklyReport': true,
+      },
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'themeMode': themeMode,
         'pushEnabled': pushEnabled,
         'householdSize': householdSize,
+        'emailReportsEnabled': emailReportsEnabled,
+        'emailReportRecipient': emailReportRecipient,
+        'dailyEmailReport': {
+          'enabled': emailReportsEnabled,
+          if (emailReportRecipient != null) 'recipientEmail': emailReportRecipient,
+        },
         'notificationPreferences': notificationPreferences,
       };
 
@@ -809,12 +824,16 @@ class KUserSettings {
     String? themeMode,
     bool? pushEnabled,
     int? householdSize,
+    bool? emailReportsEnabled,
+    String? emailReportRecipient,
     Map<String, dynamic>? notificationPreferences,
   }) {
     return KUserSettings(
       themeMode: themeMode ?? this.themeMode,
       pushEnabled: pushEnabled ?? this.pushEnabled,
       householdSize: householdSize ?? this.householdSize,
+      emailReportsEnabled: emailReportsEnabled ?? this.emailReportsEnabled,
+      emailReportRecipient: emailReportRecipient ?? this.emailReportRecipient,
       notificationPreferences: notificationPreferences ?? this.notificationPreferences,
     );
   }

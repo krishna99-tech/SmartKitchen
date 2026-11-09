@@ -1,5 +1,5 @@
 const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
-const { DynamoDBDocumentClient, ScanCommand, GetCommand } = require("@aws-sdk/lib-dynamodb");
+const { DynamoDBDocumentClient, ScanCommand, GetCommand, UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 const admin = require("firebase-admin");
 
 // Initialize DynamoDB Client
@@ -19,6 +19,7 @@ const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
 const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
 const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
+const REPORT_SCHEDULES_TABLE = process.env.REPORT_SCHEDULES_TABLE || "KitchenOS_ReportSchedules";
 
 const { generateDailyCsv, sendDailyReportEmail } = require('./reports');
 
@@ -315,8 +316,91 @@ async function handleDailyReportScheduled(event) {
     console.log("Starting scheduled Daily CSV Report batch dispatch via SES us-east-1...");
 
     let dispatchedCount = 0;
+
+    // 1. Process Dedicated Report Schedules from KitchenOS_ReportSchedules
     try {
-        // 1. Scan USER_SETTINGS_TABLE for users with dailyEmailReport enabled
+        const schedulesRes = await docClient.send(new ScanCommand({ TableName: REPORT_SCHEDULES_TABLE }));
+        const schedules = (schedulesRes.Items || []).filter(s => s.enabled !== false);
+
+        for (const sched of schedules) {
+            const recipients = Array.isArray(sched.recipients) 
+                ? sched.recipients 
+                : [sched.recipientEmail || sched.recipient].filter(Boolean);
+            if (!recipients || recipients.length === 0) continue;
+
+            const devId = sched.deviceId || "all";
+
+            // Calculate date window based on schedule setting
+            let dateRange = null;
+            if (sched.dateRangeType === 'yesterday') {
+                const y = new Date(Date.now() - 24 * 60 * 60 * 1000);
+                const yStr = y.toISOString().split('T')[0];
+                dateRange = { startDate: yStr, endDate: yStr };
+            } else if (sched.dateRangeType === 'last_7_days') {
+                const end = new Date();
+                const start = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+                dateRange = { startDate: start.toISOString().split('T')[0], endDate: end.toISOString().split('T')[0] };
+            } else if (sched.dateRangeType === 'custom' && sched.startDate) {
+                dateRange = { startDate: sched.startDate, endDate: sched.endDate || sched.startDate };
+            }
+
+            try {
+                const report = await generateDailyCsv(devId, dateRange, {
+                    docClient,
+                    ACTIVITY_TABLE,
+                    INVENTORY_TABLE,
+                    DEVICE_TABLE
+                });
+
+                await sendDailyReportEmail({
+                    toEmails: recipients,
+                    deviceId: devId,
+                    deviceName: sched.deviceName || report.deviceName,
+                    dateLabel: report.dateLabel,
+                    csvContent: report.csvContent,
+                    fileName: report.fileName,
+                    summary: report.summary
+                });
+
+                dispatchedCount++;
+                console.log(`Dispatched scheduled report for schedule ${sched.scheduleId} (${devId}) to ${recipients.join(', ')}`);
+
+                try {
+                    await docClient.send(new UpdateCommand({
+                        TableName: REPORT_SCHEDULES_TABLE,
+                        Key: { scheduleId: sched.scheduleId },
+                        UpdateExpression: "SET lastRunAt = :now, lastStatus = :st, lastFileName = :fn",
+                        ExpressionAttributeValues: {
+                            ":now": new Date().toISOString(),
+                            ":st": "SUCCESS",
+                            ":fn": report.fileName
+                        }
+                    }));
+                } catch (uErr) {
+                    console.warn(`Failed to update schedule status for ${sched.scheduleId}:`, uErr.message);
+                }
+            } catch (err) {
+                console.error(`Error sending report for schedule ${sched.scheduleId}:`, err);
+                try {
+                    await docClient.send(new UpdateCommand({
+                        TableName: REPORT_SCHEDULES_TABLE,
+                        Key: { scheduleId: sched.scheduleId },
+                        UpdateExpression: "SET lastRunAt = :now, lastStatus = :st, lastError = :err",
+                        ExpressionAttributeValues: {
+                            ":now": new Date().toISOString(),
+                            ":st": "FAILED",
+                            ":err": err.message
+                        }
+                    }));
+                } catch (ignore) {}
+            }
+        }
+    } catch (schedErr) {
+        console.warn("Could not query REPORT_SCHEDULES_TABLE (table might be initializing or empty):", schedErr.message);
+    }
+
+    // 2. Also process legacy user-level dailyEmailReport for backward compatibility
+    try {
         const usersRes = await docClient.send(new ScanCommand({ TableName: USER_SETTINGS_TABLE }));
         const users = usersRes.Items || [];
 
@@ -333,7 +417,6 @@ async function handleDailyReportScheduled(event) {
             if (targetDeviceId) {
                 deviceIds = [targetDeviceId];
             } else {
-                // Find all devices owned by user
                 const devRes = await docClient.send(new ScanCommand({
                     TableName: DEVICE_TABLE,
                     FilterExpression: "ownerId = :o",
@@ -352,25 +435,24 @@ async function handleDailyReportScheduled(event) {
                     });
 
                     await sendDailyReportEmail({
-                        toEmail: recipientEmail,
+                        toEmails: recipientEmail,
                         deviceId: devId,
                         deviceName: report.deviceName,
-                        dateStr: report.date,
+                        dateLabel: report.dateLabel,
                         csvContent: report.csvContent,
                         fileName: report.fileName,
                         summary: report.summary
                     });
 
                     dispatchedCount++;
-                    console.log(`Dispatched scheduled daily CSV report for device ${devId} to ${recipientEmail}`);
+                    console.log(`Dispatched legacy daily CSV report for device ${devId} to ${recipientEmail}`);
                 } catch (err) {
-                    console.error(`Error sending daily report for device ${devId} to ${recipientEmail}:`, err);
+                    console.error(`Error sending legacy daily report for device ${devId} to ${recipientEmail}:`, err);
                 }
             }
         }
     } catch (err) {
-        console.error("Scheduled daily report error:", err);
-        return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
+        console.error("Scheduled legacy daily report error:", err);
     }
 
     return {

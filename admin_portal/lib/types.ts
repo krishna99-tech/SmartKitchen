@@ -79,6 +79,25 @@ export interface UserSettingsItem {
   fcmTokenCount?: number;
 }
 
+export interface ReportScheduleItem {
+  scheduleId: string;
+  name?: string;
+  deviceId: string;
+  deviceName?: string;
+  frequency: "daily" | "weekly";
+  recipients: string[];
+  dateRangeType: "today" | "yesterday" | "last_7_days" | "custom";
+  startDate?: string | null;
+  endDate?: string | null;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  lastRunAt?: string | null;
+  lastStatus?: "SUCCESS" | "FAILED" | null;
+  lastFileName?: string;
+  lastError?: string;
+}
+
 export interface DynamoScanResult {
   items: Record<string, any>[];
   count: number;

@@ -8,6 +8,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/kitchen_models.dart';
 import '../../widgets/kit.dart';
 import '../../widgets/kitchen_widgets.dart';
+import '../reports_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// ACTIVITY TAB — timeline of consumption/refill events from the ESP32
@@ -104,6 +105,19 @@ class _ActivityTabState extends State<ActivityTab> {
                 ),
               ),
               centerTitle: false,
+              actions: [
+                IconButton(
+                  tooltip: 'Daily Email Reports (SES)',
+                  icon: Icon(Icons.mark_email_read_outlined, size: 22.sp),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ReportsScreen()),
+                    );
+                  },
+                ),
+                SizedBox(width: 8.w),
+              ],
               flexibleSpace: FlexibleSpaceBar(
                 background: SafeArea(
                   bottom: false,

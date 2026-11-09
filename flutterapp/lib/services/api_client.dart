@@ -554,6 +554,25 @@ class KApiClient {
     return r.statusCode >= 200 && r.statusCode < 300;
   }
 
+  Future<Map<String, dynamic>> sendEmailReport({
+    required String deviceId,
+    String? recipientEmail,
+    String? startDate,
+    String? endDate,
+  }) async {
+    final body = {
+      'deviceId': deviceId,
+      if (recipientEmail != null && recipientEmail.isNotEmpty) 'recipientEmail': recipientEmail,
+      if (startDate != null) 'startDate': startDate,
+      if (endDate != null) 'endDate': endDate,
+    };
+    final r = await _post('kitchenos/v1/reports/send-email', body, deviceId: deviceId);
+    if (r.statusCode >= 200 && r.statusCode < 300) {
+      return jsonDecode(r.body) as Map<String, dynamic>;
+    }
+    throw Exception(r.body.isNotEmpty ? r.body : 'Failed to send CSV report');
+  }
+
   // ══════════════════════════════════════════════════════════════════════════
   // APPSYNC SUBSCRIPTIONS
   // ══════════════════════════════════════════════════════════════════════════

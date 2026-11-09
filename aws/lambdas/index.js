@@ -22,6 +22,7 @@ const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connection
 const LOGS_TABLE = process.env.LOGS_TABLE || "KitchenOS_Logs";
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens"; // still needed for sending pushes in index.js
 const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
+const REPORT_SCHEDULES_TABLE = process.env.REPORT_SCHEDULES_TABLE || "KitchenOS_ReportSchedules";
 
 const { getNutrition } = require('./nutrition');
 const { getHealthMetrics, getActivityTimeline, getPredictions, getInsights } = require('./analytics');
@@ -886,8 +887,11 @@ async function handleApiRequest(event) {
 
         // Daily CSV Report - Direct Download
         if (path.includes('/kitchenos/v1/reports/download-csv') && method === 'GET') {
-            const dateStr = (event.queryStringParameters && event.queryStringParameters.date) || null;
-            const report = await generateDailyCsv(deviceId, dateStr, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE });
+            const q = event.queryStringParameters || {};
+            const startDate = q.startDate || q.date || null;
+            const endDate = q.endDate || startDate;
+            const targetDevice = q.deviceId || deviceId;
+            const report = await generateDailyCsv(targetDevice, { startDate, endDate }, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE });
             return {
                 statusCode: 200,
                 headers: {
@@ -900,31 +904,37 @@ async function handleApiRequest(event) {
             };
         }
 
-        // Daily CSV Report - Send via SES (Production us-east-1)
+        // CSV Report - Send via SES (Production us-east-1)
         if (path.includes('/kitchenos/v1/reports/send-email') && method === 'POST') {
             const body = JSON.parse(event.body || '{}');
             const targetDevice = body.deviceId || deviceId;
-            const dateStr = body.date || null;
+            const startDate = body.startDate || body.date || null;
+            const endDate = body.endDate || startDate;
 
-            // Recipient priority: explicit custom recipient -> user settings -> auth token email
-            let recipient = body.recipientEmail;
-            if (!recipient) {
+            let recipients = body.recipients || body.recipientEmails || (body.recipientEmail ? [body.recipientEmail] : []);
+            if (!Array.isArray(recipients)) {
+                recipients = String(recipients).split(',').map(s => s.trim()).filter(Boolean);
+            }
+
+            if (recipients.length === 0) {
                 const userRes = await docClient.send(new GetCommand({ TableName: USER_SETTINGS_TABLE, Key: { userId } }));
-                recipient = userRes.Item?.dailyEmailReport?.recipientEmail;
+                const savedEmail = userRes.Item?.dailyEmailReport?.recipientEmail;
+                if (savedEmail) recipients.push(savedEmail);
             }
-            if (!recipient) {
-                recipient = extractUserEmail(event);
+            if (recipients.length === 0) {
+                const extracted = extractUserEmail(event);
+                if (extracted) recipients.push(extracted);
             }
-            if (!recipient) {
+            if (recipients.length === 0) {
                 return respond(400, { error: "Missing recipient email address." });
             }
 
-            const report = await generateDailyCsv(targetDevice, dateStr, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE });
+            const report = await generateDailyCsv(targetDevice, { startDate, endDate }, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE });
             const result = await sendDailyReportEmail({
-                toEmail: recipient,
+                toEmails: recipients,
                 deviceId: targetDevice,
                 deviceName: report.deviceName,
-                dateStr: report.date,
+                dateLabel: report.dateLabel,
                 csvContent: report.csvContent,
                 fileName: report.fileName,
                 summary: report.summary
@@ -932,12 +942,49 @@ async function handleApiRequest(event) {
 
             return respond(200, {
                 success: true,
-                message: `Daily report successfully sent to ${recipient}`,
+                message: `Report successfully dispatched to ${recipients.join(', ')}`,
                 messageId: result.messageId,
                 fileName: report.fileName,
-                date: report.date,
+                dateLabel: report.dateLabel,
                 summary: report.summary
             });
+        }
+
+        // Report Schedules Management API
+        if (path.includes('/kitchenos/v1/reports/schedules')) {
+            if (method === 'GET') {
+                const schedulesRes = await docClient.send(new ScanCommand({ TableName: REPORT_SCHEDULES_TABLE }));
+                return respond(200, { schedules: schedulesRes.Items || [] });
+            }
+            if (method === 'POST') {
+                const body = JSON.parse(event.body || '{}');
+                const scheduleId = body.scheduleId || `sched_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+                const item = {
+                    scheduleId,
+                    deviceId: body.deviceId || "all",
+                    deviceName: body.deviceName || "All Fleet Appliances",
+                    frequency: body.frequency || "daily",
+                    recipients: Array.isArray(body.recipients) ? body.recipients : [body.recipients].filter(Boolean),
+                    dateRangeType: body.dateRangeType || "today",
+                    startDate: body.startDate || null,
+                    endDate: body.endDate || null,
+                    enabled: body.enabled !== false,
+                    createdAt: body.createdAt || new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    lastRunAt: body.lastRunAt || null,
+                    lastStatus: body.lastStatus || null
+                };
+                await docClient.send(new PutCommand({ TableName: REPORT_SCHEDULES_TABLE, Item: item }));
+                return respond(200, { success: true, schedule: item });
+            }
+            if (method === 'DELETE') {
+                const q = event.queryStringParameters || {};
+                const body = event.body ? JSON.parse(event.body) : {};
+                const schedId = q.scheduleId || body.scheduleId;
+                if (!schedId) return respond(400, { error: "scheduleId is required" });
+                await docClient.send(new DeleteCommand({ TableName: REPORT_SCHEDULES_TABLE, Key: { scheduleId: schedId } }));
+                return respond(200, { success: true, deletedScheduleId: schedId });
+            }
         }
 
         return respond(404, { error: "Endpoint not found" });

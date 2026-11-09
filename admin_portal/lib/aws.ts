@@ -21,8 +21,8 @@ const clientConfig = {
 };
 
 // Singleton DynamoDB Clients
-const rawDynamo = new DynamoDBClient(clientConfig);
-export const ddb = DynamoDBDocumentClient.from(rawDynamo, {
+export const rawDynamoClient = new DynamoDBClient(clientConfig);
+export const ddb = DynamoDBDocumentClient.from(rawDynamoClient, {
   marshallOptions: {
     removeUndefinedValues: true,
     convertClassInstanceToMap: true,
@@ -49,6 +49,7 @@ export const TABLE_NAMES = {
   USER_SETTINGS: process.env.DYNAMODB_USER_SETTINGS_TABLE || "KitchenOS_UserSettings",
   FCM_TOKENS: process.env.DYNAMODB_FCM_TOKEN_TABLE || "KitchenOS_FcmTokens",
   LOGS: process.env.DYNAMODB_LOGS_TABLE || "KitchenOS_Logs",
+  REPORT_SCHEDULES: process.env.DYNAMODB_REPORT_SCHEDULES_TABLE || "KitchenOS_ReportSchedules",
 };
 
 export const COGNITO_CONFIG = {
