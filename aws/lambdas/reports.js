@@ -1,12 +1,12 @@
 /**
- * KitchenOS — Daily Report & CSV Export Engine
+ * KitchenOS — Daily & Custom Date Range CSV Report Engine
  * 
  * Features:
- * 1. Queries DynamoDB ACTIVITY_TABLE & INVENTORY_TABLE for a selected device and day (IST).
+ * 1. Queries DynamoDB ACTIVITY_TABLE & INVENTORY_TABLE for a selected device and custom date or date range (IST).
  * 2. Compiles an RFC-4180 compliant .csv spreadsheet of all spice consumption, refills, tares, and limits.
  * 3. Packages a MIME multipart email with the .csv file attached.
- * 4. Dispatches the email via Amazon SES configured in the production region (us-east-1).
- * 5. Supports on-demand API generation, custom recipient emails, and scheduled EventBridge triggers.
+ * 4. Dispatches the email via Amazon SES in production region (us-east-1) to multiple recipient emails.
+ * 5. Supports on-demand API generation, multiple recipient tags, and scheduled EventBridge triggers.
  */
 
 const { QueryCommand, GetCommand, ScanCommand } = require("@aws-sdk/lib-dynamodb");
@@ -22,25 +22,70 @@ const sesClient = new SESClient({ region: SES_REGION });
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 /**
- * Calculates start and end timestamps (epoch ms) for a given date string in IST.
+ * Calculates start and end timestamps (epoch ms) for a single date string in IST.
  * @param {string} [dateStr] 'YYYY-MM-DD' or null for today
  */
 function getIstDayWindow(dateStr) {
-    const baseDate = dateStr ? new Date(dateStr) : new Date();
-    // Shift to IST
-    const istTime = new Date(baseDate.getTime() + IST_OFFSET_MS);
-    
-    // Set to 00:00:00.000 in IST
-    const year = istTime.getUTCFullYear();
-    const month = istTime.getUTCMonth();
-    const day = istTime.getUTCDate();
-    
-    const startIst = new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
+    return getIstDateRangeWindow(dateStr, dateStr);
+}
+
+/**
+ * Calculates start and end timestamps (epoch ms) for a custom date range in IST.
+ * @param {string} [startDateStr] 'YYYY-MM-DD' or null for today
+ * @param {string} [endDateStr] 'YYYY-MM-DD' or null (defaults to startDateStr)
+ */
+function getIstDateRangeWindow(startDateStr, endDateStr) {
+    const now = new Date();
+    const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+
+    let startYear, startMonth, startDay;
+    if (startDateStr) {
+        const parts = startDateStr.split("-").map(Number);
+        startYear = parts[0];
+        startMonth = parts[1] - 1;
+        startDay = parts[2];
+    } else {
+        startYear = istNow.getUTCFullYear();
+        startMonth = istNow.getUTCMonth();
+        startDay = istNow.getUTCDate();
+    }
+
+    let endYear, endMonth, endDay;
+    const targetEndStr = endDateStr || startDateStr;
+    if (targetEndStr) {
+        const parts = targetEndStr.split("-").map(Number);
+        endYear = parts[0];
+        endMonth = parts[1] - 1;
+        endDay = parts[2];
+    } else {
+        endYear = startYear;
+        endMonth = startMonth;
+        endDay = startDay;
+    }
+
+    // Start of day in IST (00:00:00.000)
+    const startIst = new Date(Date.UTC(startYear, startMonth, startDay, 0, 0, 0, 0));
     const startTs = startIst.getTime() - IST_OFFSET_MS;
-    const endTs = startTs + (24 * 60 * 60 * 1000) - 1;
-    
-    const formattedDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    return { startTs, endTs, formattedDate };
+
+    // End of day in IST (23:59:59.999)
+    const endIst = new Date(Date.UTC(endYear, endMonth, endDay, 23, 59, 59, 999));
+    const endTs = endIst.getTime() - IST_OFFSET_MS;
+
+    const formattedStartDate = `${startYear}-${String(startMonth + 1).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
+    const formattedEndDate = `${endYear}-${String(endMonth + 1).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`;
+
+    const dateLabel = formattedStartDate === formattedEndDate 
+        ? formattedStartDate 
+        : `${formattedStartDate}_to_${formattedEndDate}`;
+
+    return {
+        startTs,
+        endTs,
+        formattedStartDate,
+        formattedEndDate,
+        dateLabel,
+        isSingleDay: formattedStartDate === formattedEndDate
+    };
 }
 
 /**
@@ -71,49 +116,80 @@ function escapeCsv(val) {
 }
 
 /**
- * Generates CSV content and summary for a selected device and day.
+ * Generates CSV content and summary for a selected device and date range.
+ * @param {string} deviceId Appliance deviceId, or 'all' for fleet-wide
+ * @param {string|object} dateOrRange 'YYYY-MM-DD' or { startDate, endDate, dateStr }
  */
-async function generateDailyCsv(deviceId, dateStr, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE }) {
-    const { startTs, endTs, formattedDate } = getIstDayWindow(dateStr);
+async function generateDailyCsv(deviceId, dateOrRange, { docClient, ACTIVITY_TABLE, INVENTORY_TABLE, DEVICE_TABLE }) {
+    let startDateStr = null;
+    let endDateStr = null;
 
-    // 1. Fetch Day's Activity Events
-    const actRes = await docClient.send(new QueryCommand({
-        TableName: ACTIVITY_TABLE,
-        KeyConditionExpression: "deviceId = :d AND #ts BETWEEN :start AND :end",
-        ExpressionAttributeNames: { "#ts": "timestamp" },
-        ExpressionAttributeValues: { ":d": deviceId, ":start": startTs, ":end": endTs }
-    }));
-    const activities = actRes.Items || [];
+    if (typeof dateOrRange === "string") {
+        startDateStr = dateOrRange;
+        endDateStr = dateOrRange;
+    } else if (dateOrRange && typeof dateOrRange === "object") {
+        startDateStr = dateOrRange.startDate || dateOrRange.dateStr || null;
+        endDateStr = dateOrRange.endDate || dateOrRange.startDate || dateOrRange.dateStr || null;
+    }
+
+    const { startTs, endTs, formattedStartDate, formattedEndDate, dateLabel, isSingleDay } = getIstDateRangeWindow(startDateStr, endDateStr);
+
+    // 1. Fetch Activity Events
+    let activities = [];
+    if (!deviceId || deviceId.toLowerCase() === "all") {
+        // Fleet-wide scan with timestamp filter
+        const actRes = await docClient.send(new ScanCommand({
+            TableName: ACTIVITY_TABLE,
+            FilterExpression: "#ts BETWEEN :start AND :end",
+            ExpressionAttributeNames: { "#ts": "timestamp" },
+            ExpressionAttributeValues: { ":start": startTs, ":end": endTs }
+        }));
+        activities = actRes.Items || [];
+    } else {
+        const actRes = await docClient.send(new QueryCommand({
+            TableName: ACTIVITY_TABLE,
+            KeyConditionExpression: "deviceId = :d AND #ts BETWEEN :start AND :end",
+            ExpressionAttributeNames: { "#ts": "timestamp" },
+            ExpressionAttributeValues: { ":d": deviceId, ":start": startTs, ":end": endTs }
+        }));
+        activities = actRes.Items || [];
+    }
 
     // 2. Fetch Device Inventory & Configuration for context (Limits, container weights)
     let inventoryMap = {};
     try {
-        const invRes = await docClient.send(new QueryCommand({
-            TableName: INVENTORY_TABLE,
-            KeyConditionExpression: "deviceId = :d",
-            ExpressionAttributeValues: { ":d": deviceId }
-        }));
-        (invRes.Items || []).forEach(item => {
-            inventoryMap[item.material] = item;
-        });
+        if (deviceId && deviceId.toLowerCase() !== "all") {
+            const invRes = await docClient.send(new QueryCommand({
+                TableName: INVENTORY_TABLE,
+                KeyConditionExpression: "deviceId = :d",
+                ExpressionAttributeValues: { ":d": deviceId }
+            }));
+            (invRes.Items || []).forEach(item => {
+                inventoryMap[item.material] = item;
+            });
+        }
     } catch (e) {
         console.warn("Could not query INVENTORY_TABLE for report context:", e.message);
     }
 
     // 3. Fetch Device Name
     let deviceName = deviceId;
-    try {
-        if (DEVICE_TABLE) {
-            const devRes = await docClient.send(new GetCommand({
-                TableName: DEVICE_TABLE,
-                Key: { deviceId }
-            }));
-            if (devRes.Item && devRes.Item.name) {
-                deviceName = devRes.Item.name;
+    if (deviceId && deviceId.toLowerCase() !== "all") {
+        try {
+            if (DEVICE_TABLE) {
+                const devRes = await docClient.send(new GetCommand({
+                    TableName: DEVICE_TABLE,
+                    Key: { deviceId }
+                }));
+                if (devRes.Item && devRes.Item.name) {
+                    deviceName = devRes.Item.name;
+                }
             }
+        } catch (e) {
+            // Fallback to deviceId
         }
-    } catch (e) {
-        // Fallback to deviceId
+    } else {
+        deviceName = "All Fleet Appliances";
     }
 
     // 4. Build CSV Rows
@@ -170,7 +246,7 @@ async function generateDailyCsv(deviceId, dateStr, { docClient, ACTIVITY_TABLE, 
 
         const row = [
             formatIstDateTime(act.timestamp),
-            deviceId,
+            act.deviceId || deviceId,
             deviceName,
             slot,
             material,
@@ -185,12 +261,16 @@ async function generateDailyCsv(deviceId, dateStr, { docClient, ACTIVITY_TABLE, 
     });
 
     const csvContent = rows.join("\r\n");
-    const fileName = `KitchenOS_Report_${deviceId}_${formattedDate}.csv`;
+    const safeDevTag = (!deviceId || deviceId.toLowerCase() === "all") ? "FLEET" : deviceId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const fileName = `KitchenOS_Report_${safeDevTag}_${dateLabel}.csv`;
 
     return {
         csvContent,
         fileName,
-        date: formattedDate,
+        dateLabel,
+        startDate: formattedStartDate,
+        endDate: formattedEndDate,
+        isSingleDay,
         deviceId,
         deviceName,
         summary: {
@@ -205,14 +285,16 @@ async function generateDailyCsv(deviceId, dateStr, { docClient, ACTIVITY_TABLE, 
 
 /**
  * Builds a MIME multipart raw email string with attached CSV.
+ * Supports multiple recipient emails in To header.
  */
-function buildMimeMessage({ toEmail, fromEmail, subject, htmlBody, fileName, csvContent }) {
+function buildMimeMessage({ toEmails, fromEmail, subject, htmlBody, fileName, csvContent }) {
     const boundary = "====_KitchenOS_Boundary_" + Date.now().toString(16) + "_====";
     const base64Csv = Buffer.from(csvContent, "utf-8").toString("base64");
+    const toHeader = Array.isArray(toEmails) ? toEmails.join(", ") : toEmails;
 
     const lines = [
         `From: KitchenOS Reports <${fromEmail}>`,
-        `To: ${toEmail}`,
+        `To: ${toHeader}`,
         `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`,
         `MIME-Version: 1.0`,
         `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -238,11 +320,30 @@ function buildMimeMessage({ toEmail, fromEmail, subject, htmlBody, fileName, csv
 }
 
 /**
- * Dispatches the daily report email to the custom recipient via Amazon SES in us-east-1.
+ * Dispatches the report email to one or multiple recipients via Amazon SES in us-east-1.
+ * @param {object} params
+ * @param {string|string[]} params.toEmails Recipient email address(es)
+ * @param {string} [params.fromEmail]
+ * @param {string} params.deviceId
+ * @param {string} params.deviceName
+ * @param {string} params.dateLabel
+ * @param {string} params.csvContent
+ * @param {string} params.fileName
+ * @param {object} params.summary
  */
-async function sendDailyReportEmail({ toEmail, fromEmail, deviceId, deviceName, dateStr, csvContent, fileName, summary }) {
+async function sendDailyReportEmail({ toEmails, fromEmail, deviceId, deviceName, dateLabel, csvContent, fileName, summary }) {
+    // Normalize recipients
+    const recipientList = (Array.isArray(toEmails) ? toEmails : [toEmails])
+        .flatMap(e => String(e).split(','))
+        .map(e => e.trim())
+        .filter(e => e.includes('@'));
+
+    if (recipientList.length === 0) {
+        throw new Error("No valid recipient email addresses provided.");
+    }
+
     const sender = fromEmail || SES_SENDER_EMAIL;
-    const subject = `KitchenOS Daily Report — ${deviceName || deviceId} — ${dateStr}`;
+    const subject = `KitchenOS Activity Report — ${deviceName || deviceId} — ${dateLabel}`;
 
     const htmlBody = `
 <!DOCTYPE html>
@@ -260,17 +361,19 @@ async function sendDailyReportEmail({ toEmail, fromEmail, deviceId, deviceName, 
     .metric-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
     .metric-val { font-size: 24px; font-weight: bold; color: #10b981; margin-top: 4px; }
     .note { font-size: 12px; color: #94a3b8; line-height: 1.5; margin-top: 20px; border-top: 1px solid #263244; padding-top: 14px; }
+    .recipients-tag { font-size: 11px; color: #64748b; margin-top: 8px; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="header">
       <div class="brand">KitchenOS</div>
-      <div class="badge">${dateStr}</div>
+      <div class="badge">${dateLabel}</div>
     </div>
     
-    <h2 style="margin: 0 0 6px 0; font-size: 18px; color: #ffffff;">Daily Consumption & Activity Report</h2>
-    <p style="margin: 0; font-size: 13px; color: #94a3b8;">Device: <strong style="color: #f59e0b;">${deviceName} (${deviceId})</strong></p>
+    <h2 style="margin: 0 0 6px 0; font-size: 18px; color: #ffffff;">Consumption & Kitchen Activity Report</h2>
+    <p style="margin: 0; font-size: 13px; color: #94a3b8;">Target Appliance: <strong style="color: #f59e0b;">${deviceName} (${deviceId})</strong></p>
+    <p class="recipients-tag">Delivered to: ${recipientList.join(", ")}</p>
     
     <div class="metric-grid">
       <div class="metric-box">
@@ -293,11 +396,11 @@ async function sendDailyReportEmail({ toEmail, fromEmail, deviceId, deviceName, 
     
     <div style="background-color: #0d1824; border: 1px solid #0284c7; border-radius: 8px; padding: 12px; margin-top: 16px;">
       <p style="margin: 0; font-size: 13px; color: #38bdf8; font-weight: 600;">📎 Attached: ${fileName}</p>
-      <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">Open with Microsoft Excel, Apple Numbers, or Google Sheets.</p>
+      <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">Open directly in Microsoft Excel, Apple Numbers, Google Sheets, or any CSV viewer.</p>
     </div>
     
     <div class="note">
-      This is an automated notification from your KitchenOS Smart Appliance System. Report generated via Amazon SES (${SES_REGION}).
+      This is an automated report dispatched by your KitchenOS System via Amazon SES Production (${SES_REGION}).
     </div>
   </div>
 </body>
@@ -305,7 +408,7 @@ async function sendDailyReportEmail({ toEmail, fromEmail, deviceId, deviceName, 
     `;
 
     const rawMime = buildMimeMessage({
-        toEmail,
+        toEmails: recipientList,
         fromEmail: sender,
         subject,
         htmlBody,
@@ -314,6 +417,8 @@ async function sendDailyReportEmail({ toEmail, fromEmail, deviceId, deviceName, 
     });
 
     const command = new SendRawEmailCommand({
+        Destinations: recipientList,
+        Source: sender,
         RawMessage: {
             Data: Buffer.from(rawMime)
         }
@@ -323,9 +428,9 @@ async function sendDailyReportEmail({ toEmail, fromEmail, deviceId, deviceName, 
     return {
         success: true,
         messageId: sesResult.MessageId,
-        recipient: toEmail,
+        recipients: recipientList,
         fileName,
-        date: dateStr
+        dateLabel
     };
 }
 
@@ -333,6 +438,7 @@ module.exports = {
     generateDailyCsv,
     sendDailyReportEmail,
     getIstDayWindow,
+    getIstDateRangeWindow,
     SES_REGION,
     SES_SENDER_EMAIL
 };

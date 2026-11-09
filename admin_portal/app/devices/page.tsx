@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import PageContainer from "@/components/PageContainer";
 import { Badge } from "@/components/Badge";
 import { Pagination } from "@/components/Pagination";
@@ -22,7 +23,8 @@ import {
   Scale,
   Mail,
   Send,
-  Clock
+  Clock,
+  FileSpreadsheet
 } from "lucide-react";
 
 export default function DevicesPage() {
@@ -493,9 +495,18 @@ export default function DevicesPage() {
                       Generate and email daily consumption, refill, and tare spreadsheets for this appliance
                     </p>
                   </div>
-                  <Badge variant={reportEnabled ? "success" : "neutral"}>
-                    {reportEnabled ? "Daily Schedule Active" : "Schedule Inactive"}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/reports"
+                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 transition"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      Reports Center &rarr;
+                    </Link>
+                    <Badge variant={reportEnabled ? "success" : "neutral"}>
+                      {reportEnabled ? "Daily Schedule Active" : "Schedule Inactive"}
+                    </Badge>
+                  </div>
                 </div>
 
                 <div className="space-y-4">

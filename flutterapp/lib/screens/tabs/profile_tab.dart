@@ -11,6 +11,7 @@ import '../premium_subscription_screen.dart';
 import '../personal_info_screen.dart';
 import '../calibration_screen.dart';
 import '../tare_sync_screen.dart';
+import '../reports_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../about_app_screen.dart';
 import '../feature_under_development_screen.dart';
@@ -1215,6 +1216,26 @@ class _ProfileTabState extends State<ProfileTab> {
               ),
             ],
           ).animate().fade(delay: 200.ms).slideY(begin: 0.1),
+          SizedBox(height: 16.h),
+          SizedBox(
+            height: 110.h,
+            child: _buildCompactTile(
+              icon: Icons.mark_email_read_rounded,
+              iconColor: store.userSettings.emailReportsEnabled ? kFigmaSage : kFigmaCharcoalSoft,
+              title: 'Automated Daily Reports',
+              subtitle: store.userSettings.emailReportsEnabled
+                  ? 'Daily CSV email at 10 PM IST (Active)'
+                  : 'Automated daily email reports paused',
+              statusBadge: store.userSettings.emailReportsEnabled ? 'Active (ON)' : 'Paused',
+              isDark: isDark,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ReportsScreen()),
+                );
+              },
+            ),
+          ).animate().fade(delay: 250.ms).slideY(begin: 0.1),
         ],
       ),
     );

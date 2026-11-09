@@ -43,6 +43,7 @@ Globals:
         WSS_ENDPOINT: !Sub "https://${KitchenWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/production"
         SES_REGION: !Ref SesRegion
         SES_SENDER_EMAIL: !Ref SesSenderEmail
+        REPORT_SCHEDULES_TABLE: !Ref ReportSchedulesTable
 
 Resources:
   # =========================================================
@@ -294,6 +295,23 @@ Resources:
         AttributeName: ttl
         Enabled: true
 
+  ReportSchedulesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      Tags:
+        - Key: Project
+          Value: KitchenOS
+        - Key: Environment
+          Value: !Ref Environment
+      TableName: !If [IsProd, "KitchenOS_ReportSchedules_Prod", "KitchenOS_ReportSchedules"]
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: scheduleId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: scheduleId
+          KeyType: HASH
+
   # =========================================================
   # 2. Unified Lambda Function (API + IoT)
   # =========================================================
@@ -317,6 +335,8 @@ Resources:
             TableName: !Ref ConnectionsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref LogsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ReportSchedulesTable
         - Statement:
             - Effect: Allow
               Action:
@@ -394,6 +414,8 @@ Resources:
             TableName: !Ref UserSettingsTable
         - DynamoDBReadPolicy:
             TableName: !Ref ActivityTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ReportSchedulesTable
         - Statement:
             - Effect: Allow
               Action:
@@ -403,6 +425,7 @@ Resources:
       Environment:
         Variables:
           USER_SETTINGS_TABLE: !Ref UserSettingsTable
+          REPORT_SCHEDULES_TABLE: !Ref ReportSchedulesTable
       Events:
         MorningReminder:
           Type: Schedule
