@@ -1,3 +1,11 @@
+// =============================================================================
+// DISPLAY SPECIFICATIONS & HARDWARE CONFIGURATION
+// Display Controller  : ILI9341 (SPI TFT LCD)
+// Physical Screen Size: 2.8" (or 2.4") Diagonal
+// Resolution          : 320 x 240 Pixels (Landscape)
+// Coordinate Range    : X: [0 to 319], Y: [0 to 239]
+// =============================================================================
+
 #ifndef DISPLAYMANAGER_H
 #define DISPLAYMANAGER_H
 #include "State.h"

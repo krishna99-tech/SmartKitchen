@@ -1,3 +1,15 @@
+// =============================================================================
+// DISPLAY SPECIFICATIONS & HARDWARE CONFIGURATION
+// Display Controller  : ILI9341 (SPI TFT LCD)
+// Physical Screen Size: 2.8" (or 2.4") Diagonal
+// Resolution          : 320 x 240 Pixels (Landscape)
+// Orientation         : Rotation 1 / 3 (Width = 320px, Height = 240px)
+// Coordinate Range    : X: [0 to 319], Y: [0 to 239]
+// Header Area         : (X: 2..318, Y: 2..40)   - H: 38px
+// Main Content Area   : (X: 0..319, Y: 42..218) - H: 176px
+// Footer Area         : (X: 2..318, Y: 220..238)- H: 18px
+// =============================================================================
+
 #include "DisplayManager.h"
 #include "State.h"
 #include "Config.h"
