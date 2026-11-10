@@ -46,10 +46,12 @@ void loadConfigFromSPIFFS() {
       }
     }
     
-    String parsedDay = doc["lastDay"] | "--";
-    String parsedTime = doc["lastTime"] | "--:--";
-    strcpy(oledLastConsumedDay, parsedDay.c_str());
-    strcpy(oledLastConsumedTime, parsedTime.c_str());
+    const char* parsedDay = doc["lastDay"] | "--";
+    const char* parsedTime = doc["lastTime"] | "--:--";
+    strncpy(oledLastConsumedDay, parsedDay, sizeof(oledLastConsumedDay) - 1);
+    oledLastConsumedDay[sizeof(oledLastConsumedDay) - 1] = '\0';
+    strncpy(oledLastConsumedTime, parsedTime, sizeof(oledLastConsumedTime) - 1);
+    oledLastConsumedTime[sizeof(oledLastConsumedTime) - 1] = '\0';
   } else {
     strcpy(materialName, "Sensor");
     isPaired = false;
