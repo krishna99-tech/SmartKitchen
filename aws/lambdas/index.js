@@ -103,14 +103,16 @@ async function handleAppSyncRequest(event) {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
 
             // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
-            if (args.action.startsWith('tare_d') || args.action.startsWith('tare_scale_') || args.action.startsWith('tare_')) {
+            // Only confirm on actual tare command, NOT on tare_start
+            if ((args.action.startsWith('tare_') || args.action.startsWith('tare_d') || args.action.startsWith('tare_scale_') || args.action === 'tare') && !args.action.startsWith('tare_start_')) {
                 let sIdx = 0;
-                if (args.action.startsWith('tare_d')) {
+                const tareMatch = args.action.match(/^tare_(\d+)$/);
+                if (tareMatch) {
+                    sIdx = parseInt(tareMatch[1]);
+                } else if (args.action.startsWith('tare_d')) {
                     sIdx = parseInt(args.action.substring(6)) || 0;
                 } else if (args.action.startsWith('tare_scale_')) {
                     sIdx = (parseInt(args.action.substring(11)) || 1) - 1;
-                } else if (args.action.startsWith('tare_')) {
-                    sIdx = parseInt(args.action.substring(5)) || 0;
                 }
                 try {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
@@ -119,6 +121,7 @@ async function handleAppSyncRequest(event) {
                         await handleIotEvent({
                             deviceId: args.deviceId,
                             event: 'tare',
+                            sensorIndex: sIdx,
                             weight: 0,
                             material: material,
                             timestamp: Date.now()
@@ -200,14 +203,15 @@ async function handleIotEvent(event) {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
                     if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
                         const labels = configResp.Item.labels;
+                        const materialsList = labels.map((l, i) => ({
+                            sensorIndex: i,
+                            name: l.name || l.material || l.materialName || `Sensor ${i}`
+                        }));
                         const mqttPayload = {
                             action: "pair_confirm",
-                            scaleCount: labels.length
+                            scaleCount: labels.length,
+                            materials: materialsList
                         };
-                        mqttPayload.d0_name = "Sensor 0";
-                        for (let i = 0; i < labels.length && i < 6; i++) {
-                            mqttPayload[`d${i}_name`] = labels[i].name || labels[i].material || labels[i].materialName || `Sensor ${i}`;
-                        }
                         await sendMqtt(`kitchen/${deviceId}/commands`, mqttPayload);
                     }
                 } catch (e) {
@@ -220,12 +224,11 @@ async function handleIotEvent(event) {
 
         // Intercept calibration events from ESP32 and broadcast them to the app
         if (event.event && event.event.startsWith('calibration_')) {
-            const sIdx = event.sensorIndex !== undefined ? Number(event.sensorIndex) : (event.channel ? Number(event.channel) - 1 : 0);
+            const sIdx = event.sensorIndex !== undefined ? Number(event.sensorIndex) : 0;
             await broadcastWebSocketMessage(deviceId, {
                 deviceId: deviceId,
                 type: event.event,
                 sensorIndex: sIdx,
-                channel: sIdx + 1,
                 material: event.material || '',
                 factor: event.factor || 1.0,
                 timestamp: Date.now()
@@ -601,7 +604,8 @@ async function handleIotEvent(event) {
             if (resetWeek) {
                 await sendMqtt(`kitchen/${deviceId}/commands`, {
                     action: "alert",
-                    message: "clear"
+                    message: "clear",
+                    sensorIndex: sIdx
                 });
             }
 
@@ -995,17 +999,16 @@ async function saveDeviceConfig(deviceId, labels) {
     const topic = `kitchen/${deviceId}/commands`;
 
     // If already paired/configured, send lightweight config_update so Node A doesn't re-trigger pair screen
+    const materialsList = labelList.map((l, i) => ({
+        sensorIndex: i,
+        name: l.name || l.material || l.materialName || `Sensor ${i}`
+    }));
+
     const mqttPayload = {
         action: wasConfigured ? "config_update" : "pair_confirm",
-        scaleCount: labelList.length
+        scaleCount: labelList.length,
+        materials: materialsList
     };
-
-    // Always provide d0 defaults just in case
-    mqttPayload.d0_name = "Sensor 0";
-
-    for (let i = 0; i < labelList.length && i < 6; i++) {
-        mqttPayload[`d${i}_name`] = labelList[i].name || labelList[i].material || labelList[i].materialName || `Sensor ${i}`;
-    }
 
     await sendMqtt(topic, mqttPayload);
     return respond(200, { success: true });
@@ -1016,7 +1019,9 @@ async function handleDeviceCommand(event) {
     const deviceId = body.deviceId;
     const action = body.action;
     if (!deviceId || !action) return respond(400, { error: "Missing deviceId or action" });
-    await sendMqtt(`kitchen/${deviceId}/commands`, { action });
+    const payload = { action };
+    if (body.sensorIndex !== undefined) payload.sensorIndex = Number(body.sensorIndex);
+    await sendMqtt(`kitchen/${deviceId}/commands`, payload);
     return respond(200, { success: true });
 }
 
@@ -1060,7 +1065,7 @@ async function getDevices(userId) {
         dataCount: i.dataCount || 1,
         isOnline: Boolean(i.isOnline),
         lastSeenAt: i.lastSeenAt || null,
-        sensors: (i.labels || []).map((l, idx) => ({ index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
+        sensors: (i.labels || []).map((l, idx) => ({ sensorIndex: idx, index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
     })));
 }
 

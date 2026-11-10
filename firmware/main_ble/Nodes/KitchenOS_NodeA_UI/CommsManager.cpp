@@ -16,7 +16,6 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   status["device"] = DEVICE_ID.c_str();
   status["event"] = eventName;
   status["sensorIndex"] = scaleIdx; // 0-based
-  status["channel"] = scaleIdx + 1; // 1-based (Channel 1..6)
   if (scaleIdx >= 0 && scaleIdx < NUM_SCALES && strlen(materialNames[scaleIdx]) > 0) {
     status["material"] = materialNames[scaleIdx];
   }
@@ -32,55 +31,39 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   Serial.println("[CommsA] Sent calibration status to Node B: " + output);
 }
 
-// Flexible parser to resolve scale index (0..activeScaleCount-1)
-// Supports:
-//  - JSON fields: "channel": 1..6 (1-based), "scale": 1..6, "sensorIndex": 0..5 (0-based)
-//  - Material name match: "target": "Salt" or "material": "Salt"
-//  - String formats: "scale_1", "_ch1", "d0", "_0"
+// Standardized parser to resolve 0-based sensorIndex (0..activeCount-1)
+// Primary: JSON "sensorIndex"
+// Secondary: Action string suffix with 0-based index (e.g., "tare_0", "calib_start_0", "calib_confirm_0_500.0")
+// Fallback: Material name match
 static int resolveScaleIndex(const JsonDocument& doc, const String& action, int activeCount) {
-  // 1. JSON 1-based channel / scale
-  if (doc.containsKey("channel")) {
-    int ch = doc["channel"].as<int>();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  if (doc.containsKey("scale")) {
-    int ch = doc["scale"].as<int>();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  // 2. JSON 0-based sensorIndex / slot
+  // 1. Primary: JSON "sensorIndex"
   if (doc.containsKey("sensorIndex")) {
     int idx = doc["sensorIndex"].as<int>();
     if (idx >= 0 && idx < activeCount) return idx;
   }
-  if (doc.containsKey("slot")) {
-    int idx = doc["slot"].as<int>();
-    if (idx >= 1 && idx <= activeCount) return idx - 1;
+  // 2. Action string parsing with 0-based index suffix
+  int lastUnderscore = action.lastIndexOf('_');
+  if (lastUnderscore >= 0) {
+    // If format is calib_confirm_<sensorIndex>_<grams>, parse the index between the underscores
+    const int calibConfirmPrefixLen = 14; // length of "calib_confirm_"
+    if (action.startsWith("calib_confirm_")) {
+      int secondUnderscore = action.indexOf('_', calibConfirmPrefixLen);
+      if (secondUnderscore > calibConfirmPrefixLen) {
+        int idx = action.substring(calibConfirmPrefixLen, secondUnderscore).toInt();
+        if (idx >= 0 && idx < activeCount) return idx;
+      }
+    }
+    int idx = action.substring(lastUnderscore + 1).toInt();
     if (idx >= 0 && idx < activeCount) return idx;
   }
-  // 3. Name-based match
-  if (doc.containsKey("target") || doc.containsKey("material")) {
-    String tgt = doc["target"] | doc["material"] | "";
+  // 3. Fallback: match by material name
+  if (doc.containsKey("material")) {
+    String tgt = doc["material"].as<String>();
     for (int i = 0; i < activeCount; i++) {
       if (strlen(materialNames[i]) > 0 && tgt.equalsIgnoreCase(materialNames[i])) {
         return i;
       }
     }
-  }
-  // 4. String format matching
-  if (action.indexOf("scale_") >= 0) {
-    int pos = action.indexOf("scale_") + 6;
-    int ch = action.substring(pos).toInt();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  if (action.indexOf("_ch") >= 0) {
-    int pos = action.indexOf("_ch") + 3;
-    int ch = action.substring(pos).toInt();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  if (action.indexOf("_d") >= 0) {
-    int pos = action.indexOf("_d") + 2;
-    int idx = action.substring(pos).toInt();
-    if (idx >= 0 && idx < activeCount) return idx;
   }
   return -1;
 }
@@ -458,20 +441,31 @@ void TaskCommsA(void *pvParameters) {
               else if (action == "config_update") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 isPaired = true;
-                int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
-                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
-                  activeScaleCount = parsedCount;
-                }
-                for (int i = 0; i < NUM_SCALES; i++) {
-                  String keyName = "d" + String(i) + "_name";
-                  if (mqttDoc.containsKey(keyName)) {
-                    String sn = mqttDoc[keyName];
-                    sn.toCharArray(materialNames[i], 32);
+                int parsedCount = mqttDoc["scaleCount"] | 0;
+
+                // Standardized "materials" array with sensorIndex
+                if (mqttDoc.containsKey("materials") && mqttDoc["materials"].is<JsonArray>()) {
+                  JsonArray matArr = mqttDoc["materials"].as<JsonArray>();
+                  if (parsedCount <= 0) parsedCount = matArr.size();
+                  for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+                    int sIdx = i;
+                    String val = "";
+                    if (matArr[i].is<JsonObject>()) {
+                      JsonObject obj = matArr[i].as<JsonObject>();
+                      sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
+                      val = obj["name"] | obj["material"] | "";
+                    } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
+                      val = matArr[i].as<String>();
+                    }
+                    if (sIdx >= 0 && sIdx < NUM_SCALES && val.length() > 0) {
+                      val.toCharArray(materialNames[sIdx], 32);
+                      if (sIdx == 0) val.toCharArray(materialName, 32);
+                    }
                   }
                 }
-                if (mqttDoc.containsKey("d0_name")) {
-                  String name = mqttDoc["d0_name"];
-                  name.toCharArray(materialName, 32);
+
+                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
+                  activeScaleCount = parsedCount;
                 }
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
@@ -482,27 +476,34 @@ void TaskCommsA(void *pvParameters) {
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
-                int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
-                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
-                  activeScaleCount = parsedCount;
-                } else {
-                  int count = 0;
-                  for (int i = 0; i < NUM_SCALES; i++) {
-                    if (mqttDoc.containsKey("d" + String(i) + "_name")) count++;
+                int parsedCount = mqttDoc["scaleCount"] | 0;
+
+                // Standardized "materials" array with sensorIndex
+                if (mqttDoc.containsKey("materials") && mqttDoc["materials"].is<JsonArray>()) {
+                  JsonArray matArr = mqttDoc["materials"].as<JsonArray>();
+                  if (parsedCount <= 0) parsedCount = matArr.size();
+                  for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+                    int sIdx = i;
+                    String val = "";
+                    if (matArr[i].is<JsonObject>()) {
+                      JsonObject obj = matArr[i].as<JsonObject>();
+                      sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
+                      val = obj["name"] | obj["material"] | "";
+                    } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
+                      val = matArr[i].as<String>();
+                    }
+                    if (sIdx >= 0 && sIdx < NUM_SCALES && val.length() > 0) {
+                      val.toCharArray(materialNames[sIdx], 32);
+                      if (sIdx == 0) val.toCharArray(materialName, 32);
+                    }
                   }
-                  activeScaleCount = count > 0 ? count : 1;
                 }
+
+                activeScaleCount = (parsedCount > 0 && parsedCount <= NUM_SCALES) ? parsedCount : 1;
                 
                 int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
                 multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
-                String name = mqttDoc["d0_name"] | "Sensor";
-                name.toCharArray(materialName, 32);
 
-                for (int i = 0; i < NUM_SCALES; i++) {
-                  String keyName = "d" + String(i) + "_name";
-                  String sn = mqttDoc[keyName] | String("Sensor " + String(i));
-                  sn.toCharArray(materialNames[i], 32);
-                }
                 for (int i = activeScaleCount; i < NUM_SCALES; i++) isTared[i] = false;
                 
                 isPaired = true;
@@ -516,9 +517,6 @@ void TaskCommsA(void *pvParameters) {
               }
               else if (action.startsWith("tare_") || action == "tare") {
                 int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
-                if (sIdx < 0 && action.startsWith("tare_d") && action.length() > 6) {
-                  sIdx = action.substring(6).toInt();
-                }
                 if (sIdx < 0 || sIdx >= activeScaleCount) sIdx = 0;
 
                 xSemaphoreTake(stateMutex, portMAX_DELAY);

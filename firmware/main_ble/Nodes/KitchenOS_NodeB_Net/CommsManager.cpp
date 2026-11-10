@@ -12,7 +12,7 @@ void sendCommandToNodeA(String cmd, String action, int sensorId, String id) {
   StaticJsonDocument<512> doc;
   doc["cmd"] = cmd;
   if (action != "") doc["action"] = action;
-  if (sensorId != -1) doc["sensor"] = sensorId;
+  if (sensorId != -1) doc["sensorIndex"] = sensorId;
   if (id != "") doc["id"] = id;
   
   String output;
@@ -74,7 +74,7 @@ void TaskCommsB(void *pvParameters) {
 
             // Send to Network Task via queue
             xQueueSend(eventQueue, &msg, portMAX_DELAY);
-            Serial.printf("[CommsB] Received weight update for sensor %d: %.1f\n", msg.sensorIndex, msg.weight);
+            Serial.printf("[CommsB] Received weight update for sensorIndex %d: %.1f\n", msg.sensorIndex, msg.weight);
           }
           else if (type == "mqtt_publish") {
             String topicType = doc["topic"].as<String>();

@@ -25,12 +25,20 @@ void loadConfigFromSPIFFS() {
     isPaired = doc["paired"] | false;
     activeScaleCount = doc["scaleCount"] | NUM_SCALES; // Match dynamic loading with Node A
 
-    for (int i = 0; i < NUM_SCALES; i++) {
-      String kName   = "d" + String(i) + "_name";
-      String defName = "Sensor " + String(i);
-      String parsedName = doc[kName] | defName;
-      strcpy(materialNames[i], parsedName.c_str());
-      // dailyLimits[i] removed — limits are backend-only
+    if (doc.containsKey("materials") && doc["materials"].is<JsonArray>()) {
+      JsonArray matArr = doc["materials"].as<JsonArray>();
+      for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+        int sIdx = matArr[i]["sensorIndex"] | (int)i;
+        String mName = matArr[i]["name"] | ("Sensor " + String(i));
+        if (sIdx >= 0 && sIdx < NUM_SCALES) {
+          strncpy(materialNames[sIdx], mName.c_str(), 31);
+          materialNames[sIdx][31] = '\0';
+        }
+      }
+    } else {
+      for (int i = 0; i < NUM_SCALES; i++) {
+        snprintf(materialNames[i], sizeof(materialNames[i]), "Sensor %d", i);
+      }
     }
   } else {
     strcpy(materialName, "Sensor");
@@ -42,15 +50,15 @@ void saveConfigToSPIFFS() {
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
   StaticJsonDocument<1024> doc;
-  doc["name"]   = materialName;
+  doc["name"]   = materialNames[0];
   doc["paired"] = isPaired;
   doc["scaleCount"] = activeScaleCount;
-  // Limits removed from ESP32 storage — backend owns them
 
+  JsonArray matArr = doc.createNestedArray("materials");
   for (int i = 0; i < NUM_SCALES; i++) {
-    String kName = "d" + String(i) + "_name";
-    doc[kName] = materialNames[i];
-    // dailyLimits[i] removed
+    JsonObject mObj = matArr.createNestedObject();
+    mObj["sensorIndex"] = i;
+    mObj["name"] = materialNames[i];
   }
     
   serializeJson(doc, file);

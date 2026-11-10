@@ -10,8 +10,4 @@ void saveStateToEEPROM();
 uint32_t nextSeq();
 void factoryReset();
 
-bool hasPermanentCerts();
-void savePermanentCerts(const String& cert, const String& key);
-void loadPermanentCerts(String& cert, String& key);
-
 #endif

@@ -668,11 +668,12 @@ class KitchenStore extends ChangeNotifier {
     ]);
   }
 
-  Future<void> tareStartDevice([String? deviceId, String slotId = 'd0']) async {
+  Future<void> tareStartDevice([String? deviceId, dynamic slotId = 0]) async {
     final id = deviceId ?? _activeDeviceId;
     if (id == null) return;
     try {
-      await api.sendDeviceCommand(id, 'tare_start_$slotId');
+      final sIdx = slotId is int ? slotId : (int.tryParse(slotId.toString().replaceAll('d', '')) ?? 0);
+      await api.sendDeviceCommand(id, 'tare_start_$sIdx');
     } catch (e) {
       debugPrint('Failed to send tare_start: $e');
     }
@@ -688,12 +689,13 @@ class KitchenStore extends ChangeNotifier {
     }
   }
 
-  Future<void> tareDevice([String? deviceId, String slotId = 'd0']) async {
+  Future<void> tareDevice([String? deviceId, dynamic slotId = 0]) async {
     final id = deviceId ?? _activeDeviceId;
     if (id == null) return;
     _notify('Taring scale...', 'info');
     try {
-      final ok = await api.sendDeviceCommand(id, 'tare_$slotId');
+      final sIdx = slotId is int ? slotId : (int.tryParse(slotId.toString().replaceAll('d', '')) ?? 0);
+      final ok = await api.sendDeviceCommand(id, 'tare_$sIdx');
       if (ok) {
         _notify('Scale tared successfully', 'success');
       } else {

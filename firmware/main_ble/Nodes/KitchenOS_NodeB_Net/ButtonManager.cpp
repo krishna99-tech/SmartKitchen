@@ -30,7 +30,6 @@ void TaskButton(void* pvParameters) {
       if (!isPressed) {
         isPressed = true;
         pressTime = millis();
-        lastActivityTime = millis();
         sendCommandToNodeA("ui", "wake", -1, ""); // Wake Node A display
       } else if (millis() - pressTime > 3000) {
         Serial.println("Reset button held! Erasing config and resetting...");

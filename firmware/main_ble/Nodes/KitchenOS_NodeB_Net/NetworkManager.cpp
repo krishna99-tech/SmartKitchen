@@ -27,19 +27,6 @@ bool enqueueMqttPublish(const char* topic, const char* payload) {
     return xQueueSend(mqttPublishQueue, &msg, 0) == pdTRUE;
 }
 
-static void publishCalibrationStatus(const char* eventName, int scaleIdx, float factor = 0.0f) {
-  StaticJsonDocument<1024> status;
-  status["device"] = DEVICE_ID.c_str();
-  status["event"] = eventName;
-  status["sensorIndex"] = scaleIdx;
-  if (factor > 0.0f) status["factor"] = factor;
-  char payload[1024];
-  serializeJson(status, payload);
-  char topic[100];
-  sprintf(topic, TOPIC_DATA, DEVICE_ID.c_str());
-  mqttClient.publish(topic, payload);
-}
-
 void beepBuzzerTask(void* pvParameters) {
   startTone(TONE_LONG_ALERT); // Tone 1: Long duration alert sound (2500ms)
   vTaskDelete(NULL);
@@ -71,13 +58,22 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     if (action == "config_update" || action == "pair_confirm") {
       bool configChanged = false;
       xSemaphoreTake(stateMutex, portMAX_DELAY);
-      for (int i = 0; i < NUM_SCALES; i++) {
-        String key = "d" + String(i) + "_name";
-        if (doc.containsKey(key)) {
-          String val = doc[key].as<String>();
-          if (val.length() > 0) {
-            strncpy(materialNames[i], val.c_str(), 31);
-            materialNames[i][31] = '\0';
+      // Standardized "materials" array with sensorIndex
+      if (doc.containsKey("materials") && doc["materials"].is<JsonArray>()) {
+        JsonArray matArr = doc["materials"].as<JsonArray>();
+        for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+          int sIdx = i;
+          String val = "";
+          if (matArr[i].is<JsonObject>()) {
+            JsonObject obj = matArr[i].as<JsonObject>();
+            sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
+            val = obj["name"] | obj["material"] | "";
+          } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
+            val = matArr[i].as<String>();
+          }
+          if (sIdx >= 0 && sIdx < NUM_SCALES && val.length() > 0) {
+            strncpy(materialNames[sIdx], val.c_str(), 31);
+            materialNames[sIdx][31] = '\0';
             configChanged = true;
           }
         }
@@ -253,9 +249,7 @@ void TaskNetwork(void* pvParameters) {
 
           StaticJsonDocument<512> pub;
           pub["device"]      = DEVICE_ID.c_str();
-          pub["sensor"]      = "d" + String(msg.sensorIndex);
           pub["sensorIndex"] = msg.sensorIndex;
-          pub["channel"]     = msg.sensorIndex + 1;
           pub["name"]        = nameBuf;   // <<< send name so backend can always resolve
           pub["weight"]      = msg.weight;
           pub["seq"]         = msg.seq;
@@ -279,7 +273,7 @@ void TaskNetwork(void* pvParameters) {
           char topicBuf[100];
           sprintf(topicBuf, TOPIC_DATA, DEVICE_ID.c_str());
           bool ok = mqttClient.publish(topicBuf, jsonBuffer);
-          Serial.printf("[MQTT] Published sensor=d%d name='%s' weight=%.1f seq=%u isTare=%d isBootSync=%d ok=%d\n",
+          Serial.printf("[MQTT] Published sensorIndex=%d name='%s' weight=%.1f seq=%u isTare=%d isBootSync=%d ok=%d\n",
                         msg.sensorIndex, nameBuf, msg.weight, msg.seq,
                         (int)msg.isTare, (int)msg.isBootSync, (int)ok);
         }

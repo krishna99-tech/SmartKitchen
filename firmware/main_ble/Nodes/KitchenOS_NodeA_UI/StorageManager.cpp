@@ -25,13 +25,22 @@ void loadConfigFromSPIFFS() {
     isPaired = doc["paired"] | false;
     activeScaleCount = doc["scaleCount"] | NUM_SCALES; // Load dynamic scale count, default to NUM_SCALES
 
-    for (int i = 0; i < NUM_SCALES; i++) {
-      String kName   = "d" + String(i) + "_name";
-      String kWeight = "d" + String(i) + "_w";
-      String defName = "Sensor " + String(i);
-      String parsedName = doc[kName] | defName;
-      strcpy(materialNames[i], parsedName.c_str());
-      lastConsumedWeights[i] = doc[kWeight] | 0.0f;
+    if (doc.containsKey("materials") && doc["materials"].is<JsonArray>()) {
+      JsonArray matArr = doc["materials"].as<JsonArray>();
+      for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+        int sIdx = matArr[i]["sensorIndex"] | (int)i;
+        String mName = matArr[i]["name"] | ("Sensor " + String(i));
+        if (sIdx >= 0 && sIdx < NUM_SCALES) {
+          strncpy(materialNames[sIdx], mName.c_str(), 31);
+          materialNames[sIdx][31] = '\0';
+          lastConsumedWeights[sIdx] = matArr[i]["lastWeight"] | 0.0f;
+        }
+      }
+    } else {
+      for (int i = 0; i < NUM_SCALES; i++) {
+        snprintf(materialNames[i], sizeof(materialNames[i]), "Sensor %d", i);
+        lastConsumedWeights[i] = 0.0f;
+      }
     }
     
     String parsedDay = doc["lastDay"] | "--";
@@ -48,17 +57,18 @@ void saveConfigToSPIFFS() {
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
   StaticJsonDocument<1024> doc;
-  doc["name"]   = materialName;
+  doc["name"]   = materialNames[0];
   doc["paired"] = isPaired;
   doc["scaleCount"] = activeScaleCount;
-  // Limits removed from ESP32 storage — backend owns them
 
+  JsonArray matArr = doc.createNestedArray("materials");
   for (int i = 0; i < NUM_SCALES; i++) {
-    String kName = "d" + String(i) + "_name";
-    String kWeight = "d" + String(i) + "_w";
-    doc[kName] = materialNames[i];
-    doc[kWeight] = lastConsumedWeights[i];
+    JsonObject mObj = matArr.createNestedObject();
+    mObj["sensorIndex"] = i;
+    mObj["name"] = materialNames[i];
+    mObj["lastWeight"] = lastConsumedWeights[i];
   }
+
   doc["lastDay"] = oledLastConsumedDay;
   doc["lastTime"] = oledLastConsumedTime;
     
@@ -133,36 +143,4 @@ void factoryReset() {
     EEPROM.write(i, 0);
   }
   EEPROM.commit();
-}
-
-bool hasPermanentCerts() {
-  return SPIFFS.exists("/device_cert.pem") && SPIFFS.exists("/device_key.pem");
-}
-
-void savePermanentCerts(const String& cert, const String& key) {
-  File certFile = SPIFFS.open("/device_cert.pem", FILE_WRITE);
-  if (certFile) {
-    certFile.print(cert);
-    certFile.close();
-  }
-  
-  File keyFile = SPIFFS.open("/device_key.pem", FILE_WRITE);
-  if (keyFile) {
-    keyFile.print(key);
-    keyFile.close();
-  }
-}
-
-void loadPermanentCerts(String& cert, String& key) {
-  File certFile = SPIFFS.open("/device_cert.pem", FILE_READ);
-  if (certFile) {
-    cert = certFile.readString();
-    certFile.close();
-  }
-  
-  File keyFile = SPIFFS.open("/device_key.pem", FILE_READ);
-  if (keyFile) {
-    key = keyFile.readString();
-    keyFile.close();
-  }
 }

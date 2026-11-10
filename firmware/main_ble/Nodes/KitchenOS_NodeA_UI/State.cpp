@@ -1,8 +1,6 @@
 #include "State.h"
 #include "Config.h"
 
-WiFiClientSecure wifiClient;
-PubSubClient mqttClient(wifiClient);
 MultiHX711 multiScale;
 // Use Hardware SPI (much faster and more reliable) instead of Software SPI
 Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
@@ -52,7 +50,6 @@ char provisionedSSID[34] = "";
 volatile bool displayOn = true;
 volatile bool isWifiConnected = false;
 volatile bool forceRedraw = false;
-float lastWeight = 0.0;
 unsigned long lastActivityTime = 0; // MUST be set to millis() in setup()
 float calibration_factors[NUM_SCALES] = {198.60}; // per‑scale factors
 bool calibrationActive[NUM_SCALES] = {false};
