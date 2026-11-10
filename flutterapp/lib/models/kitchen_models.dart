@@ -180,7 +180,9 @@ class KLiveReading {
         material: j['material']?.toString(),
         amount: (j['amountGrams'] ?? j['amount'] as num?)?.toDouble(),
         currentWeightGrams: (j['currentWeightGrams'] as num?)?.toDouble(),
-        sensorIndex: (j['sensorIndex'] as num?)?.toInt(),
+        sensorIndex: (j['sensorIndex'] ??
+                (j['channel'] != null ? (j['channel'] as num).toInt() - 1 : null))
+            ?.toInt(),
         calibrationFactor: (j['factor'] as num?)?.toDouble(),
         occupied: j['occupied'] as bool?,
       );

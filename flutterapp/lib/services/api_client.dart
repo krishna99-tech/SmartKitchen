@@ -14,8 +14,8 @@ import 'auth_service.dart';
 /// REST → AWS API Gateway HTTP
 /// WebSocket → real-time sensor push
 class KApiClient {
-  String get _httpBase => dotenv.env['API_BASE_URL'] ?? 'https://s1qdzl7ps2.execute-api.ap-south-1.amazonaws.com/Prod/';
-  String get _wsUrl => dotenv.env['WEBSOCKET_URL'] ?? 'wss://nkdqojw9o8.execute-api.ap-south-1.amazonaws.com/production';
+  String get _httpBase => dotenv.env['API_BASE_URL'] ?? 'https://ikisfipvve.execute-api.ap-southeast-1.amazonaws.com/Prod/';
+  String get _wsUrl => dotenv.env['WEBSOCKET_URL'] ?? 'wss://b8ue8ppa26.execute-api.ap-southeast-1.amazonaws.com/production';
 
   final KAuthService _auth;
   final _http = http.Client();

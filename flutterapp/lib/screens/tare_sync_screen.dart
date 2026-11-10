@@ -17,7 +17,7 @@ class TareSyncScreen extends StatefulWidget {
 }
 
 class _TareSyncScreenState extends State<TareSyncScreen> {
-  String? _syncingSlot;
+  int? _syncingIndex;
 
   Future<bool?> _showTareConfirmationSheet(BuildContext context, String materialName) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -158,11 +158,11 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
     );
   }
 
-  Future<void> _handleSync(String slotId, String materialName) async {
+  Future<void> _handleSync(int sensorIndex, String materialName) async {
     final store = context.read<KitchenStore>();
     
     // Step 1: Send tare_start to wake up OLED with prompt
-    await store.tareStartDevice(widget.device.id, slotId);
+    await store.tareStartDevice(widget.device.id, sensorIndex);
 
     // Step 2: Show bottom sheet dialog in app to confirm
     if (!mounted) return;
@@ -173,14 +173,14 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
       return;
     }
 
-    if (mounted) setState(() => _syncingSlot = slotId);
+    if (mounted) setState(() => _syncingIndex = sensorIndex);
     
     // Step 3: Send actual tare command
-    debugPrint('====== [KITCHEN OS] SENDING TARE CMD FOR SENSOR: $slotId ======');
-    await store.tareDevice(widget.device.id, slotId);
+    debugPrint('====== [KITCHEN OS] SENDING TARE CMD FOR SENSOR: $sensorIndex ======');
+    await store.tareDevice(widget.device.id, sensorIndex);
     
     if (mounted) {
-      setState(() => _syncingSlot = null);
+      setState(() => _syncingIndex = null);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
@@ -370,7 +370,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'AVAILABLE SENSOR SLOTS',
+                  'AVAILABLE SCALE CHANNELS',
                   style: GoogleFonts.workSans(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -383,22 +383,22 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
 
               if (widget.device.sensors.isEmpty)
                 _buildSensorTareCard(
-                  slotId: 'd0',
+                  sensorIndex: 0,
                   materialName: 'Default Scale Container',
                   isDark: isDark,
-                  onTare: () => _handleSync('d0', 'Default Scale Container'),
+                  onTare: () => _handleSync(0, 'Default Scale Container'),
                 ).animate().fade(delay: 250.ms, duration: 300.ms).slideY(begin: 0.1)
               else
                 ...widget.device.sensors.asMap().entries.map((e) {
-                  final slotId = 'd${e.key}';
-                  final name = e.value.materialName.isNotEmpty ? e.value.materialName : 'Sensor Slot ${e.key + 1}';
+                  final sensorIndex = e.key;
+                  final name = e.value.materialName.isNotEmpty ? e.value.materialName : 'Scale Channel ${e.key + 1}';
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _buildSensorTareCard(
-                      slotId: slotId,
+                      sensorIndex: sensorIndex,
                       materialName: name,
                       isDark: isDark,
-                      onTare: () => _handleSync(slotId, name),
+                      onTare: () => _handleSync(sensorIndex, name),
                     ),
                   );
                 }).toList().animate().fade(delay: 250.ms, duration: 300.ms).slideY(begin: 0.1),
@@ -428,7 +428,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
           children: [
             FigmaSecondaryButton(
               text: 'Calibrate Scale Load Cell',
-              onPressed: _syncingSlot != null
+              onPressed: _syncingIndex != null
                   ? () {}
                   : () {
                       Navigator.pushReplacement(
@@ -444,7 +444,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
               width: double.infinity,
               height: 48,
               child: TextButton(
-                onPressed: _syncingSlot != null ? null : () => Navigator.pop(context),
+                onPressed: _syncingIndex != null ? null : () => Navigator.pop(context),
                 style: TextButton.styleFrom(
                   foregroundColor: isDark ? kFigmaWhite : kFigmaCharcoal,
                 ),
@@ -466,12 +466,12 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
   }
 
   Widget _buildSensorTareCard({
-    required String slotId,
+    required int sensorIndex,
     required String materialName,
     required bool isDark,
     required VoidCallback onTare,
   }) {
-    final isSyncing = _syncingSlot == slotId;
+    final isSyncing = _syncingIndex == sensorIndex;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -531,7 +531,7 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
           ),
           const SizedBox(width: 12),
           GestureDetector(
-            onTap: _syncingSlot != null ? null : onTare,
+            onTap: _syncingIndex != null ? null : onTare,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

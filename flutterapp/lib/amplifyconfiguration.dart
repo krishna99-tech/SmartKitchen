@@ -6,8 +6,8 @@ const amplifyconfig = '''{
             "awsAPIPlugin": {
                 "KitchenOS_AppSync": {
                     "endpointType": "GraphQL",
-                    "endpoint": "https://acstdcz6w5dnvonpdclf4ze22q.appsync-api.ap-south-1.amazonaws.com/graphql",
-                    "region": "ap-south-1",
+                    "endpoint": "https://i3fotzgjongx7jbdsvikjhmn2a.appsync-api.ap-southeast-1.amazonaws.com/graphql",
+                    "region": "ap-southeast-1",
                     "authorizationType": "AMAZON_COGNITO_USER_POOLS"
                 }
             }
@@ -18,16 +18,16 @@ const amplifyconfig = '''{
             "awsCognitoAuthPlugin": {
                 "CognitoUserPool": {
                     "Default": {
-                        "PoolId": "ap-south-1_N9ctWk5kP",
-                        "AppClientId": "2ms7iapl94vbg9g0bhrs3qb1dj",
-                        "Region": "ap-south-1"
+                        "PoolId": "ap-southeast-1_C92aO62Ub",
+                        "AppClientId": "845c7gih6job64k5818o34f59",
+                        "Region": "ap-southeast-1"
                     }
                 },
                 "Auth": {
                     "Default": {
                         "OAuth": {
-                            "WebDomain": "kitchenos-159407148215.auth.ap-south-1.amazoncognito.com",
-                            "AppClientId": "2ms7iapl94vbg9g0bhrs3qb1dj",
+                            "WebDomain": "kitchenos-159407148215.auth.ap-southeast-1.amazoncognito.com",
+                            "AppClientId": "845c7gih6job64k5818o34f59",
                             "SignInRedirectURI": "com.slotdev.smartkitchen://callback",
                             "SignOutRedirectURI": "com.slotdev.smartkitchen://callback",
                             "Scopes": [

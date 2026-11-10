@@ -306,7 +306,7 @@ class _MaterialAnalysisScreenState extends State<MaterialAnalysisScreen> {
                                 borderRadius: BorderRadius.circular(12.r),
                               ),
                               child: Text(
-                                'Sensor Slot #${widget.sensorIndex + 1}',
+                                'Scale Channel ${widget.sensorIndex + 1}',
                                 style: GoogleFonts.workSans(
                                   fontSize: 11.sp,
                                   fontWeight: FontWeight.w700,
@@ -754,7 +754,7 @@ class _MaterialAnalysisScreenState extends State<MaterialAnalysisScreen> {
           style: GoogleFonts.fraunces(fontWeight: FontWeight.w700, fontSize: 18.sp, color: isDark ? kFigmaWhite : kFigmaCharcoal),
         ),
         content: Text(
-          'Ensure the container for ${stock.name} is empty on Slot #${widget.sensorIndex + 1}, then confirm to zero out this scale.',
+          'Ensure the container for ${stock.name} is empty on Scale Channel ${widget.sensorIndex + 1}, then confirm to zero out this scale.',
           style: GoogleFonts.workSans(fontSize: 14.sp, color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
         ),
         actions: [
@@ -775,8 +775,7 @@ class _MaterialAnalysisScreenState extends State<MaterialAnalysisScreen> {
     );
 
     if (confirm == true && mounted) {
-      final slotId = 'd${widget.sensorIndex}';
-      await store.tareDevice(store.activeDeviceId, slotId);
+      await store.tareDevice(store.activeDeviceId, widget.sensorIndex);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -872,7 +871,7 @@ void showAboutMaterialSheet(BuildContext context, KMaterialStock stock, Color ac
                         ),
                       ),
                       Text(
-                        'Smart Kitchen Container Slot #${sensorIndex + 1}',
+                        'Scale Channel ${sensorIndex + 1}',
                         style: GoogleFonts.workSans(
                           fontSize: 11.sp,
                           fontWeight: FontWeight.w600,
@@ -910,7 +909,7 @@ void showAboutMaterialSheet(BuildContext context, KMaterialStock stock, Color ac
             buildAboutInfoBlock(
               title: 'Hardware & Load-Cell Sensor',
               icon: Icons.sensors_rounded,
-              content: 'Assigned to Sensor Slot #${sensorIndex + 1}. Max container capacity is ${formatWeight(stock.capacityGrams)}. Auto low-stock alert triggers at 20%.',
+              content: 'Assigned to Scale Channel ${sensorIndex + 1}. Max container capacity is ${formatWeight(stock.capacityGrams)}. Auto low-stock alert triggers at 20%.',
               accent: kFigmaSage,
               isDark: isDark,
             ),

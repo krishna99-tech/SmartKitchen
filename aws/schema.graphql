@@ -13,6 +13,7 @@ type Device {
 }
 
 type Sensor {
+  sensorIndex: Int
   index: Int
   materialName: String
   containerCapacity: Float
@@ -101,6 +102,8 @@ type HealthHistory {
 }
 
 input LabelInput {
+  sensorIndex: Int
+  index: Int
   name: String
   materialName: String
   capacity: Float
@@ -112,6 +115,7 @@ input LabelInput {
 type DeviceAlert {
   deviceId: ID!
   message: String!
+  sensorIndex: Int
   timestamp: String
 }
 

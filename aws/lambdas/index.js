@@ -6,7 +6,7 @@ const { LambdaClient, InvokeCommand } = require("@aws-sdk/client-lambda");
 
 // Firebase Admin SDK moved to user.js
 
-const REGION = process.env.AWS_REGION || "ap-south-1";
+const REGION = process.env.AWS_REGION || "ap-southeast-1";
 
 // Configure Clients
 const dynamoClient = new DynamoDBClient({ region: REGION });
@@ -110,10 +110,9 @@ async function handleAppSyncRequest(event) {
             const isTarePrompt = args.action.startsWith('tare_start') || args.action.startsWith('tare_cancel');
             if (!isTarePrompt) {
                 let sIdx = -1;
-                if (args.action.startsWith('tare_d') && args.action.length > 6) {
-                    sIdx = parseInt(args.action.substring(6));
-                } else if (args.action.startsWith('tare_scale_') && args.action.length > 11) {
-                    sIdx = (parseInt(args.action.substring(11)) || 1) - 1;
+                const match = args.action.match(/^tare_(\d+)$/);
+                if (match) {
+                    sIdx = parseInt(match[1]);
                 } else if (args.action === 'tare') {
                     sIdx = 0;
                 }
@@ -180,21 +179,29 @@ async function handleIotEvent(event) {
 
         // Presence lifecycle event intercept
         if (event.eventType === 'connected' || event.eventType === 'disconnected') {
+            // Ignore AWS IoT Web Console test clients and internal AWS tooling
+            if (!deviceId || deviceId.startsWith('iotconsole-') || deviceId.startsWith('AWS_') || deviceId.includes('console')) {
+                return { statusCode: 200, body: "Ignored non-device presence event" };
+            }
+
             const isOnline = event.eventType === 'connected';
 
-            // 1. Persist status in DynamoDB DEVICE_TABLE so cold-starts know status immediately
+            // 1. Persist status in DynamoDB DEVICE_TABLE only if the device already exists (prevent dummy entries)
             try {
                 await docClient.send(new UpdateCommand({
                     TableName: DEVICE_TABLE,
                     Key: { deviceId },
                     UpdateExpression: "SET isOnline = :o, lastSeenAt = :ls",
+                    ConditionExpression: "attribute_exists(deviceId)",
                     ExpressionAttributeValues: {
                         ":o": isOnline,
                         ":ls": Date.now()
                     }
                 }));
             } catch (err) {
-                console.error("Failed to update device online status in DynamoDB:", err);
+                if (err.name !== 'ConditionalCheckFailedException') {
+                    console.error("Failed to update device online status in DynamoDB:", err);
+                }
             }
 
             // 2. Broadcast via WebSocket for instant live UI update
@@ -209,14 +216,15 @@ async function handleIotEvent(event) {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
                     if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
                         const labels = configResp.Item.labels;
+                        const materialsList = labels.map((l, i) => ({
+                            sensorIndex: i,
+                            name: l.name || l.material || l.materialName || `Sensor ${i}`
+                        }));
                         const mqttPayload = {
                             action: "pair_confirm",
-                            scaleCount: labels.length
+                            scaleCount: labels.length,
+                            materials: materialsList
                         };
-                        mqttPayload.d0_name = "Sensor 0";
-                        for (let i = 0; i < labels.length && i < 6; i++) {
-                            mqttPayload[`d${i}_name`] = labels[i].name || labels[i].material || labels[i].materialName || `Sensor ${i}`;
-                        }
                         await sendMqtt(`kitchen/${deviceId}/commands`, mqttPayload);
                     }
                 } catch (e) {
@@ -229,12 +237,11 @@ async function handleIotEvent(event) {
 
         // Intercept calibration events from ESP32 and broadcast them to the app
         if (event.event && event.event.startsWith('calibration_')) {
-            const sIdx = event.sensorIndex !== undefined ? Number(event.sensorIndex) : (event.channel ? Number(event.channel) - 1 : 0);
+            const sIdx = event.sensorIndex !== undefined ? Number(event.sensorIndex) : 0;
             await broadcastWebSocketMessage(deviceId, {
                 deviceId: deviceId,
                 type: event.event,
                 sensorIndex: sIdx,
-                channel: sIdx + 1,
                 material: event.material || '',
                 factor: event.factor || 1.0,
                 timestamp: Date.now()
@@ -341,13 +348,6 @@ async function handleIotEvent(event) {
         let sIdx = 0;
         if (event.sensorIndex !== undefined) {
             sIdx = parseInt(event.sensorIndex);
-        } else if (event.channel !== undefined) {
-            sIdx = (parseInt(event.channel) || 1) - 1;
-        } else if (event.sensor !== undefined) {
-            let sStr = String(event.sensor);
-            if (sStr.startsWith('m')) sStr = sStr.substring(1);
-            if (sStr.startsWith('d')) sStr = sStr.substring(1);
-            sIdx = parseInt(sStr) || 0;
         } else if (event.index !== undefined) {
             sIdx = parseInt(event.index);
         }
@@ -664,7 +664,8 @@ async function handleIotEvent(event) {
             if (resetWeek) {
                 await sendMqtt(`kitchen/${deviceId}/commands`, {
                     action: "alert",
-                    message: "clear"
+                    message: "clear",
+                    sensorIndex: sIdx
                 });
             }
 
@@ -768,7 +769,7 @@ async function checkAndSendPushNotifications(deviceId, material, isLowStock, isH
 }
 
 async function broadcastWebSocketMessage(deviceId, payload) {
-    const wssEndpoint = process.env.WSS_ENDPOINT || "wss://nkdqojw9o8.execute-api.ap-south-1.amazonaws.com/production";
+    const wssEndpoint = process.env.WSS_ENDPOINT || `https://api.execute-api.${REGION}.amazonaws.com/production`;
     const apiGwClient = new ApiGatewayManagementApiClient({ endpoint: wssEndpoint });
 
     let connections = [];
@@ -1183,17 +1184,16 @@ async function saveDeviceConfig(deviceId, labels) {
     const topic = `kitchen/${deviceId}/commands`;
 
     // If already paired/configured, send lightweight config_update so Node A doesn't re-trigger pair screen
+    const materialsList = labelList.map((l, i) => ({
+        sensorIndex: i,
+        name: l.name || l.material || l.materialName || `Sensor ${i}`
+    }));
+
     const mqttPayload = {
         action: wasConfigured ? "config_update" : "pair_confirm",
-        scaleCount: labelList.length
+        scaleCount: labelList.length,
+        materials: materialsList
     };
-
-    // Always provide d0 defaults just in case
-    mqttPayload.d0_name = "Sensor 0";
-
-    for (let i = 0; i < labelList.length && i < 6; i++) {
-        mqttPayload[`d${i}_name`] = labelList[i].name || labelList[i].material || labelList[i].materialName || `Sensor ${i}`;
-    }
 
     await sendMqtt(topic, mqttPayload);
     return respond(200, { success: true });
@@ -1204,7 +1204,9 @@ async function handleDeviceCommand(event) {
     const deviceId = body.deviceId;
     const action = body.action;
     if (!deviceId || !action) return respond(400, { error: "Missing deviceId or action" });
-    await sendMqtt(`kitchen/${deviceId}/commands`, { action });
+    const payload = { action };
+    if (body.sensorIndex !== undefined) payload.sensorIndex = Number(body.sensorIndex);
+    await sendMqtt(`kitchen/${deviceId}/commands`, payload);
     return respond(200, { success: true });
 }
 
@@ -1248,7 +1250,7 @@ async function getDevices(userId) {
         dataCount: i.dataCount || 1,
         isOnline: Boolean(i.isOnline),
         lastSeenAt: i.lastSeenAt || null,
-        sensors: (i.labels || []).map((l, idx) => ({ index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
+        sensors: (i.labels || []).map((l, idx) => ({ sensorIndex: idx, index: idx, materialName: l.name || l.materialName, containerCapacity: l.capacity || l.containerCapacity, weeklyHealthLimit: l.weeklyLimit || l.weeklyHealthLimit }))
     })));
 }
 

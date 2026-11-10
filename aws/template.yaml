@@ -526,7 +526,7 @@ Resources:
       RuleName: KitchenOS_Presence_Rule
       TopicRulePayload:
         RuleDisabled: false
-        Sql: "SELECT clientId() as deviceId, eventType FROM '$aws/events/presence/+/+'"
+        Sql: "SELECT clientId() as deviceId, eventType FROM '$aws/events/presence/+/+' WHERE NOT startswith(clientId(), 'iotconsole-')"
         Actions:
           - Lambda:
               FunctionArn: !GetAtt KitchenOSUnifiedFunction.Arn
