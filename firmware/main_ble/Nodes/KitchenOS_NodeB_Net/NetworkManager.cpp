@@ -85,11 +85,13 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
       }
     }
 
-    // If it's an active limit alert (not a clear command), trigger the buzzer
+    // If it's an active limit alert (not a clear command), trigger the buzzer; clear command silences it
     if (action == "alert") {
       String altMsg = doc["message"] | "";
       if (altMsg.length() > 0 && altMsg != "clear") {
-        startTone(TONE_LONG_ALERT); // Tone 1: Long duration alert sound (2500ms)
+        startTone(TONE_LONG_ALERT); // Tone 1: Long duration alert sound (5000ms)
+      } else if (altMsg == "clear") {
+        stopTone();
       }
     }
   }
