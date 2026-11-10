@@ -74,8 +74,8 @@ bool MultiHX711::wait_channel_ready_timeout(int index, unsigned long timeout, un
 void MultiHX711::read_raw(long* out) {
     for (int i = 0; i < MAX_SCALES; i++) out[i] = 0;
 
-    // Use a timeout so that unplugged load cells don't freeze the entire system
-    if (!wait_ready_timeout(250, 0)) {
+    // Use a short timeout so that unplugged load cells don't freeze the entire system
+    if (!wait_ready_timeout(50, 0)) {
         return;
     }
 

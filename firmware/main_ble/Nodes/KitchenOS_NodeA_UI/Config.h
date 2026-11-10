@@ -36,10 +36,13 @@ constexpr int ADDR_EEPROM_VERSION = 510;
 constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 
 constexpr float MIN_EVENT_DELTA = 1.5;
+constexpr float ZERO_DEADBAND = 2.0;
 constexpr float MAX_REASONABLE_DELTA = 2000.0;
-constexpr float STABILITY_THRESHOLD = 2.0;
-constexpr int STABILITY_SAMPLES = 8;
+constexpr float STABILITY_THRESHOLD = 1.2;
+constexpr int STABILITY_SAMPLES = 4;
 constexpr float MIN_WEIGHT_THRESHOLD = 5.0;
+constexpr unsigned long DEBOUNCE_TIME = 600;           // Fast settling debounce (600ms)
+constexpr unsigned long REMOVAL_DEBOUNCE_TIME = 400;   // Fast zero/removal debounce (400ms)
 
 
 
