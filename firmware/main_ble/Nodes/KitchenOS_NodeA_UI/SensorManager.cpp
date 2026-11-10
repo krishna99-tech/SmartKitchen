@@ -66,10 +66,19 @@ void TaskSensor(void* pvParameters) {
 
       float raw = raw_readings[sIdx];
 
-      // Dynamic EMA (Exponential Moving Average) filter:
-      // Fast tracking on deliberate weight changes (delta > 5g), smooth damping on small jitter
+      // Multi-tier adaptive EMA filter:
+      // - Big step change (delta >= 8g): instant response (alpha = 0.85)
+      // - Medium change (2.5g <= delta < 8g): responsive ingredient tracking (alpha = 0.35)
+      // - Small fluctuations (delta < 2.5g): strong noise & drift suppression (alpha = 0.08)
       float deltaRaw = abs(raw - currentWeight[sIdx]);
-      float alpha = (deltaRaw > 5.0f) ? 0.85f : 0.30f;
+      float alpha;
+      if (deltaRaw >= 8.0f) {
+        alpha = 0.85f;
+      } else if (deltaRaw >= 2.5f) {
+        alpha = 0.35f;
+      } else {
+        alpha = 0.08f;
+      }
       currentWeight[sIdx] = (alpha * raw) + ((1.0f - alpha) * currentWeight[sIdx]);
 
       // Zero-Deadband Snapping: snap any idle reading within ±ZERO_DEADBAND (2.0g) to clean 0.0g

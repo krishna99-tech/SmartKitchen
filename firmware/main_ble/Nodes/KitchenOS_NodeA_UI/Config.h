@@ -38,8 +38,8 @@ constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 constexpr float MIN_EVENT_DELTA = 1.5;
 constexpr float ZERO_DEADBAND = 2.0;
 constexpr float MAX_REASONABLE_DELTA = 2000.0;
-constexpr float STABILITY_THRESHOLD = 1.2;
-constexpr int STABILITY_SAMPLES = 4;
+constexpr float STABILITY_THRESHOLD = 1.0;            // Stricter stillness requirement (1.0g max spread)
+constexpr int STABILITY_SAMPLES = 6;                  // 6 samples at 100ms = 600ms stability window
 constexpr float MIN_WEIGHT_THRESHOLD = 5.0;
 constexpr unsigned long DEBOUNCE_TIME = 600;           // Fast settling debounce (600ms)
 constexpr unsigned long REMOVAL_DEBOUNCE_TIME = 400;   // Fast zero/removal debounce (400ms)
