@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include "StorageManager.h"
 #include <WiFi.h>
+#include <Preferences.h>
 #include "BleProvisioning.h"
 #include "NetworkManager.h"
 #include "BuzzerManager.h"

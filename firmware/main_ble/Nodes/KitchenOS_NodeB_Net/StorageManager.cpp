@@ -29,9 +29,12 @@ void loadConfigFromSPIFFS() {
       JsonArray matArr = doc["materials"].as<JsonArray>();
       for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
         int sIdx = matArr[i]["sensorIndex"] | (int)i;
-        String mName = matArr[i]["name"] | ("Sensor " + String(i));
+        const char* rawName = matArr[i]["name"];
+        char defaultName[32];
+        snprintf(defaultName, sizeof(defaultName), "Sensor %d", (int)i);
+        const char* mName = (rawName && strlen(rawName) > 0) ? rawName : defaultName;
         if (sIdx >= 0 && sIdx < NUM_SCALES) {
-          strncpy(materialNames[sIdx], mName.c_str(), 31);
+          strncpy(materialNames[sIdx], mName, 31);
           materialNames[sIdx][31] = '\0';
         }
       }
