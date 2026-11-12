@@ -403,6 +403,8 @@ Resources:
     Properties:
       CodeUri: ./
       Handler: lambdas/reminders.handler
+      Timeout: 60
+      MemorySize: 512
       Policies:
         - DynamoDBReadPolicy:
             TableName: !Ref FcmTokenTable
@@ -426,6 +428,12 @@ Resources:
         Variables:
           USER_SETTINGS_TABLE: !Ref UserSettingsTable
           REPORT_SCHEDULES_TABLE: !Ref ReportSchedulesTable
+          DEVICE_TABLE: !Ref DeviceTable
+          INVENTORY_TABLE: !Ref InventoryTable
+          ACTIVITY_TABLE: !Ref ActivityTable
+          FCM_TOKEN_TABLE: !Ref FcmTokenTable
+          SES_REGION: !Ref SesRegion
+          SES_SENDER_EMAIL: !Ref SesSenderEmail
       Events:
         MorningReminder:
           Type: Schedule

@@ -15,7 +15,11 @@ const { generateReportPdfBuffer } = require("./pdf_report");
 
 // Configuration: SES in production region (us-east-1)
 const SES_REGION = process.env.SES_REGION || "us-east-1";
-const SES_SENDER_EMAIL = process.env.SES_SENDER_EMAIL || "info@thingsnxt.com";
+let resolvedSender = process.env.SES_SENDER_EMAIL || "info@thingsnxt.com";
+if (resolvedSender.includes("smartkitchen.io")) {
+    resolvedSender = "info@thingsnxt.com";
+}
+const SES_SENDER_EMAIL = resolvedSender;
 
 const sesClient = new SESClient({ region: SES_REGION });
 
