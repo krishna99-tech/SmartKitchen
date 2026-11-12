@@ -59,36 +59,46 @@ void TaskSensor(void* pvParameters) {
 
     bool triggerAlert = false;
 
-    // Round-Robin active scanning: strictly process paired & enabled scale channels
-    for (int sIdx = 0; sIdx < enabledScales; sIdx++) {
+    // Standard scan: process paired & enabled scale channels with 5-point median filter
+    for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
+      if (sIdx >= enabledScales) continue;
       if (calibrating[sIdx]) continue;
       if (!tared[sIdx]) continue;
 
-      float raw = raw_readings[sIdx];
+      // 1. 5-point sliding window median filter to eliminate ADC noise & Wi-Fi RF spikes
+      static float rawBuffer[NUM_SCALES][5] = {};
+      static int rawCount[NUM_SCALES] = {};
+      static int rawIdx[NUM_SCALES] = {};
 
-      // Multi-tier adaptive EMA filter:
-      // - Big step change (delta >= 8g): instant response (alpha = 0.85)
-      // - Medium change (2.5g <= delta < 8g): responsive ingredient tracking (alpha = 0.35)
-      // - Small fluctuations (delta < 2.5g): strong noise & drift suppression (alpha = 0.08)
-      float deltaRaw = abs(raw - currentWeight[sIdx]);
-      float alpha;
-      if (deltaRaw >= 8.0f) {
-        alpha = 0.85f;
-      } else if (deltaRaw >= 2.5f) {
-        alpha = 0.35f;
-      } else {
-        alpha = 0.08f;
+      rawBuffer[sIdx][rawIdx[sIdx]] = raw_readings[sIdx];
+      rawIdx[sIdx] = (rawIdx[sIdx] + 1) % 5;
+      if (rawCount[sIdx] < 5) rawCount[sIdx]++;
+
+      float sorted[5];
+      for (int k = 0; k < rawCount[sIdx]; k++) {
+        sorted[k] = rawBuffer[sIdx][k];
       }
-      currentWeight[sIdx] = (alpha * raw) + ((1.0f - alpha) * currentWeight[sIdx]);
+      for (int i = 1; i < rawCount[sIdx]; i++) {
+        float key = sorted[i];
+        int j = i - 1;
+        while (j >= 0 && sorted[j] > key) {
+          sorted[j + 1] = sorted[j];
+          j--;
+        }
+        sorted[j + 1] = key;
+      }
+      float raw = sorted[rawCount[sIdx] / 2];
 
-      // Zero-Deadband Snapping: snap any idle reading within ±ZERO_DEADBAND (2.0g) to clean 0.0g
+      currentWeight[sIdx] = raw;
+
+      // 2. Zero-Deadband Snapping: snap any empty resting reading within ±ZERO_DEADBAND (2.0g) to clean 0.0g
       float actualWeight = currentWeight[sIdx];
       if (abs(actualWeight) <= ZERO_DEADBAND) {
         actualWeight = 0.0f;
         currentWeight[sIdx] = 0.0f;
       }
 
-      // Stability buffer evaluation (fast 4-sample window)
+      // 3. Stability buffer evaluation over STABILITY_SAMPLES (8 samples = 800ms)
       weightHistory[sIdx][historyIndex[sIdx]] = actualWeight;
       historyIndex[sIdx] = (historyIndex[sIdx] + 1) % STABILITY_SAMPLES;
 
@@ -119,12 +129,14 @@ void TaskSensor(void* pvParameters) {
       }
 
       // ────────────────────────────────────────────────────────────────────────
-      // FAST LOW-LATENCY STATE MACHINE
+      // STRICT CONTAINER LIFT-AND-RETURN FINITE STATE MACHINE
+      // Enforces physical lift before any consumption event can ever fire.
+      // Idle resting drift CANNOT fire events while the jar is on the scale.
       // ────────────────────────────────────────────────────────────────────────
       switch (currentState[sIdx]) {
         case STATE_IDLE:
           if (actualWeight < MIN_WEIGHT_THRESHOLD) {
-            // Container lifted/removed! Transition to REMOVED and begin removal debounce
+            // Container physically LIFTED! Enter STATE_REMOVED
             currentState[sIdx] = STATE_REMOVED;
             stableTimestamp[sIdx] = millis();
             lastActivityTime = millis();
@@ -132,42 +144,22 @@ void TaskSensor(void* pvParameters) {
               displayOn = true;
               forceRedraw = true;
             }
-          } else if (!stableNow) {
-            currentState[sIdx] = STATE_UNSTABLE;
-          } else if (abs(actualWeight - lastStableWeight[sIdx]) >= MIN_EVENT_DELTA) {
-            // Significant weight change while container is on scale
-            currentState[sIdx] = STATE_WAIT_STABLE;
-            stableTimestamp[sIdx] = millis();
-            lastActivityTime = millis();
-            if (!displayOn) {
-              displayOn = true;
-              forceRedraw = true;
-            }
           } else {
-            // Continuous Creep Compensation within drift bounds (< 0.5g)
-            if (millis() - lastCreepCheck[sIdx] >= 5000) {
+            // Container is resting on the scale platform.
+            // Continuously absorb slow thermal & 3.3V power rail drift without ever firing an event.
+            if (millis() - lastCreepCheck[sIdx] >= 3000) {
               lastCreepCheck[sIdx] = millis();
               float driftDelta = actualWeight - lastStableWeight[sIdx];
-              if (abs(driftDelta) > 0.05f && abs(driftDelta) < 0.5f) {
-                if (driftDelta > 0.0f) {
-                  lastStableWeight[sIdx] += min(driftDelta, 0.05f);
-                } else {
-                  lastStableWeight[sIdx] += max(driftDelta, -0.05f);
-                }
+              if (abs(driftDelta) < 3.0f) {
+                lastStableWeight[sIdx] = actualWeight; // Slew baseline to eliminate accumulated drift
               }
-            }
-
-            // Periodic baseline synchronization
-            if (millis() - idleStartTime[sIdx] > 60000) {
-              lastStableWeight[sIdx] = actualWeight;
-              idleStartTime[sIdx] = millis();
             }
           }
           break;
 
         case STATE_REMOVED:
           if (actualWeight >= MIN_WEIGHT_THRESHOLD) {
-            // Container returned or replaced
+            // Container returned or replaced on scale platform
             currentState[sIdx] = STATE_WAIT_STABLE;
             stableTimestamp[sIdx] = millis();
             lastActivityTime = millis();
@@ -176,28 +168,11 @@ void TaskSensor(void* pvParameters) {
               forceRedraw = true;
             }
           } else if (stableNow) {
-            // Scale is empty and stable near zero
+            // Scale platform is empty and stable at ~0g
             if (lastStableWeight[sIdx] >= MIN_WEIGHT_THRESHOLD) {
-              // Rapid removal debounce (400ms): dispatch 0.0g event immediately
               if (millis() - stableTimestamp[sIdx] > REMOVAL_DEBOUNCE_TIME) {
-                UpdateMessage msg;
-                msg.sensorIndex = sIdx;
-                msg.weight = 0.0f;
-                time_t now; time(&now); msg.timestamp = now;
-                msg.isTare = false; msg.isBootSync = false;
-                msg.seq = nextSeq();
-                xQueueSend(eventQueue, &msg, portMAX_DELAY);
-
-                lastStableWeight[sIdx] = 0.0f;
-                lastActivityTime = millis();
-                Serial.printf("[SensorManager] Scale %d container REMOVED -> 0.0g queued to Node B\n", sIdx);
-
-                currentState[sIdx] = STATE_IDLE;
-                idleStartTime[sIdx] = millis();
+                Serial.printf("[SensorManager] Scale %d container LIFTED (pre-lift: %.1fg)\n", sIdx, lastStableWeight[sIdx]);
               }
-            } else {
-              currentState[sIdx] = STATE_IDLE;
-              idleStartTime[sIdx] = millis();
             }
           }
           break;
@@ -215,38 +190,37 @@ void TaskSensor(void* pvParameters) {
 
         case STATE_WAIT_STABLE:
           if (actualWeight < MIN_WEIGHT_THRESHOLD) {
+            // Container was lifted again before settling
             currentState[sIdx] = STATE_REMOVED;
             stableTimestamp[sIdx] = millis();
           } else if (!stableNow) {
-            currentState[sIdx] = STATE_UNSTABLE;
+            // Still vibrating / oscillating: reset debounce timer
+            stableTimestamp[sIdx] = millis();
           } else {
-            // Settle for fast debounce window (600ms)
+            // Container is completely stable! Settle for DEBOUNCE_TIME (1200ms)
             if (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME) {
               float totalDelta = lastStableWeight[sIdx] - actualWeight;
               
-              if (abs(totalDelta) >= MIN_EVENT_DELTA && abs(totalDelta) < MAX_REASONABLE_DELTA) {
-                  UpdateMessage msg;
-                  msg.sensorIndex = sIdx;
-                  msg.weight = actualWeight;
-                  time_t now; time(&now); msg.timestamp = now;
-                  msg.isTare = false; msg.isBootSync = false;
-                  
-                  lastStableWeight[sIdx] = actualWeight;
-                  msg.seq = nextSeq(); 
-                  xQueueSend(eventQueue, &msg, portMAX_DELAY);
+              if (abs(totalDelta) < MAX_REASONABLE_DELTA) {
+                UpdateMessage msg;
+                msg.sensorIndex = sIdx;
+                msg.weight = actualWeight;
+                time_t now; time(&now); msg.timestamp = now;
+                msg.isTare = false; msg.isBootSync = false;
+                msg.seq = nextSeq(); 
+                xQueueSend(eventQueue, &msg, portMAX_DELAY);
 
-                  lastActivityTime = millis();
-                  Serial.printf("[SensorManager] Scale %d weight update queued: %.1fg (delta: %.1fg, present: %d)\n",
-                                sIdx, actualWeight, totalDelta, (int)isHumanPresent);
+                lastStableWeight[sIdx] = actualWeight;
+                lastActivityTime = millis();
+                Serial.printf("[SensorManager] Scale %d container returned: %.1fg (delta: %.1fg, present: %d)\n",
+                              sIdx, actualWeight, totalDelta, (int)isHumanPresent);
 
-                  if (totalDelta > 0.0f) {
-                    awaitingConsumptionConfirm[sIdx] = true;
-                    consumptionConfirmTimestamp[sIdx] = millis();
-                  } else {
-                    awaitingConsumptionConfirm[sIdx] = false;
-                  }
-              } else {
-                  lastStableWeight[sIdx] = actualWeight;
+                if (totalDelta > 0.0f) {
+                  awaitingConsumptionConfirm[sIdx] = true;
+                  consumptionConfirmTimestamp[sIdx] = millis();
+                } else {
+                  awaitingConsumptionConfirm[sIdx] = false;
+                }
               }
               
               currentState[sIdx] = STATE_IDLE;

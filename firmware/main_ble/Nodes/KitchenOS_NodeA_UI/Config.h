@@ -35,14 +35,13 @@ constexpr int ADDR_CAL_FACTORS = 80;         // Was 50.
 constexpr int ADDR_EEPROM_VERSION = 510;
 constexpr float DEFAULT_CALIBRATION_FACTOR = 197.85;
 
-constexpr float MIN_EVENT_DELTA = 1.5;
-constexpr float ZERO_DEADBAND = 2.0;
-constexpr float MAX_REASONABLE_DELTA = 2000.0;
-constexpr float STABILITY_THRESHOLD = 1.0;            // Stricter stillness requirement (1.0g max spread)
-constexpr int STABILITY_SAMPLES = 6;                  // 6 samples at 100ms = 600ms stability window
-constexpr float MIN_WEIGHT_THRESHOLD = 5.0;
-constexpr unsigned long DEBOUNCE_TIME = 600;           // Fast settling debounce (600ms)
-constexpr unsigned long REMOVAL_DEBOUNCE_TIME = 400;   // Fast zero/removal debounce (400ms)
+constexpr float ZERO_DEADBAND = 2.0f;
+constexpr float MAX_REASONABLE_DELTA = 2000.0f;
+constexpr float STABILITY_THRESHOLD = 1.5f;              // Max spread across stability window (1.5g)
+constexpr int STABILITY_SAMPLES = 8;                     // 8 samples at 100ms = 800ms stability window
+constexpr float MIN_WEIGHT_THRESHOLD = 5.0f;             // Container presence threshold (< 5.0g = removed)
+constexpr unsigned long DEBOUNCE_TIME = 1200;            // Settle rail & load cell upon return (1200ms)
+constexpr unsigned long REMOVAL_DEBOUNCE_TIME = 600;     // Debounce for container removal (600ms)
 
 
 
