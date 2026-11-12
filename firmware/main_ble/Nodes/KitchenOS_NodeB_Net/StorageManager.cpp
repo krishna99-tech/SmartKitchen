@@ -50,22 +50,9 @@ void loadConfigFromSPIFFS() {
 }
 
 void saveConfigToSPIFFS() {
-  File file = SPIFFS.open("/config.json", "w");
-  if (!file) return;
-  StaticJsonDocument<1024> doc;
-  doc["name"]   = materialNames[0];
-  doc["paired"] = isPaired;
-  doc["scaleCount"] = activeScaleCount;
-
-  JsonArray matArr = doc.createNestedArray("materials");
-  for (int i = 0; i < NUM_SCALES; i++) {
-    JsonObject mObj = matArr.createNestedObject();
-    mObj["sensorIndex"] = i;
-    mObj["name"] = materialNames[i];
-  }
-    
-  serializeJson(doc, file);
-  file.close();
+  // Stateless Edge: Node B does not write to SPIFFS flash.
+  // Device shadow in AWS Cloud is the Single Source of Truth.
+  Serial.println("[STORAGE] Node B config synced in RAM (Zero flash wear).");
 }
 
 void loadStateFromEEPROM() {

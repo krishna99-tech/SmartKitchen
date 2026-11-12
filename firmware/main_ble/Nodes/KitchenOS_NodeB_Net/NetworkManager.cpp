@@ -220,6 +220,13 @@ void TaskNetwork(void* pvParameters) {
             char topicBuf[100];
             sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID.c_str());
             mqttClient.subscribe(topicBuf);
+
+            // Request config sync from Cloud Brain upon connecting
+            char topicData[100];
+            sprintf(topicData, TOPIC_DATA, DEVICE_ID.c_str());
+            String connectPayload = "{\"device\":\"" + DEVICE_ID + "\",\"eventType\":\"connected\"}";
+            mqttClient.publish(topicData, connectPayload.c_str());
+            Serial.println("[MQTT] Sent connected event to cloud for config sync.");
           }
         } else {
           Serial.print("MQTT Connect failed, state=");

@@ -59,26 +59,9 @@ void loadConfigFromSPIFFS() {
 }
 
 void saveConfigToSPIFFS() {
-  File file = SPIFFS.open("/config.json", "w");
-  if (!file) return;
-  StaticJsonDocument<1024> doc;
-  doc["name"]   = materialNames[0];
-  doc["paired"] = isPaired;
-  doc["scaleCount"] = activeScaleCount;
-
-  JsonArray matArr = doc.createNestedArray("materials");
-  for (int i = 0; i < NUM_SCALES; i++) {
-    JsonObject mObj = matArr.createNestedObject();
-    mObj["sensorIndex"] = i;
-    mObj["name"] = materialNames[i];
-    mObj["lastWeight"] = lastConsumedWeights[i];
-  }
-
-  doc["lastDay"] = oledLastConsumedDay;
-  doc["lastTime"] = oledLastConsumedTime;
-    
-  serializeJson(doc, file);
-  file.close();
+  // Stateless Edge: Configuration is owned and maintained by AWS Cloud Digital Twin.
+  // We keep all state in volatile RAM to prevent SPIFFS flash wear and corruption.
+  Serial.println("[STORAGE] Node A config synced in RAM (Zero flash wear).");
 }
 
 void loadStateFromEEPROM() {

@@ -20,8 +20,13 @@ void TaskSensor(void* pvParameters) {
   unsigned long stableTimestamp[NUM_SCALES];
   unsigned long idleStartTime[NUM_SCALES];
   unsigned long lastCreepCheck[NUM_SCALES];
+  bool firstSample[NUM_SCALES];
+  bool removalLogged[NUM_SCALES];
+
   for (int i = 0; i < NUM_SCALES; i++) {
       currentState[i] = STATE_IDLE;
+      firstSample[i] = true;
+      removalLogged[i] = false;
       stableTimestamp[i] = 0;
       idleStartTime[i] = millis();
       lastCreepCheck[i] = millis();
@@ -58,6 +63,8 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
 
     bool triggerAlert = false;
+    char alertTriggerTitle[32] = "LIMIT EXCEEDED";
+    char alertTriggerMessage[128] = "";
 
     // Standard scan: process paired & enabled scale channels with 5-point median filter
     for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
@@ -110,22 +117,16 @@ void TaskSensor(void* pvParameters) {
       bool stableNow = (maxVal - minVal) < STABILITY_THRESHOLD;
       scaleIsStable[sIdx] = stableNow;
 
-      if (currentState[sIdx] != STATE_REMOVED && actualWeight < MIN_WEIGHT_THRESHOLD) {
-        lastActivityTime = millis();
-        if (!displayOn) {
-          displayOn = true;
-          forceRedraw = true;
+      // 4. Initial state sync on first sample after boot/tare
+      if (firstSample[sIdx]) {
+        firstSample[sIdx] = false;
+        if (actualWeight < MIN_WEIGHT_THRESHOLD) {
+          currentState[sIdx] = STATE_REMOVED;
+        } else {
+          currentState[sIdx] = STATE_IDLE;
+          lastStableWeight[sIdx] = actualWeight;
         }
-        if (hasSensorAlert[sIdx]) {
-          if (strlen(sensorAlertMessage[sIdx]) > 0) {
-            strncpy(cloudAlertMessage, sensorAlertMessage[sIdx], sizeof(cloudAlertMessage) - 1);
-            cloudAlertMessage[sizeof(cloudAlertMessage) - 1] = '\0';
-          } else {
-            snprintf(cloudAlertMessage, sizeof(cloudAlertMessage), "Limit Exceeded: %s", materialNames[sIdx]);
-          }
-          strcpy(cloudAlertTitle, "LIMIT EXCEEDED");
-          triggerAlert = true;
-        }
+        continue;
       }
 
       // ────────────────────────────────────────────────────────────────────────
@@ -140,9 +141,22 @@ void TaskSensor(void* pvParameters) {
             currentState[sIdx] = STATE_REMOVED;
             stableTimestamp[sIdx] = millis();
             lastActivityTime = millis();
+            removalLogged[sIdx] = false;
             if (!displayOn) {
               displayOn = true;
               forceRedraw = true;
+            }
+
+            // If this jar has an active health limit alert, notify the chef upon lifting
+            if (hasSensorAlert[sIdx]) {
+              if (strlen(sensorAlertMessage[sIdx]) > 0) {
+                strncpy(alertTriggerMessage, sensorAlertMessage[sIdx], sizeof(alertTriggerMessage) - 1);
+                alertTriggerMessage[sizeof(alertTriggerMessage) - 1] = '\0';
+              } else {
+                snprintf(alertTriggerMessage, sizeof(alertTriggerMessage), "Limit Exceeded: %s", materialNames[sIdx]);
+              }
+              strncpy(alertTriggerTitle, "LIMIT EXCEEDED", sizeof(alertTriggerTitle) - 1);
+              triggerAlert = true;
             }
           } else {
             // Container is resting on the scale platform.
@@ -163,6 +177,7 @@ void TaskSensor(void* pvParameters) {
             currentState[sIdx] = STATE_WAIT_STABLE;
             stableTimestamp[sIdx] = millis();
             lastActivityTime = millis();
+            removalLogged[sIdx] = false;
             if (!displayOn) {
               displayOn = true;
               forceRedraw = true;
@@ -170,21 +185,11 @@ void TaskSensor(void* pvParameters) {
           } else if (stableNow) {
             // Scale platform is empty and stable at ~0g
             if (lastStableWeight[sIdx] >= MIN_WEIGHT_THRESHOLD) {
-              if (millis() - stableTimestamp[sIdx] > REMOVAL_DEBOUNCE_TIME) {
+              if (millis() - stableTimestamp[sIdx] > REMOVAL_DEBOUNCE_TIME && !removalLogged[sIdx]) {
+                removalLogged[sIdx] = true;
                 Serial.printf("[SensorManager] Scale %d container LIFTED (pre-lift: %.1fg)\n", sIdx, lastStableWeight[sIdx]);
               }
             }
-          }
-          break;
-
-        case STATE_UNSTABLE:
-          lastCreepCheck[sIdx] = millis();
-          if (actualWeight < MIN_WEIGHT_THRESHOLD) {
-            currentState[sIdx] = STATE_REMOVED;
-            stableTimestamp[sIdx] = millis();
-          } else if (stableNow) {
-            currentState[sIdx] = STATE_WAIT_STABLE;
-            stableTimestamp[sIdx] = millis();
           }
           break;
 
@@ -193,35 +198,30 @@ void TaskSensor(void* pvParameters) {
             // Container was lifted again before settling
             currentState[sIdx] = STATE_REMOVED;
             stableTimestamp[sIdx] = millis();
+            removalLogged[sIdx] = false;
           } else if (!stableNow) {
             // Still vibrating / oscillating: reset debounce timer
             stableTimestamp[sIdx] = millis();
           } else {
             // Container is completely stable! Settle for DEBOUNCE_TIME (1200ms)
             if (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME) {
-              float totalDelta = lastStableWeight[sIdx] - actualWeight;
-              
-              if (abs(totalDelta) < MAX_REASONABLE_DELTA) {
-                UpdateMessage msg;
-                msg.sensorIndex = sIdx;
-                msg.weight = actualWeight;
-                time_t now; time(&now); msg.timestamp = now;
-                msg.isTare = false; msg.isBootSync = false;
-                msg.seq = nextSeq(); 
-                xQueueSend(eventQueue, &msg, portMAX_DELAY);
+              // Edge reports clean, stabilized weight; Cloud Lambda calculates consumption delta
+              UpdateMessage msg;
+              msg.sensorIndex = sIdx;
+              msg.weight = actualWeight;
+              time_t now; time(&now); msg.timestamp = now;
+              msg.isTare = false; msg.isBootSync = false;
+              msg.seq = nextSeq(); 
+              xQueueSend(eventQueue, &msg, portMAX_DELAY);
 
-                lastStableWeight[sIdx] = actualWeight;
-                lastActivityTime = millis();
-                Serial.printf("[SensorManager] Scale %d container returned: %.1fg (delta: %.1fg, present: %d)\n",
-                              sIdx, actualWeight, totalDelta, (int)isHumanPresent);
+              lastStableWeight[sIdx] = actualWeight;
+              lastActivityTime = millis();
+              Serial.printf("[SensorManager] Scale %d container returned: %.1fg (present: %d)\n",
+                            sIdx, actualWeight, (int)isHumanPresent);
 
-                if (totalDelta > 0.0f) {
-                  awaitingConsumptionConfirm[sIdx] = true;
-                  consumptionConfirmTimestamp[sIdx] = millis();
-                } else {
-                  awaitingConsumptionConfirm[sIdx] = false;
-                }
-              }
+              // Arm confirmation window so UI splashes when Cloud responds with verified consumption
+              awaitingConsumptionConfirm[sIdx] = true;
+              consumptionConfirmTimestamp[sIdx] = millis();
               
               currentState[sIdx] = STATE_IDLE;
               idleStartTime[sIdx] = millis();
@@ -234,7 +234,7 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreGive(stateMutex);
 
     if (triggerAlert) {
-      queueAlert("LIMIT EXCEEDED", cloudAlertMessage, 8000, true);
+      queueAlert(alertTriggerTitle, alertTriggerMessage, 8000, true);
     }
   }
 }
