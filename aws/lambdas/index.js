@@ -407,7 +407,7 @@ async function handleIotEvent(event) {
             amount = 0;
             isConsumption = false;
 
-            const isTare = event.event === 'tare';
+            const isTare = event.event === 'tare' || event.isTare === true;
 
             // Detect if container was removed.
             // If the weight is negative (e.g. < -5.0g), the tared container was physically removed.
@@ -432,13 +432,27 @@ async function handleIotEvent(event) {
                 if (isTare) {
                     type = 'tare';
                     amount = 0;
-                } else if (absoluteDelta >= 1.5) {
-                    amount = Math.round(absoluteDelta * 10) / 10;
-                    if (delta < 0) {
+                } else {
+                    // Cloud Brain Decision Engine:
+                    // Dynamic thresholds configurable per-material (default min consumption 2.5g, refill 5.0g)
+                    const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 2.5);
+                    const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 5.0;
+
+                    const weightDrop = oldWeight - incomingWeight; // Positive when material is removed/consumed
+
+                    if (weightDrop >= minConsumption) {
                         type = 'consumption';
                         isConsumption = true;
-                    } else {
+                        amount = Math.round(weightDrop * 10) / 10;
+                    } else if (weightDrop <= -minRefill) {
                         type = 'refill';
+                        isConsumption = false;
+                        amount = Math.round((-weightDrop) * 10) / 10;
+                    } else {
+                        // Drift, jitter, or subtle touch below threshold - classify as no-op to prevent phantom events
+                        type = null;
+                        amount = 0;
+                        isConsumption = false;
                     }
                 }
             }
@@ -528,8 +542,8 @@ async function handleIotEvent(event) {
             const shouldCountConsumption = isConsumption && !isUnattended;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            // Preserve verified baseline oldWeight if shift occurred without human presence
-            const newCurrentWeight = wasUnattendedShift ? oldWeight : Math.round(incomingWeight * 10) / 10;
+            // Preserve verified baseline oldWeight if shift occurred without human presence or if shift is within resting noise threshold
+            const newCurrentWeight = (wasUnattendedShift || (!type && !isBootSync)) ? oldWeight : Math.round(incomingWeight * 10) / 10;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -677,7 +691,8 @@ async function handleIotEvent(event) {
                 await sendMqtt(`kitchen/${deviceId}/commands`, {
                     action: "alert",
                     message: `${line1}${material} by ${excess}g`,
-                    sensorIndex: sIdx
+                    sensorIndex: sIdx,
+                    toneId: 1
                 });
             }
 

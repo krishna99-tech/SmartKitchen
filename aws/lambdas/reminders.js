@@ -316,6 +316,8 @@ async function handleDailyReportScheduled(event) {
     console.log("Starting scheduled Daily CSV Report batch dispatch via SES us-east-1...");
 
     let dispatchedCount = 0;
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const formatD = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 
     // 1. Process Dedicated Report Schedules from KitchenOS_ReportSchedules
     try {
@@ -332,8 +334,6 @@ async function handleDailyReportScheduled(event) {
 
             // Calculate date window: at midnight (12:00 AM IST), default to the complete 24-hr day that just ended
             let dateRange = null;
-            const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-            const formatD = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 
             if (sched.dateRangeType === 'last_7_days') {
                 const end = new Date(Date.now() + IST_OFFSET_MS);
