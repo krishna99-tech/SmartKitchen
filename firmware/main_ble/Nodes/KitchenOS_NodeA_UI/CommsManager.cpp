@@ -456,6 +456,11 @@ void TaskCommsA(void *pvParameters) {
                       JsonObject obj = matArr[i].as<JsonObject>();
                       sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
                       val = obj["name"] | obj["material"] | "";
+                      if (obj.containsKey("lastConsumed")) {
+                        lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
+                      } else if (obj.containsKey("lastWeight")) {
+                        lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                      }
                     } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
                       val = matArr[i].as<String>();
                     }
@@ -466,11 +471,23 @@ void TaskCommsA(void *pvParameters) {
                   }
                 }
 
+                if (mqttDoc.containsKey("lastDay")) {
+                  const char* ld = mqttDoc["lastDay"];
+                  strncpy(oledLastConsumedDay, ld, sizeof(oledLastConsumedDay) - 1);
+                  oledLastConsumedDay[sizeof(oledLastConsumedDay) - 1] = '\0';
+                }
+                if (mqttDoc.containsKey("lastTime")) {
+                  const char* lt = mqttDoc["lastTime"];
+                  strncpy(oledLastConsumedTime, lt, sizeof(oledLastConsumedTime) - 1);
+                  oledLastConsumedTime[sizeof(oledLastConsumedTime) - 1] = '\0';
+                }
+
                 if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
                   activeScaleCount = parsedCount;
                 }
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
+                isCloudSynced = true;
                 forceRedraw = true;
                 xSemaphoreGive(stateMutex);
                 setUIState(UI_NORMAL, 0);
@@ -478,6 +495,7 @@ void TaskCommsA(void *pvParameters) {
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
+                bool alreadyPaired = isPaired;
                 int parsedCount = mqttDoc["scaleCount"] | 0;
 
                 // Standardized "materials" array with sensorIndex
@@ -491,6 +509,11 @@ void TaskCommsA(void *pvParameters) {
                       JsonObject obj = matArr[i].as<JsonObject>();
                       sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
                       val = obj["name"] | obj["material"] | "";
+                      if (obj.containsKey("lastConsumed")) {
+                        lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
+                      } else if (obj.containsKey("lastWeight")) {
+                        lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                      }
                     } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
                       val = matArr[i].as<String>();
                     }
@@ -509,12 +532,18 @@ void TaskCommsA(void *pvParameters) {
                 for (int i = activeScaleCount; i < NUM_SCALES; i++) isTared[i] = false;
                 
                 isPaired = true;
+                isCloudSynced = true;
                 lastActivityTime = millis();
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
                 xSemaphoreGive(stateMutex);
                 
-                setUIState(UI_PAIR_CONFIRM, 5000);
+                // Only hijack screen if this is an actual new pairing from the mobile app
+                if (!alreadyPaired) {
+                  setUIState(UI_PAIR_CONFIRM, 5000);
+                } else {
+                  setUIState(UI_NORMAL, 0);
+                }
                 sendMqttStatus("paired");
               }
               else if (action.startsWith("tare_") || action == "tare") {

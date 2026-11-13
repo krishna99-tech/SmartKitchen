@@ -63,6 +63,7 @@ void loadStateFromEEPROM() {
 
   if (version != 0x02 && version != 0x03 && version != 0x04) {
     // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
+    isPaired = false;
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
       tareOffset[i] = 0;
@@ -78,6 +79,7 @@ void loadStateFromEEPROM() {
     return;
   }
 
+  EEPROM.get(ADDR_IS_PAIRED, isPaired);
   EEPROM.get(ADDR_IS_TARED, isTared);
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
@@ -102,6 +104,7 @@ void loadStateFromEEPROM() {
 }
 
 void saveStateToEEPROM() {
+  EEPROM.put(ADDR_IS_PAIRED, isPaired);
   EEPROM.put(ADDR_IS_TARED, isTared);
   EEPROM.put(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.put(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);

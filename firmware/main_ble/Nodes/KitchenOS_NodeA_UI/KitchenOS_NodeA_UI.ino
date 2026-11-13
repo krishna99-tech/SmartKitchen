@@ -29,6 +29,12 @@ void setup() {
   loadConfigFromSPIFFS();
   loadStateFromEEPROM();
 
+  if (isPaired) {
+    currentUIState = UI_CLOUD_SYNC;
+  } else {
+    currentUIState = UI_NORMAL;
+  }
+
   // Create Comms Task immediately so we don't miss messages during boot!
   xTaskCreatePinnedToCore(TaskCommsA,  "CommsA",  4096, NULL, 1, NULL, 0); // Core 0
 

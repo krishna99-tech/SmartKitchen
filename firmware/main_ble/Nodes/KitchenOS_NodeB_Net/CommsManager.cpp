@@ -25,7 +25,7 @@ void sendCommandToNodeA(String cmd, String action, int sensorId, String id) {
     xSemaphoreGive(commsMutex);
   } else {
     Serial2.println(output);
-  }
+  } 
   
   Serial.println("[CommsB] Sent to Node A: " + output);
 }

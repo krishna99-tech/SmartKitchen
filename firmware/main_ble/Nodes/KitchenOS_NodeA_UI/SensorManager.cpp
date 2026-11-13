@@ -160,11 +160,20 @@ void TaskSensor(void* pvParameters) {
             }
           } else {
             // Container is resting on the scale platform.
-            // Continuously absorb slow thermal & 3.3V power rail drift without ever firing an event.
-            if (millis() - lastCreepCheck[sIdx] >= 3000) {
+            float weightDrop = lastStableWeight[sIdx] - actualWeight;
+            if (weightDrop >= 2.5f) {
+              // In-place scooping detected (drop >= 2.5g without lifting below 5.0g)
+              currentState[sIdx] = STATE_WAIT_STABLE;
+              stableTimestamp[sIdx] = millis();
+              lastActivityTime = millis();
+              if (!displayOn) {
+                displayOn = true;
+                forceRedraw = true;
+              }
+            } else if (millis() - lastCreepCheck[sIdx] >= 3000) {
               lastCreepCheck[sIdx] = millis();
               float driftDelta = actualWeight - lastStableWeight[sIdx];
-              if (abs(driftDelta) < 3.0f) {
+              if (abs(driftDelta) < 2.5f) {
                 lastStableWeight[sIdx] = actualWeight; // Slew baseline to eliminate accumulated drift
               }
             }
