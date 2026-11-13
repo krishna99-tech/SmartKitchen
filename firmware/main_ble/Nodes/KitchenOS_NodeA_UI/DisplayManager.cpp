@@ -173,15 +173,20 @@ void drawFooter(const char* timeStr, const char* dateStr) {
   tft.setTextSize(1);
   
   tft.setTextColor(ILI9341_WHITE);
-  tft.setCursor(10,  225); 
-  tft.print(timeStr); 
+  tft.setCursor(6, 225); 
+  if (strlen(timeStr) > 0 && strcmp(timeStr, "--:--") != 0) {
+    tft.print("Last:");
+    tft.print(timeStr);
+  } else {
+    tft.print("Last:--:--");
+  }
   
   tft.setTextColor(ILI9341_YELLOW);
-  tft.setCursor(75, 225); 
-  tft.print("Welcome to Smart Kitchen!");
+  tft.setCursor(85, 225); 
+  tft.print("Smart Kitchen Shelf");
   
   tft.setTextColor(ILI9341_WHITE);
-  tft.setCursor(250, 225); 
+  tft.setCursor(248, 225); 
   tft.print(dateStr);
 }
 
