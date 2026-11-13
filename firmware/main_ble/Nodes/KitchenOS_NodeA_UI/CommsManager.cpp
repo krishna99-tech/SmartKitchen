@@ -201,8 +201,10 @@ void TaskCommsA(void *pvParameters) {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               isHumanPresent = true;
               lastActivityTime = millis();
-              displayOn = true;
-              forceRedraw = true;
+              if (!displayOn) {
+                displayOn = true;
+                forceRedraw = true;
+              }
               xSemaphoreGive(stateMutex);
               if (pirPresenceSem != NULL) {
                 xSemaphoreGive(pirPresenceSem);
@@ -252,7 +254,7 @@ void TaskCommsA(void *pvParameters) {
                   String s = innerDoc["ssid"] | "";
                   if (s.length() > 0) s.toCharArray(provisionedSSID, sizeof(provisionedSSID));
                 }
-                forceRedraw = true;
+                // Do NOT set forceRedraw here! Wi-Fi icon is updated targetedly without screen wipe.
                 xSemaphoreGive(stateMutex);
               }
             } else if (action == "UI_EVENT") {

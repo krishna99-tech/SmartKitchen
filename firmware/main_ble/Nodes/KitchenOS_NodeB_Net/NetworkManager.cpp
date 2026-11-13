@@ -141,7 +141,8 @@ void TaskNetwork(void* pvParameters) {
     static int lastReportedWifiState = -1;
     static unsigned long lastWifiHeartbeat = 0;
     bool currentWifiState = (WiFi.status() == WL_CONNECTED);
-    if ((int)currentWifiState != lastReportedWifiState || (millis() - lastWifiHeartbeat > 3000)) {
+    // Send status on change or as failsafe heartbeat every 30 seconds
+    if ((int)currentWifiState != lastReportedWifiState || (millis() - lastWifiHeartbeat > 30000)) {
       lastReportedWifiState = (int)currentWifiState;
       lastWifiHeartbeat = millis();
       if (currentWifiState) {
