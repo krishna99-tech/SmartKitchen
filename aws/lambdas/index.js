@@ -470,9 +470,9 @@ async function handleIotEvent(event) {
                     amount = 0;
                 } else {
                     // Cloud Brain Decision Engine:
-                    // Dynamic thresholds configurable per-material (default min consumption 2.5g, refill 5.0g)
-                    const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 2.5);
-                    const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 5.0;
+                    // Universal Single Production Threshold: 1.0g consumption, 2.0g refill (supports in-place salt/sugar scooping with zero user categorization)
+                    const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
+                    const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
 
                     const weightDrop = oldWeight - incomingWeight; // Positive when material is removed/consumed
 
