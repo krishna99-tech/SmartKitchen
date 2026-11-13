@@ -74,8 +74,8 @@ bool MultiHX711::wait_channel_ready_timeout(int index, unsigned long timeout, un
 void MultiHX711::read_raw(long* out) {
     for (int i = 0; i < MAX_SCALES; i++) out[i] = 0;
 
-    // Use a 250ms timeout so load cells complete conversion without timing out prematurely
-    if (!wait_ready_timeout(250, 0)) {
+    // Use a 120ms timeout (covers full 10Hz HX711 conversion period) to prevent unneeded loop lag if a load cell is unpopulated
+    if (!wait_ready_timeout(120, 0)) {
         return;
     }
 
