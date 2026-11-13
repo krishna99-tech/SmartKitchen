@@ -415,6 +415,7 @@ async function handleIotEvent(event) {
         while (retries < MAX_RETRIES) {
             // 2. Fetch current inventory state
             const invResp = await docClient.send(new GetCommand({ TableName: INVENTORY_TABLE, Key: { deviceId, material } }));
+            const itemExists = Boolean(invResp.Item);
             let currentInv = invResp.Item || {
                 currentWeight: 0,
                 consumedToday: 0,
@@ -423,8 +424,7 @@ async function handleIotEvent(event) {
                 capacity: 0,
                 lastConsumedAt: 0,
                 lastConsumedAmount: 0,
-                dailyHistory: {},
-                version: 0
+                dailyHistory: {}
             };
 
             // Dedupe check per-material instead of per-device to handle rapid parallel boot_syncs
@@ -636,11 +636,11 @@ async function handleIotEvent(event) {
             };
 
             // Conditionally update ONLY if the version hasn't changed (or it's a new item)
-            if (currentInv.version !== undefined) {
+            if (itemExists && currentInv.version !== undefined) {
                 updateParams.ConditionExpression = "version = :expectedVer";
                 updateParams.ExpressionAttributeValues[":expectedVer"] = currentVersion;
             } else {
-                updateParams.ConditionExpression = "attribute_not_exists(version)";
+                updateParams.ConditionExpression = "attribute_not_exists(deviceId) OR attribute_not_exists(version)";
             }
 
             try {
