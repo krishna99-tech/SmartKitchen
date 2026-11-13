@@ -216,16 +216,52 @@ async function handleIotEvent(event) {
                     const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
                     if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > 0) {
                         const labels = configResp.Item.labels;
-                        const materialsList = labels.map((l, i) => ({
-                            sensorIndex: i,
-                            name: l.name || l.material || l.materialName || `Sensor ${i}`
-                        }));
+
+                        // Query INVENTORY_TABLE to fetch historical consumption & timestamps
+                        const invResp = await docClient.send(new QueryCommand({
+                            TableName: INVENTORY_TABLE,
+                            KeyConditionExpression: "deviceId = :d",
+                            ExpressionAttributeValues: { ":d": deviceId }
+                        })).catch(() => ({ Items: [] }));
+
+                        const invMap = {};
+                        let latestConsumedAt = 0;
+                        (invResp.Items || []).forEach(item => {
+                            if (item.material) invMap[item.material] = item;
+                            if (item.lastConsumedAt && item.lastConsumedAt > latestConsumedAt) {
+                                latestConsumedAt = item.lastConsumedAt;
+                            }
+                        });
+
+                        const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+                        let lastDayStr = "--";
+                        let lastTimeStr = "--:--";
+                        if (latestConsumedAt > 0) {
+                            const tzOffset = 5.5 * 60 * 60 * 1000;
+                            const lastDate = new Date(latestConsumedAt + tzOffset);
+                            lastDayStr = days[lastDate.getUTCDay()];
+                            lastTimeStr = `${String(lastDate.getUTCHours()).padStart(2, '0')}:${String(lastDate.getUTCMinutes()).padStart(2, '0')}`;
+                        }
+
+                        const materialsList = labels.map((l, i) => {
+                            const mName = l.name || l.material || l.materialName || `Sensor ${i}`;
+                            const invItem = invMap[mName] || {};
+                            return {
+                                sensorIndex: i,
+                                name: mName,
+                                lastConsumed: invItem.lastConsumedAmount || 0,
+                                lastWeight: invItem.lastConsumedAmount || 0
+                            };
+                        });
                         const mqttPayload = {
-                            action: "pair_confirm",
+                            action: "config_update",
                             scaleCount: labels.length,
-                            materials: materialsList
+                            materials: materialsList,
+                            lastDay: lastDayStr,
+                            lastTime: lastTimeStr
                         };
                         await sendMqtt(`kitchen/${deviceId}/commands`, mqttPayload);
+                        console.log(`[Config Sync] Sent config_update with historical data to ${deviceId}`);
                     }
                 } catch (e) {
                     console.error("Failed to push config on connect:", e);
@@ -488,15 +524,10 @@ async function handleIotEvent(event) {
                 isHumanPresent = true; // Fallback only if no PIR presence telemetry configured
             }
 
-            // Both consumption AND refill when unattended are treated as phantom/thermal shifts
+            // Flag unattended shifts for analytics, but do NOT discard valid consumption/refill
             isUnattended = !isTare && !isHumanPresent;
-            const wasUnattendedShift = isUnattended && Boolean(type);
-
-            if (wasUnattendedShift) {
-                console.log(`[Unattended Gate Blocked] Shift of ${amount}g on ${material} (${type}) blocked: No human presence detected. Neutralizing event to prevent phantom activity and hardware buzzer.`);
-                type = null;
-                amount = 0;
-                isConsumption = false;
+            if (isUnattended && Boolean(type)) {
+                console.log(`[Unattended Event] Shift of ${amount}g on ${material} (${type}) detected without active PIR presence.`);
             }
 
             const now = new Date();
@@ -538,12 +569,11 @@ async function handleIotEvent(event) {
             }
             newConsumedYesterday = Math.round(newConsumedYesterday * 10) / 10;
 
-            // Only count towards consumed metrics if it was verified human presence
-            const shouldCountConsumption = isConsumption && !isUnattended;
+            // Count valid consumption towards metrics immediately
+            const shouldCountConsumption = isConsumption;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            // Preserve verified baseline oldWeight if shift occurred without human presence or if shift is within resting noise threshold
-            const newCurrentWeight = (wasUnattendedShift || (!type && !isBootSync)) ? oldWeight : Math.round(incomingWeight * 10) / 10;
+            const newCurrentWeight = (!type && !isBootSync) ? oldWeight : Math.round(incomingWeight * 10) / 10;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -721,9 +751,8 @@ async function handleIotEvent(event) {
             await broadcastWebSocketMessage(deviceId, wsPayload);
         }
 
-        // Send MQTT back to device for OLED update only when human is present or on boot sync,
-        // preventing unnecessary screen wakeups and buzzers when the room is empty.
-        if (isHumanPresent || isBootSync) {
+        // Send MQTT back to device for OLED update whenever a valid event occurs, human is present, or boot sync
+        if (type || isHumanPresent || isBootSync) {
             let lastConsumedAmount = updatedInventory.lastConsumedAmount || 0;
             let lastConsumedAt = updatedInventory.lastConsumedAt || 0;
             let dayName = "--";
