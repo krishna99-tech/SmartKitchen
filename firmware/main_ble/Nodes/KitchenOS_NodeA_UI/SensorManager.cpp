@@ -234,7 +234,8 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreGive(stateMutex);
 
     if (triggerAlert) {
-      queueAlert(alertTriggerTitle, alertTriggerMessage, 8000, true);
+      Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+      Serial.println("[SensorManager] Jar lifted with active limit alert; sounded buzzer without full-screen inventory alert.");
     }
   }
 }

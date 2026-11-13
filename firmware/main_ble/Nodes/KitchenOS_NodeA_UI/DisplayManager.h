@@ -58,6 +58,7 @@ void drawAppAlert(const char* title, const char* message);
 void drawSystemAlert(const char* message);
 void drawWifiConnectedScreen(const char* ssid);
 void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx);
+void drawCloudSyncScreen(const char* statusText = nullptr);
 void queueAlert(const char* title, const char* message, unsigned long durationMs = 6000, bool soundBuzzer = true);
 void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float remainingGrams);
 void TaskDisplay(void* pvParameters);

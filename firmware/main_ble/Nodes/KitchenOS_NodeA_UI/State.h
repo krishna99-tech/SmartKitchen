@@ -78,8 +78,10 @@ enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PR
     UI_CALIBRATION_DONE,
     UI_TARE_PROMPT,
     UI_CONSUMPTION,
-    UI_WIFI_CONFIRMED };
+    UI_WIFI_CONFIRMED,
+    UI_CLOUD_SYNC };
 extern UIState currentUIState;
+extern bool isCloudSynced;
 extern unsigned long uiStateTimeout;
 extern char provisionedSSID[34];
 

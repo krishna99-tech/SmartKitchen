@@ -129,6 +129,9 @@ void drawHeader(const char* title, const char* subtitle) {
   tft.setCursor(startX, 26);
   tft.print(title);
   (void)subtitle; // reserved for future use
+
+  // Draw Wi-Fi status symbol on the right (Green if connected, Red slash if disconnected)
+  drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
 }
 
 void drawUsageCard(int x, int y, int w, int h,
@@ -714,6 +717,61 @@ void drawConsumptionScreen(const char* mName, float consumedGrams, float remaini
   drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
+void drawCloudSyncScreen(const char* statusText) {
+  tft.fillScreen(COLOR_BG);
+
+  drawHeader("SMART KITCHEN", NULL);
+
+  int cx = 160;
+  int cy = 95;
+
+  // Cloud Icon Graphic
+  tft.fillRoundRect(cx - 36, cy + 2, 72, 24, 12, tft.color565(30, 80, 160));
+  tft.drawRoundRect(cx - 36, cy + 2, 72, 24, 12, COLOR_HEADER);
+  tft.fillCircle(cx - 16, cy - 4, 18, tft.color565(30, 80, 160));
+  tft.drawCircle(cx - 16, cy - 4, 18, COLOR_HEADER);
+  tft.fillCircle(cx + 6, cy - 12, 23, tft.color565(40, 110, 200));
+  tft.drawCircle(cx + 6, cy - 12, 23, COLOR_TEXT);
+  tft.fillCircle(cx + 24, cy, 15, tft.color565(30, 80, 160));
+  tft.drawCircle(cx + 24, cy, 15, COLOR_HEADER);
+  tft.fillCircle(cx + 6, cy - 8, 20, tft.color565(40, 110, 200));
+  tft.fillRect(cx - 25, cy + 4, 50, 18, tft.color565(30, 80, 160));
+
+  // Sync circular arrows below cloud
+  int sy = cy + 42;
+  tft.drawCircle(cx, sy, 13, COLOR_ACCENT);
+  tft.drawCircle(cx, sy, 12, COLOR_ACCENT);
+  tft.fillTriangle(cx + 9, sy - 7, cx + 15, sy, cx + 6, sy, COLOR_ACCENT);
+  tft.fillTriangle(cx - 9, sy + 7, cx - 15, sy, cx - 6, sy, COLOR_ACCENT);
+
+  // Status message in clear bold font
+  tft.setFont(&FreeSansBold9pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  const char* msg = (statusText && strlen(statusText) > 0) ? statusText : "Syncing with Cloud...";
+  int16_t x1, y1; uint16_t w, h;
+  tft.getTextBounds(msg, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 178);
+  tft.print(msg);
+
+  // Subtitle
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(140, 190, 235));
+  const char* sub = "Loading spices and health profile";
+  tft.setCursor(max(10, (320 - (int)(strlen(sub) * 6)) / 2), 198);
+  tft.print(sub);
+
+  // Bottom footer with device ID
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setCursor(10, 225);
+  tft.setTextColor(tft.color565(120, 150, 180));
+  char devBuf[64];
+  snprintf(devBuf, sizeof(devBuf), "Device: %s", DEVICE_ID.c_str());
+  tft.print(devBuf);
+
+  drawWiFiSymbol(isWifiConnected, 290, 20);
+}
+
 void queueAlert(const char* title, const char* message, unsigned long durationMs, bool soundBuzzer) {
   AlertItem item;
   strncpy(item.title, title ? title : "ALERT", sizeof(item.title) - 1);
@@ -1040,6 +1098,11 @@ void TaskDisplay(void* pvParameters) {
         drawWifiConnectedScreen(sName);
       }
 
+    } else if (ui == UI_CLOUD_SYNC) {
+      if (uiChanged) {
+        drawCloudSyncScreen("Syncing with Cloud...");
+      }
+
     } else {
       // UI_NORMAL — pick the appropriate normal screen
       if (!paired) {
@@ -1104,11 +1167,11 @@ void TaskDisplay(void* pvParameters) {
       }
     }
 
-    // ── Wi-Fi icon (only redrawn when status changes) ──
-    static bool lastWifiState = false;
-    if (isWifiConnected != lastWifiState || uiChanged) {
-      lastWifiState = isWifiConnected;
-      drawWiFiSymbol(isWifiConnected, 290, 20);
+    // ── Wi-Fi icon (only redrawn when status changes or on redraw) ──
+    static int lastDrawnWifi = -1;
+    if ((int)isWifiConnected != lastDrawnWifi || uiChanged || forceRedraw) {
+      lastDrawnWifi = (int)isWifiConnected;
+      drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
     }
 
     xSemaphoreGive(displayMutex);

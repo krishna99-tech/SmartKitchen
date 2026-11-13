@@ -582,10 +582,9 @@ void TaskCommsA(void *pvParameters) {
                 }
                 xSemaphoreGive(stateMutex);
 
-                if (showGlobal) {
-                  queueAlert(cloudAlertTitle, cloudAlertMessage, 10000, true);
-                } else if (altMsg == "clear" && (currentUIState == UI_INVENTORY_ALERT || currentUIState == UI_APP_ALERT)) {
-                  setUIState(UI_NORMAL, 0);
+                if (showGlobal && altMsg.length() > 0 && altMsg != "clear") {
+                  Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+                  Serial.println("[CommsA] Health alert received; sounded buzzer without full-screen inventory alert.");
                 }
               }
               else if (action == "sync") {

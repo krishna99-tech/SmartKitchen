@@ -115,6 +115,7 @@ void TaskNetwork(void* pvParameters) {
   if (ssid.length() > 0) {
     Serial.printf("Connecting to saved SSID: %s\n", ssid.c_str());
     WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
     if (pass.length() > 0) {
       WiFi.begin(ssid.c_str(), pass.c_str());
     } else {
@@ -137,10 +138,12 @@ void TaskNetwork(void* pvParameters) {
       continue;
     }
 
-    static bool lastReportedWifiState = false;
+    static int lastReportedWifiState = -1;
+    static unsigned long lastWifiHeartbeat = 0;
     bool currentWifiState = (WiFi.status() == WL_CONNECTED);
-    if (currentWifiState != lastReportedWifiState) {
-      lastReportedWifiState = currentWifiState;
+    if ((int)currentWifiState != lastReportedWifiState || (millis() - lastWifiHeartbeat > 3000)) {
+      lastReportedWifiState = (int)currentWifiState;
+      lastWifiHeartbeat = millis();
       if (currentWifiState) {
         String payload = "{\"connected\":true,\"ssid\":\"" + ssid + "\"}";
         sendCommandToNodeA("ui", "wifi_status", -1, payload);
@@ -156,10 +159,13 @@ void TaskNetwork(void* pvParameters) {
           startProvisioning();
         }
       } else {
-        // Saved credentials exist: retry periodically without falling back to BLE mode
-        if (millis() - lastWifiAttempt > 10000) {
-          Serial.printf("[WiFi] Reconnecting to %s...\n", ssid.c_str());
+        // Saved credentials exist: active search & retry periodically without falling back to BLE mode
+        if (millis() - lastWifiAttempt > 5000) {
+          Serial.printf("[WiFi] Active search & reconnecting to %s...\n", ssid.c_str());
           WiFi.disconnect();
+          WiFi.mode(WIFI_STA);
+          WiFi.setAutoReconnect(true);
+          vTaskDelay(pdMS_TO_TICKS(50));
           if (pass.length() > 0) {
             WiFi.begin(ssid.c_str(), pass.c_str());
           } else {

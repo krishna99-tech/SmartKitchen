@@ -43,7 +43,8 @@ ConsumptionEvent currentConsumptionDisplay = {0, "Material", 0.0f, 0.0f, 0};
 bool awaitingConsumptionConfirm[NUM_SCALES] = {false};
 unsigned long consumptionConfirmTimestamp[NUM_SCALES] = {0};
 
-UIState currentUIState = UI_NORMAL;
+UIState currentUIState = UI_CLOUD_SYNC;
+bool isCloudSynced = false;
 unsigned long uiStateTimeout = 0;
 char provisionedSSID[34] = "";
 
