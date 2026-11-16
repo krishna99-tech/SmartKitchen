@@ -806,6 +806,9 @@ void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float re
   ev.timestampMs = millis();
 
   if (consumptionQueue != NULL) {
+    // Flush any stale/duplicate consumption events so only the latest valid event is queued
+    ConsumptionEvent dummy;
+    while (xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {}
     xQueueSend(consumptionQueue, &ev, 0); // Non-blocking send
   }
 }
@@ -832,6 +835,7 @@ void TaskDisplay(void* pvParameters) {
 
   // ── "Last drawn" state — used to detect changes and skip redundant redraws ──
   static UIState     lastUI      = (UIState)-1;   // -1 → force first draw
+  static UIState     lastDrawnUI = (UIState)-1;
   static wl_status_t lastWifi    = (wl_status_t)255;
   static float       oldWeights[6] = {-1,-1,-1,-1,-1,-1};
   static char        oldTime[10]   = "";
@@ -961,6 +965,10 @@ void TaskDisplay(void* pvParameters) {
     if (ui == UI_NORMAL && paired && tared) {
       ConsumptionEvent cEvt;
       if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &cEvt, 0) == pdPASS) {
+        // Flush any trailing duplicates so only one preview screen is shown
+        ConsumptionEvent dummy;
+        while (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {}
+
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         currentConsumptionDisplay = cEvt;
         currentUIState = UI_CONSUMPTION;
@@ -977,26 +985,17 @@ void TaskDisplay(void* pvParameters) {
     // Revert or chain timed states when timer expires
     if (uiTimeout > 0 && millis() > uiTimeout) {
       if (ui == UI_CONSUMPTION) {
-        // Check if another consumption event is queued
-        ConsumptionEvent nextEvt;
-        if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &nextEvt, 0) == pdPASS) {
-          xSemaphoreTake(stateMutex, portMAX_DELAY);
-          currentConsumptionDisplay = nextEvt;
-          uiStateTimeout = millis() + 3000UL;
-          lastActivityTime = millis();
-          forceRedraw = true;
-          xSemaphoreGive(stateMutex);
-          uiTimeout = uiStateTimeout;
-        } else {
-          // No more consumption events: smoothly return to normal main screen
-          xSemaphoreTake(stateMutex, portMAX_DELAY);
-          currentUIState = UI_NORMAL;
-          uiStateTimeout = 0;
-          forceRedraw = true;
-          xSemaphoreGive(stateMutex);
-          ui = UI_NORMAL;
-          uiTimeout = 0;
-        }
+        // Ensure queue is empty, then return directly to normal main screen
+        ConsumptionEvent dummy;
+        while (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {}
+
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        currentUIState = UI_NORMAL;
+        uiStateTimeout = 0;
+        forceRedraw = true;
+        xSemaphoreGive(stateMutex);
+        ui = UI_NORMAL;
+        uiTimeout = 0;
       } else if (ui == UI_INVENTORY_ALERT || ui == UI_APP_ALERT) {
         // Check if another alert is queued
         AlertItem queuedAlert;
@@ -1085,7 +1084,8 @@ void TaskDisplay(void* pvParameters) {
       if (uiChanged) drawCalibrationDone(calibratingScaleIndex, calibration_factors[calibratingScaleIndex]);
 
     } else if (ui == UI_CONSUMPTION) {
-      if (uiChanged) {
+      if (lastDrawnUI != UI_CONSUMPTION) {
+        lastDrawnUI = UI_CONSUMPTION;
         ConsumptionEvent disp;
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         disp = currentConsumptionDisplay;
@@ -1094,6 +1094,7 @@ void TaskDisplay(void* pvParameters) {
       }
 
     } else if (ui == UI_WIFI_CONFIRMED) {
+      lastDrawnUI = ui;
       if (uiChanged) {
         char sName[34];
         xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -1110,6 +1111,7 @@ void TaskDisplay(void* pvParameters) {
 
     } else {
       // UI_NORMAL — pick the appropriate normal screen
+      lastDrawnUI = ui;
       if (!paired) {
         if (uiChanged) drawPairingMode();
 
@@ -1172,9 +1174,9 @@ void TaskDisplay(void* pvParameters) {
       }
     }
 
-    // ── Wi-Fi icon (only redrawn when status changes or on redraw) ──
+    // ── Wi-Fi icon (only redrawn when status changes or on redraw, and only when on normal dashboard) ──
     static int lastDrawnWifi = -1;
-    if ((int)isWifiConnected != lastDrawnWifi || uiChanged || forceRedraw) {
+    if (ui == UI_NORMAL && ((int)isWifiConnected != lastDrawnWifi || uiChanged || forceRedraw)) {
       lastDrawnWifi = (int)isWifiConnected;
       drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
     }

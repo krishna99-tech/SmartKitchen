@@ -661,14 +661,16 @@ void TaskCommsA(void *pvParameters) {
                   lastActivityTime = millis();
                 }
 
-                // Check if this update corresponds to a verified consumption event from the Cloud
+                // Check if this update corresponds to a verified new consumption event from the Cloud
                 bool triggerPreview = false;
+                bool isNewConsumption = mqttDoc["isNewConsumption"] | false;
+                float consumedDelta = mqttDoc["consumedDelta"] | 0.0f;
                 float currentRemaining = (targetIdx >= 0) ? currentWeight[targetIdx] : 0.0f;
 
                 if (targetIdx >= 0 && awaitingConsumptionConfirm[targetIdx]) {
                   // Awaiting confirmation within valid window (15s)
                   if (millis() - consumptionConfirmTimestamp[targetIdx] < 15000) {
-                    if (incomingConsumed > 0.0f) {
+                    if (isNewConsumption && consumedDelta >= 1.0f) {
                       triggerPreview = true;
                     }
                   }
@@ -678,12 +680,12 @@ void TaskCommsA(void *pvParameters) {
                 forceRedraw = true;
                 xSemaphoreGive(stateMutex);
 
-                // Trigger dedicated preview screen with 100% authoritative Cloud calculation
+                // Trigger dedicated preview screen strictly for new verified consumption events
                 if (triggerPreview && targetIdx >= 0) {
                   const char* displayName = (matName.length() > 0) ? matName.c_str() : materialNames[targetIdx];
-                  queueConsumption(targetIdx, displayName, incomingConsumed, currentRemaining);
+                  queueConsumption(targetIdx, displayName, consumedDelta, currentRemaining);
                   Serial.printf("[CommsA] Cloud consumption confirmed for scale %d: %.1fg consumed, %.1fg remaining\n",
-                                targetIdx, incomingConsumed, currentRemaining);
+                                targetIdx, consumedDelta, currentRemaining);
                 }
               }
             }
