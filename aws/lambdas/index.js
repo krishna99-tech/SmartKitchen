@@ -774,7 +774,9 @@ async function handleIotEvent(event) {
                 currentWeight: updatedInventory.currentWeight,
                 lastConsumedWeight: lastConsumedAmount,
                 lastConsumedDay: dayName,
-                lastConsumedTime: timeStr
+                lastConsumedTime: timeStr,
+                isNewConsumption: Boolean(isConsumption && amount >= 1.0),
+                consumedDelta: isConsumption ? amount : 0.0
             };
 
             await sendMqtt(`kitchen/${deviceId}/commands`, oledPayload);
