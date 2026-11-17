@@ -145,68 +145,104 @@ graph TD
 If you prefer visualizing in [Eraser.io](https://app.eraser.io/), copy and paste the following DSL syntax into an Eraser diagram:
 
 ```
-ESP32 Smart Scale [icon: cpu]
-AWS IoT Core [icon: aws-iot-core]
-AWS Cognito [icon: aws-cognito]
-AWS AppSync [icon: aws-appsync]
-AWS API Gateway [icon: aws-api-gateway]
-Amazon EventBridge [icon: aws-eventbridge]
-Amazon SES [icon: aws-ses]
-Firebase Cloud Messaging [icon: firebase]
-Flutter App [icon: smartphone]
+// --- Enterprise Tier Definitions ---
 
-AWS Serverless [icon: aws-lambda] {
-  Microservices {
-    UnifiedFunction (index.js) [icon: aws-lambda]
-    RemindersFunction (reminders.js) [icon: aws-lambda]
-    UserFunction (user.js) [icon: aws-lambda]
-    WebSocketFunction (ws.js) [icon: aws-lambda]
-  }
+Client & Consumer Tier [icon: smartphone, color: blue] {
+  Mobile App (Flutter) [icon: smartphone]
+  User Email Inbox [icon: mail]
 }
 
-DynamoDB Data Layer [icon: aws-dynamodb] {
-  Tables {
-    InventoryDB (KitchenOS_Inventory) [icon: aws-dynamodb]
-    ActivityDB (KitchenOS_Activity) [icon: aws-dynamodb]
-    DevicesDB (KitchenOS_Devices) [icon: aws-dynamodb]
-    ConnectionsDB (KitchenOS_Connections) [icon: aws-dynamodb]
-    FcmTokenDB (KitchenOS_FcmTokens) [icon: aws-dynamodb]
-    UserSettingsDB (KitchenOS_UserSettings) [icon: aws-dynamodb]
-    LogsDB (KitchenOS_Logs) [icon: aws-dynamodb]
-    ReportSchedulesDB (KitchenOS_ReportSchedules) [icon: aws-dynamodb]
-  }
+Edge Appliance Tier [icon: hard-drive, color: purple] {
+  IoT Edge Appliance [icon: cpu]
 }
 
-// Data Flow & Relationships
-ESP32 Smart Scale > AWS IoT Core: MQTT Telemetry & Fleet Provisioning
-AWS IoT Core > UnifiedFunction (index.js): Telemetry & Presence Rules Trigger
+Ingestion & Fleet Security [icon: aws-iot-core, color: orange] {
+  AWS IoT Core MQTT Broker [icon: aws-iot-core]
+  Fleet Provisioning Engine [icon: shield]
+  IoT Topic & Presence Rules [icon: refresh-cw]
+}
 
-Flutter App > AWS Cognito: User Authentication (SRP / JWT)
-AWS Cognito > AWS AppSync: Authorize GraphQL Requests
-Flutter App < > AWS AppSync: Queries, Mutations, Subscriptions
-AWS AppSync < > UnifiedFunction (index.js): Lambda Resolvers
-AWS AppSync > ActivityDB (KitchenOS_Activity): Direct VTL Queries (MaterialIndex)
+Identity & Access Management [icon: aws-cognito, color: red] {
+  Cognito User Pool [icon: aws-cognito]
+  RBAC Groups (Admins & Premium) [icon: users]
+}
 
-AWS API Gateway < > WebSocketFunction (ws.js): $connect / $disconnect / subscribe
-AWS API Gateway > UserFunction (user.js): REST User & Token Endpoints
-UnifiedFunction (index.js) > AWS API Gateway: PostToConnection (WebSocket Fan-Out)
+API & Gateway Layer [icon: aws-api-gateway, color: pink] {
+  AWS AppSync GraphQL API [icon: aws-appsync]
+  API Gateway WebSocket API [icon: aws-api-gateway]
+  API Gateway REST API [icon: globe]
+}
 
-UnifiedFunction (index.js) > InventoryDB: Read/Write Stock & Limits
-UnifiedFunction (index.js) > ActivityDB: Append Consumption / Refill Events
-UnifiedFunction (index.js) > ConnectionsDB: Query Active Clients (DeviceIdIndex)
-UnifiedFunction (index.js) > DevicesDB: Device Metadata & Pairing
-UnifiedFunction (index.js) > LogsDB: Telemetry Ingestion Audit Logs (TTL)
-UnifiedFunction (index.js) > RemindersFunction (reminders.js): Async Invoke (Event)
+Serverless Compute Layer [icon: aws-lambda, color: orange] {
+  UnifiedFunction (index.js) [icon: aws-lambda]
+  RemindersFunction (reminders.js) [icon: aws-lambda]
+  UserFunction (user.js) [icon: aws-lambda]
+  WebSocketFunction (ws.js) [icon: aws-lambda]
+}
 
-Amazon EventBridge > RemindersFunction (reminders.js): 6 Scheduled CRON Triggers
-RemindersFunction (reminders.js) > FcmTokenDB: Query Registered FCM Tokens
-RemindersFunction (reminders.js) > Firebase Cloud Messaging: Alert & Meal Push Notifications
-RemindersFunction (reminders.js) > Amazon SES: Daily CSV/PDF Reports Dispatch
-UnifiedFunction (index.js) > Amazon SES: Instant Email Alerts
+DynamoDB Data Layer [icon: aws-dynamodb, color: blue] {
+  InventoryDB (KitchenOS_Inventory) [icon: aws-dynamodb]
+  ActivityDB (KitchenOS_Activity) [icon: aws-dynamodb]
+  DevicesDB (KitchenOS_Devices) [icon: aws-dynamodb]
+  ConnectionsDB (KitchenOS_Connections) [icon: aws-dynamodb]
+  FcmTokenDB (KitchenOS_FcmTokens) [icon: aws-dynamodb]
+  UserSettingsDB (KitchenOS_UserSettings) [icon: aws-dynamodb]
+  LogsDB (KitchenOS_Logs) [icon: aws-dynamodb]
+  ReportSchedulesDB (KitchenOS_ReportSchedules) [icon: aws-dynamodb]
+}
 
-AWS API Gateway > Flutter App: Real-Time WebSockets
-Firebase Cloud Messaging > Flutter App: System Banner Notifications
-Amazon SES > Flutter App: Automated Email Summaries
+Automation & Notification Layer [icon: aws-eventbridge, color: green] {
+  EventBridge CRON (6 Schedules) [icon: calendar]
+  Firebase Cloud Messaging [icon: bell]
+  Amazon SES [icon: mail]
+}
+
+// --- Data Flows & Relationships ---
+
+// 1. Edge Ingestion & Control
+IoT Edge Appliance > Fleet Provisioning Engine: Zero-Touch Claim & Cert Issuance
+IoT Edge Appliance > AWS IoT Core MQTT Broker: mTLS Telemetry (kitchen/+/data)
+AWS IoT Core MQTT Broker > IoT Topic & Presence Rules: Route Ingestion & Lifecycle Events
+IoT Topic & Presence Rules > UnifiedFunction (index.js): Synchronous Event Invocation
+UnifiedFunction (index.js) > IoT Edge Appliance: Downstream Commands (Acoustic / Visual Latches)
+
+// 2. Authentication & Authorization
+Mobile App (Flutter) > Cognito User Pool: SRP Authentication & JWT Exchange
+Cognito User Pool > AWS AppSync GraphQL API: Authorize Scoped GraphQL Requests
+
+// 3. API Ingress & Processing
+Mobile App (Flutter) < > AWS AppSync GraphQL API: Queries, Mutations, Subscriptions
+AWS AppSync GraphQL API < > UnifiedFunction (index.js): Lambda Resolvers (Business Logic)
+AWS AppSync GraphQL API > ActivityDB (KitchenOS_Activity): Direct VTL Queries (MaterialIndex)
+
+Mobile App (Flutter) < > API Gateway WebSocket API: Persistent Bi-Directional Stream
+API Gateway WebSocket API < > WebSocketFunction (ws.js): Manage $connect / $disconnect / subscribe
+Mobile App (Flutter) > API Gateway REST API: Register FCM Tokens & User Settings
+API Gateway REST API > UserFunction (user.js): Process Settings & Profile Updates
+
+// 4. Persistence & Event Orchestration
+UnifiedFunction (index.js) > InventoryDB (KitchenOS_Inventory): Atomic Stock & Threshold Commits
+UnifiedFunction (index.js) > ActivityDB (KitchenOS_Activity): Append Consumption / Refill Events
+UnifiedFunction (index.js) > DevicesDB (KitchenOS_Devices): Device Registry & Status
+UnifiedFunction (index.js) > ConnectionsDB (KitchenOS_Connections): Query Active Sessions (DeviceIdIndex)
+UnifiedFunction (index.js) > LogsDB (KitchenOS_Logs): Diagnostic Audit Logging (TTL)
+UnifiedFunction (index.js) > API Gateway WebSocket API: PostToConnection (<100ms Push Fan-Out)
+UnifiedFunction (index.js) > RemindersFunction (reminders.js): Async Event Invoke (Threshold Alerts)
+UnifiedFunction (index.js) > Amazon SES: Urgent Threshold Email Alerts
+
+UserFunction (user.js) > UserSettingsDB (KitchenOS_UserSettings): Persist Preferences
+UserFunction (user.js) > FcmTokenDB (KitchenOS_FcmTokens): Store Push Tokens
+WebSocketFunction (ws.js) > ConnectionsDB (KitchenOS_Connections): Register / Deregister Sessions
+
+// 5. Scheduled Automation & Client Delivery
+EventBridge CRON (6 Schedules) > RemindersFunction (reminders.js): 6 Temporal Triggers (Meals, Expiry, Reports)
+RemindersFunction (reminders.js) > FcmTokenDB (KitchenOS_FcmTokens): Fetch Device Push Tokens
+RemindersFunction (reminders.js) > Firebase Cloud Messaging: Dispatch Push Notifications
+Firebase Cloud Messaging > Mobile App (Flutter): Background Push Banners
+API Gateway WebSocket API > Mobile App (Flutter): Real-Time Inventory Updates
+
+RemindersFunction (reminders.js) > Amazon SES: Automated Daily CSV / Weekly PDF Generation
+Amazon SES > User Email Inbox: Deliver Scheduled Consumption Reports
 ```
 
 ---
