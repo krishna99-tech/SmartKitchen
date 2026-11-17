@@ -11,16 +11,19 @@
 
 void TaskButton(void* pvParameters) {
   pinMode(RESET_BTN_PIN, INPUT_PULLUP);
-  pinMode(PIR_PIN, INPUT);
+  pinMode(PIR_PIN, INPUT_PULLDOWN); // Internal pull-down for clean 0V baseline on AM312
   
   unsigned long pressTime = 0;
   bool isPressed = false;
 
-  // --- PIR Sensor Variables ---
+  // --- AM312 PIR Sensor Hardware Timing & Debounce ---
   // Note: isKitchenOccupied is defined globally in State.h/.cpp
   isKitchenOccupied = false;
   unsigned long lastMotionTime = 0;
-    const unsigned long KITCHEN_EMPTY_TIMEOUT_MS = 60000; // 1 minute (60 seconds)
+  const unsigned long KITCHEN_EMPTY_TIMEOUT_MS = 60000UL; // 1 minute vacancy timer
+  const unsigned long PIR_WARMUP_MS = 15000UL;            // 15s AM312 thermal stabilization window on boot
+  const unsigned long bootTime = millis();
+  int consecutiveMotionSamples = 0; // Software glitch filter against Wi-Fi RF burst spikes
 
   while (true) {
     // ==========================================
@@ -60,16 +63,29 @@ void TaskButton(void* pvParameters) {
     }
 
     // ==========================================
-    // 2. PIR Sensor Logic (New)
+    // 2. AM312 PIR Sensor Logic with RF Filter & Boot Grace Period
     // ==========================================
-    bool currentMotion = (digitalRead(PIR_PIN) == HIGH);
+    bool rawMotion = (digitalRead(PIR_PIN) == HIGH);
+    bool sensorWarmedUp = (millis() - bootTime > PIR_WARMUP_MS);
 
-    if (currentMotion) {
+    // Multi-sample glitch filter: require 2 consecutive HIGH readings (200ms)
+    // Real human motion on AM312 latches HIGH for ~2300ms, while Wi-Fi RF spikes last < 50ms
+    if (rawMotion && sensorWarmedUp) {
+      if (consecutiveMotionSamples < 2) {
+        consecutiveMotionSamples++;
+      }
+    } else {
+      consecutiveMotionSamples = 0;
+    }
+
+    bool verifiedMotion = (consecutiveMotionSamples >= 2);
+
+    if (verifiedMotion) {
       lastMotionTime = millis();
       
       if (!isKitchenOccupied) {
         isKitchenOccupied = true;
-        Serial.println("[PIR] Motion Detected - Kitchen Occupied!");
+        Serial.println("[PIR] Verified Motion Detected - Kitchen Occupied!");
 
         // Notify Node A: Gate presence semaphore ON & wake display once on initial arrival
         sendCommandToNodeA("presence", "occupied", -1, "");
@@ -82,7 +98,7 @@ void TaskButton(void* pvParameters) {
         enqueueMqttPublish(topic, payload.c_str());
       }
     } else {
-      // If motion stopped, check if our 1 minute timer expired
+      // If motion stopped, check if our vacancy timer expired (only if sensor is warmed up)
       if (isKitchenOccupied && (millis() - lastMotionTime > KITCHEN_EMPTY_TIMEOUT_MS)) {
         isKitchenOccupied = false;
         Serial.println("[PIR] No motion for 1 min - Kitchen Empty.");

@@ -11,7 +11,7 @@
 void setup() {
   Serial.begin(115200);
   buzzerInit();
-  pinMode(PIR_PIN, INPUT); // Initialize PIR Sensor
+  pinMode(PIR_PIN, INPUT_PULLDOWN); // Initialize AM312 PIR Sensor with pull-down
   Serial.println("KitchenOS Node B (Network & Gateway) Booting...");
 
   // Generate reliable unique DEVICE_ID from hardware MAC
