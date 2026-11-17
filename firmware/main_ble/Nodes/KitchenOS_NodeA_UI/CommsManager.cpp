@@ -677,7 +677,8 @@ void TaskCommsA(void *pvParameters) {
                   awaitingConsumptionConfirm[targetIdx] = false;
                 }
 
-                forceRedraw = true;
+                // Do NOT set forceRedraw = true here! 
+                // Any updated weights/times will trigger a smooth partial redraw in TaskDisplay without fillScreen blinking.
                 xSemaphoreGive(stateMutex);
 
                 // Trigger dedicated preview screen strictly for new verified consumption events
