@@ -1,4 +1,4 @@
-# KitchenOS: Enterprise Real-Time Smart Kitchen
+# Smart Kitchen and Inventory Management Platform
 
 <p align="left">
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" /></a>
@@ -13,7 +13,6 @@
   <a href="https://www.freertos.org/"><img src="https://img.shields.io/badge/FreeRTOS-00A98F?style=for-the-badge&logo=freertos&logoColor=white" alt="FreeRTOS" /></a>
   <a href="https://firebase.google.com/docs/cloud-messaging"><img src="https://img.shields.io/badge/Firebase%20FCM-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase" /></a>
   <a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api.html"><img src="https://img.shields.io/badge/WebSockets-010101?style=for-the-badge&logo=socketdotio&logoColor=white" alt="WebSockets" /></a>
-  <a href="https://pub.dev/packages/flutter_blue_plus"><img src="https://img.shields.io/badge/Bluetooth%20LE-0082FC?style=for-the-badge&logo=bluetooth&logoColor=white" alt="Bluetooth LE" /></a>
 </p>
 
 KitchenOS is a fully serverless, real-time smart kitchen ecosystem. It consists of custom modular ESP32 IoT hardware (multi-scale smart shelving), a resilient AWS serverless cloud backend, and a high-performance Flutter mobile application.
@@ -31,32 +30,19 @@ KitchenOS is built on an enterprise-grade, event-driven serverless architecture 
 ```mermaid
 graph TD
     %% Hardware Layer
-    subgraph Edge_Hardware ["Edge Hardware (Dual ESP32)"]
-        NodeA["Node A: Scales & UI<br/>(HX711 24-bit ADCs + ILI9341 Display)"]
-        NodeB["Node B: Gateway<br/>(PIR Motion + Wi-Fi/mTLS + Passive Buzzer)"]
-        NodeA <-->|"Serial2 UART (115200)"| NodeB
+    subgraph Hardware_Layer ["Hardware Layer"]
+        Hardware["Smart Kitchen Hardware"]
     end
 
-    %% Ingestion & Provisioning Layer
-    subgraph AWS_IoT_Core ["AWS IoT Core"]
-        MQTTBroker["AWS IoT MQTT Broker (Port 8883)"]
-        FleetProv["AWS IoT Fleet Provisioning<br/>(Claim Cert -> Template -> Permanent Cert)"]
-        IoTRule["KitchenOS_Telemetry_Rule<br/>(kitchen/+/data)"]
-        PresenceRule["KitchenOS_Presence_Rule<br/>($aws/events/presence/+/+)"]
-
-        NodeB -->|"Fleet Claim & Provision"| FleetProv
-        NodeB -->|"Publish Telemetry"| MQTTBroker
-        MQTTBroker --> IoTRule
-        MQTTBroker --> PresenceRule
+    %% Ingestion Layer
+    subgraph Ingestion_Layer ["Ingestion Layer"]
+        IoTCore["AWS IoT Core"]
+        Hardware -->|"mTLS MQTT Telemetry"| IoTCore
     end
 
     %% Authentication Layer
-    subgraph Auth_Layer ["Authentication (Amazon Cognito)"]
-        UserPool["KitchenOS_Users<br/>(User Pool with Email Verification)"]
-        AppClient["KitchenOS_Flutter_App<br/>(SRP & Password Auth)"]
-        Groups["User Groups:<br/>Admins & Premium"]
-        UserPool --- AppClient
-        UserPool --- Groups
+    subgraph Auth_Layer ["Authentication Layer"]
+        Cognito["Amazon Cognito"]
     end
 
     %% Serverless Compute Layer
@@ -66,57 +52,35 @@ graph TD
         UserLambda["KitchenOSUserFunction<br/>(user.js: REST Settings & FCM Tokens)"]
         WSLambda["KitchenOSWebSocketFunction<br/>(ws.js: $connect / $disconnect / subscribe)"]
 
-        IoTRule -->|"Trigger"| UnifiedLambda
-        PresenceRule -->|"Trigger"| UnifiedLambda
+        IoTCore -->|"Trigger"| UnifiedLambda
     end
 
     %% API Layer
     subgraph API_Layer ["API & Interface Layer"]
         AppSyncAPI["AWS AppSync GraphQL API<br/>(Cognito User Pool Auth)"]
-        RESTAPI["Amazon API Gateway REST API<br/>(/kitchenos/v1/)"]
-        WSAPI["Amazon API Gateway WebSocket API<br/>(production stage)"]
+        APIGateway["Amazon API Gateway"]
 
         UnifiedLambda <-->|"Data Source & Direct Resolvers"| AppSyncAPI
-        RESTAPI --> UserLambda
-        RESTAPI --> UnifiedLambda
-        WSAPI <--> WSLambda
-        UnifiedLambda -->|"ManageConnections (PostToConnection)"| WSAPI
+        APIGateway --> UserLambda
+        APIGateway --> UnifiedLambda
+        APIGateway <--> WSLambda
+        UnifiedLambda -->|"ManageConnections (PostToConnection)"| APIGateway
     end
 
     %% Database Layer
-    subgraph DynamoDB ["Amazon DynamoDB (On-Demand PAY_PER_REQUEST)"]
-        InvDB[("KitchenOS_Inventory<br/>(PK: deviceId, SK: material)")]
-        ActDB[("KitchenOS_Activity<br/>(PK: deviceId, SK: timestamp)<br/>[GSI: MaterialIndex]")]
-        DevDB[("KitchenOS_Devices<br/>(PK: deviceId)<br/>[GSI: OwnerIndex]")]
-        ConnDB[("KitchenOS_Connections<br/>(PK: connectionId)<br/>[GSI: DeviceIdIndex]")]
-        TokenDB[("KitchenOS_FcmTokens<br/>(PK: userId)")]
-        SettingsDB[("KitchenOS_UserSettings<br/>(PK: userId)")]
-        LogsDB[("KitchenOS_Logs<br/>(PK: deviceId, SK: timestamp)<br/>[TTL: ttl]")]
-        SchedDB[("KitchenOS_ReportSchedules<br/>(PK: scheduleId)")]
+    subgraph Database_Layer ["Database Layer"]
+        DynamoDB[("Amazon DynamoDB")]
 
-        UnifiedLambda --> InvDB
-        UnifiedLambda --> ActDB
-        UnifiedLambda --> DevDB
-        UnifiedLambda --> ConnDB
-        UnifiedLambda --> LogsDB
-        UnifiedLambda --> SchedDB
-        AppSyncAPI -->|"Direct VTL Query"| ActDB
-
-        UserLambda --> SettingsDB
-        UserLambda --> TokenDB
-        WSLambda --> ConnDB
-
-        RemindersLambda --> TokenDB
-        RemindersLambda --> DevDB
-        RemindersLambda --> InvDB
-        RemindersLambda --> ActDB
-        RemindersLambda --> SettingsDB
-        RemindersLambda --> SchedDB
+        UnifiedLambda <--> DynamoDB
+        AppSyncAPI -->|"Direct VTL Query"| DynamoDB
+        UserLambda <--> DynamoDB
+        WSLambda <--> DynamoDB
+        RemindersLambda <--> DynamoDB
     end
 
     %% Notification & Automation Layer
     subgraph Notification_Layer ["Notifications & Scheduled Automation"]
-        EventBridge{{"Amazon EventBridge CRON<br/>• Morning (01:30 UTC / 07:00 IST)<br/>• Afternoon (06:30 UTC / 12:00 IST)<br/>• Dinner (14:00 UTC / 19:30 IST)<br/>• Freshness Check (10:00 UTC / 15:30 IST)<br/>• Weekly Review (18:00 UTC Sun / 23:30 IST)<br/>• Daily Report (18:30 UTC / 00:00 IST)"}}
+        EventBridge{{"Amazon EventBridge"}}
         FCM["Firebase Cloud Messaging (FCM)<br/>(Admin SDK)"]
         SES["Amazon SES (us-east-1)<br/>(Daily Reports & Email Alerts)"]
 
@@ -131,10 +95,10 @@ graph TD
     subgraph Client_Layer ["Client Application"]
         FlutterApp["Flutter Mobile App (iOS / Android)"]
 
-        FlutterApp <-->|"Auth (SRP / OAuth)"| UserPool
+        FlutterApp <-->|"Auth (SRP / OAuth)"| Cognito
         FlutterApp <-->|"GraphQL Queries / Mutations / Subs"| AppSyncAPI
-        FlutterApp <-->|"Live WebSocket Channel"| WSAPI
-        FlutterApp -->|"Register FCM Token / Profile"| RESTAPI
+        FlutterApp <-->|"Live WebSocket Channel"| APIGateway
+        FlutterApp -->|"Register FCM Token / Profile"| APIGateway
         FCM -->|"Background Push Banners"| FlutterApp
         SES -->|"Scheduled PDF/CSV Reports"| UserEmail["User Email Inbox"]
     end
