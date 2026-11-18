@@ -24,105 +24,48 @@ The platform tracks inventory and ingredient consumption in real-time, provides 
 
 ---
 
-## 🏗 Architecture Overview
+## 🏗 System Architecture & How It Works
 
-KitchenOS is built on an enterprise-grade, event-driven serverless architecture designed to process IoT telemetry, execute cloud brain decision logic, and broadcast UI updates in under 100 milliseconds.
+The platform operates on a reactive, event-driven loop: **Sense & Display** (Physical Shelf) ➔ **Process & Store** (AWS Cloud) ➔ **Sync & Notify** (Mobile App).
 
 ```mermaid
-flowchart TD
-    %% Edge Appliance Tier
-    subgraph Edge ["Smart Kitchen Edge Appliance"]
-        Sensors["Multi-Scale Load Sensors & Local Display"]
-        Gateway["Microcontroller & Gateway"]
-        Sensors <-->|"Local Serial Link"| Gateway
-    end
+flowchart LR
+    A["🍳 Smart Shelf Appliance<br/>- Real-time weight sensing<br/>- 1.0g scooping detection<br/>- Local display & audio"]
+    B["☁️ AWS Serverless Cloud<br/>- Sub-100ms processing<br/>- Inventory & history storage<br/>- Automated email & meal alerts"]
+    C["📱 Mobile App & User<br/>- Live pantry inventory<br/>- Low-stock push alerts<br/>- Auto shopping lists"]
 
-    %% AWS Cloud Platform Tier
-    subgraph Cloud ["AWS Cloud Platform (Serverless)"]
-        Ingress["IoT & API Ingestion"]
-        ComputeEngine["Backend Processing & Business Logic"]
-        Database[("Inventory & Activity Storage")]
-        NotificationEngine["Alerts & Automated Reports Service"]
-
-        Ingress --> ComputeEngine
-        ComputeEngine <--> Database
-        ComputeEngine --> NotificationEngine
-        ComputeEngine -.->|"Command Feedback"| Gateway
-    end
-
-    %% Client Layer
-    subgraph Client ["Client & User Layer"]
-        MobileApp["Mobile App (iOS / Android)"]
-        UserEmail["User Email Inbox"]
-    end
-
-    %% High-Level Interactions
-    Gateway -->|"Telemetry & Weight Changes"| Ingress
-    ComputeEngine -->|"Real-Time Push Updates"| MobileApp
-    MobileApp <-->|"User Management & Remote Controls"| Ingress
-    NotificationEngine -->|"Push Notifications"| MobileApp
-    NotificationEngine -->|"Scheduled PDF/CSV Reports"| UserEmail
+    A -->|"Secure Wi-Fi Telemetry"| B
+    B -->|"Instant Push Sync"| C
 ```
 
-### Eraser.io Diagram Source
+### 🔄 How It Works in 4 Steps
 
-If you prefer visualizing in [Eraser.io](https://app.eraser.io/), copy and paste the following simplified DSL syntax:
-
-```
-// --- High-Level Architecture ---
-
-Client & User Layer [icon: smartphone, color: blue] {
-  Mobile App [icon: smartphone]
-  User Email Inbox [icon: mail]
-}
-
-Smart Edge Appliance [icon: hard-drive, color: purple] {
-  Multi-Scale Sensors & Display [icon: cpu]
-  Gateway Controller [icon: server]
-}
-
-AWS Cloud Platform [icon: cloud, color: orange] {
-  IoT & API Ingestion [icon: aws-iot-core]
-  Backend Processing & Logic [icon: aws-lambda]
-  Inventory & Activity Storage [icon: aws-dynamodb]
-  Alerts & Reports Service [icon: bell]
-}
-
-// --- High-Level Flows ---
-Multi-Scale Sensors & Display < > Gateway Controller: Local Sensor Link
-Gateway Controller > IoT & API Ingestion: Real-Time Telemetry
-IoT & API Ingestion > Backend Processing & Logic: Event Ingestion
-Backend Processing & Logic < > Inventory & Activity Storage: Read / Write State
-Backend Processing & Logic > Alerts & Reports Service: Trigger Alerts & Reports
-Backend Processing & Logic > Gateway Controller: Downstream Commands
-
-Mobile App < > IoT & API Ingestion: User Auth & Remote Controls
-Backend Processing & Logic > Mobile App: Sub-Second Live Updates
-Alerts & Reports Service > Mobile App: System Push Notifications
-Alerts & Reports Service > User Email Inbox: Scheduled Daily / Weekly Reports
-```
+1. **Physical Action:** A chef lifts a jar or scoops $\ge 1.0\text{g}$ of an ingredient (salt, sugar, spices, flour).
+2. **Instant Edge Feedback:** The shelf's local color display immediately splashes the grams consumed and remaining stock for 3 seconds with zero screen flickering.
+3. **Sub-Second Cloud Processing:** The appliance streams the weight delta to the AWS cloud over encrypted MQTT. The serverless backend calculates net consumption, updates inventory balances, and logs historical activity in $<100\text{ms}$.
+4. **Live Mobile Sync & Smart Alerts:** 
+   - **Active Apps:** Connected mobile dashboards update live via WebSockets—no pulling down to refresh.
+   - **Low Stock:** If an ingredient dips below its safety threshold, an instant push notification is dispatched.
+   - **Scheduled Intelligence:** Automated schedules send daily inventory CSV logs, weekly nutrition summaries, and meal prep reminders.
 
 ---
 
-## 🛠️ Technology Stack & Tools
+### 🧩 The Three Core Pillars
 
-KitchenOS is composed of three interconnected layers: **Embedded Edge Firmware**, **AWS Serverless Cloud**, and a **Flutter Cross-Platform Mobile Client**.
-
-### Architecture at a Glance
-
-| Layer | Primary Technologies | Key Capabilities |
+| System Pillar | Operational Role | Key Capabilities |
 | :--- | :--- | :--- |
-| **Mobile Client** | [Flutter](https://flutter.dev) • [Dart](https://dart.dev) • [AWS Amplify](https://docs.amplify.aws/flutter/) • [Provider](https://pub.dev/packages/provider) | Real-time state updates, BLE provisioning, QR pairing, GraphQL queries/mutations, live charting |
-| **Cloud Backend** | [AWS SAM](https://aws.amazon.com/serverless/sam/) • [AWS Lambda](https://aws.amazon.com/lambda/) • [Amazon DynamoDB](https://aws.amazon.com/dynamodb/) • [AWS AppSync](https://aws.amazon.com/appsync/) • [Amazon Cognito](https://aws.amazon.com/cognito/) | Sub-100ms event processing, GraphQL API, WebSocket fan-out, CRON notifications, SES reporting |
-| **IoT & Ingestion** | [AWS IoT Core](https://aws.amazon.com/iot-core/) • [AWS IoT Fleet Provisioning](https://docs.aws.amazon.com/iot/latest/developerguide/provision-wo-cert.html) • [Amazon SES](https://aws.amazon.com/ses/) • [FCM](https://firebase.google.com/docs/cloud-messaging) | Mutual-TLS MQTT broker, device claims, presence tracking, automated email reports, background push notifications |
-| **Edge Hardware** | [ESP32](https://www.espressif.com/en/products/socs/esp32) • [FreeRTOS](https://www.freertos.org/) • [Arduino Core](https://github.com/espressif/arduino-esp32) • [HX711](https://github.com/bogde/HX711) • [ILI9341](https://github.com/adafruit/Adafruit_ILI9341) | Dual-ESP32 architecture (Node A UI + Node B Net), in-place scooping detection (1.0g threshold), BLE GATT provisioning, mTLS encryption |
+| **1. Smart Edge Appliance** | Sensing & Local UI | Multi-scale load cells, 1.0g in-place scooping detection, local color screen, BLE Wi-Fi provisioning, and hardware buzzer alerts. |
+| **2. AWS Serverless Cloud** | Brain, Storage & API | Managed MQTT broker, event-driven Lambda microservices, single-digit ms DynamoDB storage, GraphQL API, and automated email reporting. |
+| **3. Mobile Application** | User Control & Analytics | Cross-platform Flutter app (iOS & Android) with live WebSocket streaming, pantry management, consumption charts, and QR device pairing. |
 
 ---
 
-### Comprehensive Tooling & Framework Matrix
+<details>
+<summary><b>🛠️ Click to Expand: Deep-Dive Technical Specifications & AWS Schemas</b></summary>
+
+### Detailed Tooling & Infrastructure Matrix
 
 #### ☁️ Serverless Cloud Backend (AWS)
-
 *Defined in [`aws/template.yaml`](aws/template.yaml), [`aws/package.json`](aws/package.json), and [`aws/schema.graphql`](aws/schema.graphql)*
 
 * **Infrastructure as Code (IaC) & Deployment**:
@@ -169,29 +112,19 @@ KitchenOS is composed of three interconnected layers: **Embedded Edge Firmware**
     * `KitchenOS_Telemetry_Rule`: Evaluates `SELECT * FROM 'kitchen/+/data'` and invokes `KitchenOSUnifiedFunction`.
     * `KitchenOS_Presence_Rule`: Evaluates `SELECT clientId() as deviceId, eventType FROM '$aws/events/presence/+/+'` to track device online/offline lifecycle in real time.
   * [AWS IoT Fleet Provisioning](https://docs.aws.amazon.com/iot/latest/developerguide/provision-wo-cert.html): Zero-touch onboarding using claim certificates (`KitchenOS_Claim_Policy`), provisioning templates (`KitchenOSProvisioningTemplate`), and device certificate policies (`KitchenOS_Device_Policy` / `SmartScaleDevicePolicy`).
-* **SDKs & Libraries**:
-  * [AWS SDK for JavaScript v3](https://github.com/aws/aws-sdk-js-v3) (`@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `@aws-sdk/client-apigatewaymanagementapi`, `@aws-sdk/client-iot`, `@aws-sdk/client-iot-data-plane`, `@aws-sdk/client-lambda`, `@aws-sdk/client-ses`).
-  * [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup) (`firebase-admin`) - High-priority push alerts and data messages.
-  * [PDFKit](https://pdfkit.org/) - Programmatic vector PDF generation for automated weekly consumption and nutrition reports.
 
----
-
-#### ⚡ Embedded Edge Hardware & Firmware (Dual ESP32)
-
+#### ⚡ Embedded Edge Hardware & Firmware
 *Defined in [`firmware/main_ble/Nodes/`](firmware/main_ble/Nodes)*
 
 * **Dual-Microcontroller Architecture**:
   * **Node A (`KitchenOS_NodeA_UI`)**: Dedicated user interface and load cell controller running FreeRTOS. Manages 6-channel HX711 ADCs, 5-point median noise filtering, 1.0g universal in-place scooping detection, sub-1g micro-drift slew absorption, and the 2.8" ILI9341 SPI color display with anti-flicker screen latches.
-  * **Node B (`KitchenOS_NodeB_Net`)**: Dedicated networking, security, and peripheral gateway running FreeRTOS. Manages PIR motion detection, BLE provisioning, hardware PWM passive buzzer patterns, Wi-Fi reconnection, and AWS IoT Core MQTT mTLS communication over TLS port 8883.
+  * **Node B (`KitchenOS_NodeB_Net`)**: Dedicated networking, security, and peripheral gateway running FreeRTOS. Manages AM312 PIR motion detection (15s boot grace, 200ms RF filter), BLE provisioning, hardware PWM passive buzzer patterns, Wi-Fi reconnection, and AWS IoT Core MQTT mTLS communication over TLS port 8883.
   * **Inter-ESP UART Link**: High-speed, non-blocking `Serial2` communication at 115,200 baud with defensive overflow ring guards and corrupted byte purging.
 * **Storage & Memory Management**:
   * Persistent EEPROM storage for pairing state (`isPaired`), calibration factors, and tare offsets, enabling instant boot to `UI_CLOUD_SYNC` without screen hijacking.
   * `PartitionScheme=huge_app` (3MB APP / 1MB SPIFFS) accommodating BLE, Wi-Fi, and AWS TLS encryption on Node B.
 
----
-
 #### 📱 Mobile Application (Flutter)
-
 *Defined in [`flutterapp/pubspec.yaml`](flutterapp/pubspec.yaml)*
 
 * **Core & Architecture**:
@@ -209,14 +142,8 @@ KitchenOS is composed of three interconnected layers: **Embedded Edge Firmware**
 * **Push Notifications**:
   * [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging) ([`firebase_core`](https://pub.dev/packages/firebase_core), [`firebase_messaging`](https://pub.dev/packages/firebase_messaging)) - OS-level background alerts and reminders.
   * [flutter_local_notifications](https://pub.dev/packages/flutter_local_notifications) - Foreground banners and rich notification dispatching.
-* **UI, Analytics & Theming**:
-  * [fl_chart](https://pub.dev/packages/fl_chart) - Interactive consumption graphs, telemetry analytics, and nutrition charts.
-  * [flex_color_scheme](https://pub.dev/packages/flex_color_scheme) & [google_fonts](https://pub.dev/packages/google_fonts) - Premium modern design tokens and dynamic typography.
-  * [flutter_animate](https://pub.dev/packages/flutter_animate) & [glassmorphism](https://pub.dev/packages/glassmorphism) - Micro-interactions and frosted-glass UI styling.
-  * [flutter_screenutil](https://pub.dev/packages/flutter_screenutil) - Responsive layout adaptation across screen sizes.
-* **Storage & Environment Security**:
-  * [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage) - Hardware-backed encrypted storage (Keychain / KeyStore).
-  * [shared_preferences](https://pub.dev/packages/shared_preferences) & [flutter_dotenv](https://pub.dev/packages/flutter_dotenv) - Local configuration persistence and environment secrets.
+
+</details>
 
 ---
 
