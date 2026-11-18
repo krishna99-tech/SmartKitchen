@@ -83,7 +83,7 @@ graph TD
     %% Notification & Automation Layer
     subgraph Notification_Layer ["Notifications & Scheduled Automation"]
         EventBridge{{"Amazon EventBridge"}}
-        FCM["Firebase Cloud Messaging (FCM)<br/>(Admin SDK)"]
+        FCM["Firebase Cloud Messaging (FCM)"]
         SES["Amazon SES (us-east-1)<br/>(Daily Reports & Email Alerts)"]
 
         UnifiedLambda -->|"Async Invoke (Event)"| RemindersLambda
