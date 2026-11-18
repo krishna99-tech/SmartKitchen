@@ -33,7 +33,7 @@ The platform operates on a reactive, event-driven loop: **Sense & Display** (Phy
 flowchart LR
     A["🍳 Smart Shelf Appliance<br/>- Real-time weight sensing<br/>- 1.0g scooping detection<br/>- Local display & audio"]
     B["☁️ AWS Serverless Cloud<br/>- Sub-100ms processing<br/>- Inventory & history storage<br/>- Automated email & meal alerts"]
-    C["📱 Mobile App & User<br/>- Live pantry inventory<br/>- Low-stock push alerts<br/>- Auto shopping lists"]
+    C["📱 Mobile App & User<br/>- Live pantry inventory<br/>- Low-stock push alerts"]
 
     A -->|"Secure Wi-Fi Telemetry"| B
     B -->|"Instant Push Sync"| C
