@@ -27,18 +27,6 @@ The platform tracks inventory and ingredient consumption in real-time, provides 
 
 The platform operates on a reactive, event-driven loop: **Sense & Display** (Physical Shelf) ➔ **Process & Store** (AWS Cloud) ➔ **Sync & Notify** (Mobile App).
 
-### High-Level System Flow
-
-```mermaid
-flowchart LR
-    A["🍳 Smart Shelf Appliance<br/>- Real-time weight sensing<br/>- 1.0g scooping detection<br/>- Local display & audio"]
-    B["☁️ AWS Serverless Cloud<br/>- Sub-100ms processing<br/>- Inventory & history storage<br/>- Automated email & meal alerts"]
-    C["📱 Mobile App & User<br/>- Live pantry inventory<br/>- Low-stock push alerts"]
-
-    A -->|"Secure Wi-Fi Telemetry"| B
-    B -->|"Instant Push Sync"| C
-```
-
 ### AWS Cloud Architecture
 
 ```mermaid
