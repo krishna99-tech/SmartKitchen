@@ -27,7 +27,12 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   
   String output;
   serializeJson(doc, output);
-  Serial2.println(output);
+  if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    Serial2.println(output);
+    xSemaphoreGive(commsMutex);
+  } else {
+    Serial2.println(output);
+  }
   Serial.println("[CommsA] Sent calibration status to Node B: " + output);
 }
 
@@ -94,7 +99,12 @@ static void sendMqttStatus(const char* statusStr) {
   
   String output;
   serializeJson(doc, output);
-  Serial2.println(output);
+  if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    Serial2.println(output);
+    xSemaphoreGive(commsMutex);
+  } else {
+    Serial2.println(output);
+  }
 }
 
 void TaskCommsA(void *pvParameters) {
@@ -113,8 +123,9 @@ void TaskCommsA(void *pvParameters) {
   Serial.println("[CommsA] Sent request_sync to Gateway");
 
   UpdateMessage msg;
-  static char incomingBuffer[1024];
+  static char incomingBuffer[2048];
   size_t incomingIdx = 0;
+  static bool overflowDrop = false;
   static unsigned long lastSyncRetryTime = 0;
 
   while (true) {
@@ -125,7 +136,12 @@ void TaskCommsA(void *pvParameters) {
       retryDoc["type"] = "request_sync";
       String retryOut;
       serializeJson(retryDoc, retryOut);
-      Serial2.println(retryOut);
+      if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        Serial2.println(retryOut);
+        xSemaphoreGive(commsMutex);
+      } else {
+        Serial2.println(retryOut);
+      }
       Serial.println("[CommsA] Retrying request_sync to Gateway...");
     }
 
@@ -133,9 +149,14 @@ void TaskCommsA(void *pvParameters) {
     while (Serial2.available()) {
       char c = Serial2.read();
       if (c == '\n') {
+        if (overflowDrop) {
+          overflowDrop = false;
+          incomingIdx = 0;
+          continue; // Safely discard the overflown line and reset for next packet
+        }
         incomingBuffer[incomingIdx] = '\0';
         // Process complete JSON message
-        StaticJsonDocument<1024> doc;
+        StaticJsonDocument<2048> doc;
         DeserializationError error = deserializeJson(doc, incomingBuffer);
         incomingIdx = 0; // Reset buffer
         if (!error) {
@@ -187,8 +208,11 @@ void TaskCommsA(void *pvParameters) {
               upMsg.isTare       = true;
               upMsg.isBootSync   = false;
               upMsg.seq          = nextSeq();
-              xQueueSend(eventQueue, &upMsg, portMAX_DELAY);
               xSemaphoreGive(stateMutex);
+
+              if (xQueueSend(eventQueue, &upMsg, pdMS_TO_TICKS(100)) != pdTRUE) {
+                Serial.println("[CommsA] Warning: eventQueue full on tare cmd, dropped oldest event.");
+              }
 
               setUIState(UI_TARE_COMPLETE, 5000);
               sendMqttStatus("tared");
@@ -273,7 +297,7 @@ void TaskCommsA(void *pvParameters) {
           else if (cmd == "mqtt_action") {
             lastActivityTime = millis(); // Wake up display on incoming command
             String message = doc["id"].as<String>();
-            StaticJsonDocument<1024> mqttDoc;
+            StaticJsonDocument<1536> mqttDoc;
             if (!deserializeJson(mqttDoc, message)) {
               String action = mqttDoc["action"] | "";
               
@@ -284,7 +308,7 @@ void TaskCommsA(void *pvParameters) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   taringScaleIndex = sIdx;
                   xSemaphoreGive(stateMutex);
-                  setUIState(UI_TARE_PROMPT, 0); // show prompt indefinitely until Tare is pressed
+                  setUIState(UI_TARE_PROMPT, 15000); // 15-second failsafe timeout to prevent frozen prompt
                 }
               } else if (action == "tare_cancel") {
                 setUIState(UI_NORMAL, 0);
@@ -577,8 +601,11 @@ void TaskCommsA(void *pvParameters) {
                 upMsg.isTare       = true;
                 upMsg.isBootSync   = false;
                 upMsg.seq          = nextSeq();
-                xQueueSend(eventQueue, &upMsg, portMAX_DELAY);
                 xSemaphoreGive(stateMutex);
+
+                if (xQueueSend(eventQueue, &upMsg, pdMS_TO_TICKS(100)) != pdTRUE) {
+                  Serial.println("[CommsA] Warning: eventQueue full on tare action, dropped oldest event.");
+                }
 
                 setUIState(UI_TARE_COMPLETE, 5000);
                 sendMqttStatus("tared");
@@ -693,10 +720,13 @@ void TaskCommsA(void *pvParameters) {
           }
         }
       } else if (c != '\r') {
-        if (incomingIdx < sizeof(incomingBuffer) - 1) {
-          incomingBuffer[incomingIdx++] = c;
-        } else {
-          incomingIdx = 0; // Overflow guard
+        if (!overflowDrop) {
+          if (incomingIdx < sizeof(incomingBuffer) - 1) {
+            incomingBuffer[incomingIdx++] = c;
+          } else {
+            overflowDrop = true; // Mark overflow to drop the rest of this damaged line cleanly
+            incomingIdx = 0;
+          }
         }
       }
     }
@@ -715,7 +745,12 @@ void TaskCommsA(void *pvParameters) {
       
       String output;
       serializeJson(doc, output);
-      Serial2.println(output);
+      if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        Serial2.println(output);
+        xSemaphoreGive(commsMutex);
+      } else {
+        Serial2.println(output);
+      }
       Serial.println("[CommsA] Sent weight update to Node B: " + output);
     }
   }

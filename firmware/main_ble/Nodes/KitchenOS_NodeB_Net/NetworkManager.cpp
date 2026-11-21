@@ -33,11 +33,11 @@ void beepBuzzerTask(void* pvParameters) {
 }
 
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
-  char* payloadStr = new char[length + 1];
-  memcpy(payloadStr, payload, length);
-  payloadStr[length] = '\0';
-  String message = String(payloadStr);
-  delete[] payloadStr;
+  if (length == 0 || length >= 4096) return;
+  static char messageBuf[4096];
+  memcpy(messageBuf, payload, length);
+  messageBuf[length] = '\0';
+  String message = String(messageBuf);
   Serial.printf("Received topic: %s\n", topic);
 
   if (!hasPermanentCerts()) {
@@ -221,6 +221,7 @@ void TaskNetwork(void* pvParameters) {
       if (!mqttClient.connected()) {
         if (mqttClient.connect(DEVICE_ID.c_str())) {
           Serial.println("MQTT Connected");
+          mqttClient.setBufferSize(4096);
           if (!hasPermanentCerts()) {
             subscribeToProvisioningTopics(mqttClient);
           } else {

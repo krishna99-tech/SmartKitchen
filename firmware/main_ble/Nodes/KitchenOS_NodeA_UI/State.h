@@ -12,6 +12,7 @@ extern Adafruit_ILI9341 tft;
 
 extern SemaphoreHandle_t stateMutex;
 extern SemaphoreHandle_t displayMutex;
+extern SemaphoreHandle_t commsMutex;
 extern SemaphoreHandle_t pirPresenceSem;
 extern bool isHumanPresent;
 extern QueueHandle_t eventQueue;

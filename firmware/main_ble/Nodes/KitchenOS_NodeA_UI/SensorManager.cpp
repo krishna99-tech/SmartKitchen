@@ -221,7 +221,9 @@ void TaskSensor(void* pvParameters) {
               time_t now; time(&now); msg.timestamp = now;
               msg.isTare = false; msg.isBootSync = false;
               msg.seq = nextSeq(); 
-              xQueueSend(eventQueue, &msg, portMAX_DELAY);
+              if (xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50)) != pdTRUE) {
+                Serial.println("[SensorManager] Warning: eventQueue full, dropped event.");
+              }
 
               lastStableWeight[sIdx] = actualWeight;
               lastActivityTime = millis();
@@ -243,7 +245,12 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreGive(stateMutex);
 
     if (triggerAlert) {
-      Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+      if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+        xSemaphoreGive(commsMutex);
+      } else {
+        Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+      }
       Serial.println("[SensorManager] Jar lifted with active limit alert; sounded buzzer without full-screen inventory alert.");
     }
   }

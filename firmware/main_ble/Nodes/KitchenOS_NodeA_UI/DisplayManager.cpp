@@ -787,7 +787,12 @@ void queueAlert(const char* title, const char* message, unsigned long durationMs
   item.soundBuzzer = soundBuzzer;
 
   if (soundBuzzer) {
-    Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+    if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+      Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+      xSemaphoreGive(commsMutex);
+    } else {
+      Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+    }
   }
 
   if (alertQueue != NULL) {

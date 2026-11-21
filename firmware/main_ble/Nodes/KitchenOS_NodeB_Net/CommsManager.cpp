@@ -9,8 +9,8 @@
 #include "NetworkManager.h"
 #include "BuzzerManager.h"
 
-void sendCommandToNodeA(String cmd, String action, int sensorId, String id) {
-  StaticJsonDocument<512> doc;
+void sendCommandToNodeA(const String& cmd, const String& action, int sensorId, const String& id) {
+  StaticJsonDocument<1536> doc;
   doc["cmd"] = cmd;
   if (action != "") doc["action"] = action;
   if (sensorId != -1) doc["sensorIndex"] = sensorId;
@@ -73,8 +73,10 @@ void TaskCommsB(void *pvParameters) {
             currentWeight[msg.sensorIndex] = msg.weight;
             xSemaphoreGive(stateMutex);
 
-            // Send to Network Task via queue
-            xQueueSend(eventQueue, &msg, portMAX_DELAY);
+            // Send to Network Task via queue with bounded timeout to prevent lockup
+            if (xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(100)) != pdTRUE) {
+              Serial.println("[CommsB] Warning: Network eventQueue full, dropped oldest event.");
+            }
             Serial.printf("[CommsB] Received weight update for sensorIndex %d: %.1f\n", msg.sensorIndex, msg.weight);
           }
           else if (type == "mqtt_publish") {

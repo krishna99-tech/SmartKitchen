@@ -155,8 +155,10 @@ void MultiHX711::tare(int index, int times) {
     long sum = 0;
     int valid = 0;
     long raw[MAX_SCALES];
-    for (int t = 0; t < times; t++) {
-        if (wait_channel_ready_timeout(index, 300, 2)) {
+    // Cap times to at most 5 with 120ms timeout to avoid task starvation
+    int actualTimes = (times > 5) ? 5 : ((times < 1) ? 1 : times);
+    for (int t = 0; t < actualTimes; t++) {
+        if (wait_channel_ready_timeout(index, 120, 1)) {
             read_raw(raw);
             sum += raw[index];
             valid++;
