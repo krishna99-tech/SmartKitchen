@@ -335,11 +335,44 @@ function compileCsvData(activities: any[], inventoryMap: Record<string, any>, de
     "Notes"
   ].map(escapeCsv).join(","));
 
-  validActivities.forEach(act => {
+  // Reconstruct dynamic point-in-time remaining weight for legacy activities
+  const reconstructedRemaining = new Map<number, number>();
+  const materialEventMap: Record<string, Array<{ act: any; idx: number }>> = {};
+  validActivities.forEach((act, idx) => {
+    const mat = act.material || act.materialName || "General Ingredient";
+    if (!materialEventMap[mat]) materialEventMap[mat] = [];
+    materialEventMap[mat].push({ act, idx });
+  });
+
+  for (const [mat, matEvents] of Object.entries(materialEventMap)) {
+    const allHaveRem = matEvents.every(item => item.act.remainingWeight !== undefined && item.act.remainingWeight !== null);
+    if (!allHaveRem) {
+      const finalW = inventoryMap[mat]?.currentWeight !== undefined ? Number(inventoryMap[mat].currentWeight) : 0;
+      let runningW = finalW;
+      for (let k = matEvents.length - 1; k >= 0; k--) {
+        const { act, idx } = matEvents[k];
+        if (act.remainingWeight !== undefined && act.remainingWeight !== null) {
+          runningW = Number(act.remainingWeight);
+          reconstructedRemaining.set(idx, runningW);
+        } else {
+          reconstructedRemaining.set(idx, Math.round(runningW * 10) / 10);
+          const amt = Number(act.amount || act.weightDelta || 0);
+          const type = (act.type || act.eventType || "").toLowerCase();
+          if (type === "consumption") {
+            runningW += amt;
+          } else if (type === "refill") {
+            runningW -= amt;
+          }
+        }
+      }
+    }
+  }
+
+  validActivities.forEach((act, idx) => {
     const type = (act.type || act.eventType || "unknown").toLowerCase();
     const material = act.material || act.materialName || "General Ingredient";
     const amount = Number(act.amount || act.weightDelta || 0);
-    const remaining = act.remainingWeight !== undefined ? Number(act.remainingWeight) : (inventoryMap[material]?.currentWeight ?? "");
+    const remaining = act.remainingWeight !== undefined ? Number(act.remainingWeight) : (reconstructedRemaining.get(idx) ?? (inventoryMap[material]?.currentWeight ?? ""));
     const limit = inventoryMap[material]?.weeklyLimit || "";
 
     const row = [

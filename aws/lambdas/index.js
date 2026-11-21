@@ -405,6 +405,7 @@ async function handleIotEvent(event) {
         let type = null;
         let amount = 0;
         let isConsumption = false;
+        let isSettleCorrection = false;
         let oldWeight = 0;
         let stockPercentValue = 0;
         let resetToday = false;
@@ -442,6 +443,7 @@ async function handleIotEvent(event) {
             type = null;
             amount = 0;
             isConsumption = false;
+            isSettleCorrection = false;
 
             const isTare = event.event === 'tare' || event.isTare === true;
 
@@ -457,11 +459,32 @@ async function handleIotEvent(event) {
 
             if (isBootSync) {
                 // Explicit boot-sync event: the device just rebooted and is
-                // reporting its current state, not a real consumption/refill.
-                // We still want currentWeight/stockPercent to reflect reality
-                // (handled below via newCurrentWeight, independent of `type`),
-                // but `type` stays null so this never gets written to the
-                // Activity table or broadcast over WebSocket as a real event.
+                // reporting its current state.
+                const syncDelta = Math.round((incomingWeight - oldWeight) * 10) / 10;
+                if (Math.abs(syncDelta) >= 2.0) {
+                    const syncType = syncDelta > 0 ? 'refill' : 'consumption';
+                    try {
+                        await docClient.send(new PutCommand({
+                            TableName: ACTIVITY_TABLE,
+                            Item: {
+                                deviceId,
+                                timestamp: Date.now(),
+                                type: syncType,
+                                material,
+                                amount: Math.abs(syncDelta),
+                                remainingWeight: Math.round(incomingWeight * 10) / 10,
+                                occupied: true,
+                                isUnattended: false,
+                                isBootSync: true,
+                                title: `Hardware Sync (${material})`,
+                                description: `Appliance boot sync reconciled an offline weight shift of ${syncDelta > 0 ? '+' : ''}${syncDelta}g.`
+                            }
+                        }));
+                        console.log(`[BootSync] Logged offline shift of ${syncDelta}g for ${material}`);
+                    } catch (bsErr) {
+                        console.error("[BootSync Error] Failed to log boot sync activity:", bsErr);
+                    }
+                }
                 type = null;
                 amount = 0;
             } else {
@@ -493,7 +516,7 @@ async function handleIotEvent(event) {
                 }
             }
 
-            // --- RAPID REVERSAL FILTER (Neutralizes transient ±61g container lift or electrical glitch pairs) ---
+            // --- RAPID REVERSAL & MECHANICAL BOUNCE FILTER ---
             const lastEventTime = currentInv.lastEventAt || 0;
             const timeSinceLastEvent = Date.now() - lastEventTime;
             const lastAmount = currentInv.lastEventAmount || currentInv.lastConsumedAmount || 0;
@@ -504,14 +527,34 @@ async function handleIotEvent(event) {
                                     ((lastType === 'refill' && type === 'consumption') ||
                                      (lastType === 'consumption' && type === 'refill'));
 
+            // Mechanical settle bounce: e.g. container handling causes an initial delta
+            // followed within 15 seconds by a partial settle rebound (<= 60% of original delta)
+            const isMechanicalBounce = type && lastType && timeSinceLastEvent < 15000 &&
+                                       ((lastType === 'consumption' && type === 'refill' && amount <= lastAmount * 0.6) ||
+                                        (lastType === 'refill' && type === 'consumption' && amount <= lastAmount * 0.6));
+
             if (isRapidReversal) {
                 console.log(`[Ghost Filter] Rapid reversal detected on ${material}: ${lastType} ${lastAmount}g followed by ${type} ${amount}g in ${Math.round(timeSinceLastEvent/1000)}s. Neutralizing.`);
                 if (lastType === 'consumption') {
                     currentInv.consumedToday = Math.max(0, (currentInv.consumedToday || 0) - lastAmount);
                     currentInv.consumedThisWeek = Math.max(0, (currentInv.consumedThisWeek || 0) - lastAmount);
                 }
+                isSettleCorrection = true;
                 type = null;
                 isConsumption = false;
+            } else if (isMechanicalBounce) {
+                console.log(`[Ghost Filter] Mechanical settle bounce detected on ${material}: ${lastType} ${lastAmount}g followed by ${type} ${amount}g in ${Math.round(timeSinceLastEvent/1000)}s.`);
+                if (lastType === 'consumption' && type === 'refill') {
+                    currentInv.consumedToday = Math.max(0, (currentInv.consumedToday || 0) - amount);
+                    currentInv.consumedThisWeek = Math.max(0, (currentInv.consumedThisWeek || 0) - amount);
+                    isSettleCorrection = true;
+                    type = null;
+                    isConsumption = false;
+                } else if (lastType === 'refill' && type === 'consumption') {
+                    isSettleCorrection = true;
+                    type = null;
+                    isConsumption = false;
+                }
             }
 
             // --- UNATTENDED PRESENCE GATE (Both Consumption & Refill) ---
@@ -573,7 +616,7 @@ async function handleIotEvent(event) {
             const shouldCountConsumption = isConsumption;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            const newCurrentWeight = (!type && !isBootSync) ? oldWeight : Math.round(incomingWeight * 10) / 10;
+            const newCurrentWeight = (!type && !isBootSync && !isSettleCorrection) ? oldWeight : Math.round(incomingWeight * 10) / 10;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -605,6 +648,10 @@ async function handleIotEvent(event) {
                 extraExpValues[":let"] = type;
                 extraExpValues[":leam"] = amount;
             }
+            if (type || isBootSync) {
+                extraUpdateExp += ", lastEventAt = :lea";
+                extraExpValues[":lea"] = Date.now();
+            }
             if (incomingSeq !== undefined) {
                 extraUpdateExp += ", lastSeq = :seq";
                 extraExpValues[":seq"] = incomingSeq;
@@ -613,7 +660,7 @@ async function handleIotEvent(event) {
             const updateParams = {
                 TableName: INVENTORY_TABLE,
                 Key: { deviceId, material },
-                UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp, lastEventAt = :lea, dailyHistory = :dh, version = :newVer" + extraUpdateExp,
+                UpdateExpression: "SET currentWeight = :cw, consumedToday = :ct, consumedYesterday = :cy, consumedThisWeek = :ctw, #cap = :c, weeklyLimit = :wl, stockPercent = :sp, weeklyLimitExceeded = :wle, weeklyPercent = :wp, dailyHistory = :dh, version = :newVer" + extraUpdateExp,
                 ExpressionAttributeNames: {
                     "#cap": "capacity"
                 },
@@ -627,7 +674,6 @@ async function handleIotEvent(event) {
                     ":sp": stockPercentValue,
                     ":wle": weeklyLimitExceeded,
                     ":wp": Math.max(0, weeklyPercent),
-                    ":lea": Date.now(),
                     ":dh": dailyHistory,
                     ":newVer": currentVersion + 1,
                     ...extraExpValues
@@ -683,6 +729,7 @@ async function handleIotEvent(event) {
                         type,
                         material,
                         amount,
+                        remainingWeight: Math.round(newCurrentWeight * 10) / 10,
                         occupied: isHumanPresent,
                         isUnattended: isUnattended,
                         title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? (isUnattended ? `Unattended Shift (${material})` : `Used ${material}`) : `Refilled ${material}`),
@@ -1060,10 +1107,11 @@ async function getInventoryStatus(deviceId) {
             const lastDate = new Date(lastEventTime);
             const lastIST = new Date(lastDate.getTime() + tzOffset);
 
-            if (nowIST.getUTCFullYear() > lastIST.getUTCFullYear() ||
-                nowIST.getUTCMonth() > lastIST.getUTCMonth() ||
-                nowIST.getUTCDate() > lastIST.getUTCDate()) {
+            const isDifferentDay = nowIST.getUTCFullYear() !== lastIST.getUTCFullYear() ||
+                                   nowIST.getUTCMonth() !== lastIST.getUTCMonth() ||
+                                   nowIST.getUTCDate() !== lastIST.getUTCDate();
 
+            if (nowIST.getTime() > lastIST.getTime() && isDifferentDay) {
                 const yesterdayIST = new Date(nowIST.getTime() - 24 * 60 * 60 * 1000);
                 if (yesterdayIST.getUTCFullYear() === lastIST.getUTCFullYear() &&
                     yesterdayIST.getUTCMonth() === lastIST.getUTCMonth() &&

@@ -110,14 +110,14 @@ export async function generateReportPdfBuffer(params: PdfReportParams): Promise<
 
       // Table Header
       const invCols = [
-        { name: "Spice / Material", w: 100, align: "left" },
+        { name: "Spice / Material", w: 98, align: "left" },
         { name: "Remaining", w: 56, align: "right" },
         { name: "Capacity", w: 56, align: "right" },
         { name: "Stock %", w: 46, align: "right" },
         { name: "Consumed", w: 56, align: "right" },
         { name: "Refilled", w: 56, align: "right" },
-        { name: "Limit", w: 50, align: "right" },
-        { name: "Budget & Health Status", w: 103.28, align: "center" },
+        { name: "Weekly Limit", w: 58, align: "right" },
+        { name: "Budget & Health Status", w: 97.28, align: "center" },
       ];
 
       doc.rect(margin, y, contentWidth, 16).fill("#0F172A");
@@ -256,6 +256,39 @@ export async function generateReportPdfBuffer(params: PdfReportParams): Promise<
 
       y = renderActivityHeader(y);
 
+      // Reconstruct point-in-time remaining weight for legacy activities missing remainingWeight
+      const reconstructedRemaining = new Map<number, number>();
+      const materialEventMap: Record<string, Array<{ act: any; idx: number }>> = {};
+      activities.forEach((act, idx) => {
+        const mat = act.material || act.materialName || "Ingredient";
+        if (!materialEventMap[mat]) materialEventMap[mat] = [];
+        materialEventMap[mat].push({ act, idx });
+      });
+
+      for (const [mat, matEvents] of Object.entries(materialEventMap)) {
+        const allHaveRem = matEvents.every(item => item.act.remainingWeight !== undefined && item.act.remainingWeight !== null);
+        if (!allHaveRem) {
+          const finalW = inventoryMap[mat]?.currentWeight !== undefined ? Number(inventoryMap[mat].currentWeight) : 0;
+          let runningW = finalW;
+          for (let k = matEvents.length - 1; k >= 0; k--) {
+            const { act, idx } = matEvents[k];
+            if (act.remainingWeight !== undefined && act.remainingWeight !== null) {
+              runningW = Number(act.remainingWeight);
+              reconstructedRemaining.set(idx, runningW);
+            } else {
+              reconstructedRemaining.set(idx, Math.round(runningW * 10) / 10);
+              const amt = Number(act.amount || act.weightDelta || 0);
+              const type = (act.type || act.eventType || "").toLowerCase();
+              if (type === "consumption") {
+                runningW += amt;
+              } else if (type === "refill") {
+                runningW -= amt;
+              }
+            }
+          }
+        }
+      }
+
       // Render Activities
       activities.forEach((act, idx) => {
         // Page break check (leave 40 pt for bottom margin)
@@ -272,7 +305,9 @@ export async function generateReportPdfBuffer(params: PdfReportParams): Promise<
         const type = (act.type || act.eventType || "unknown").toLowerCase();
         const material = act.material || act.materialName || "Ingredient";
         const amt = Number(act.amount || act.weightDelta || 0);
-        const rem = act.remainingWeight !== undefined ? Number(act.remainingWeight) : (inventoryMap[material]?.currentWeight ?? 0);
+        const rem = act.remainingWeight !== undefined && act.remainingWeight !== null
+          ? Number(act.remainingWeight)
+          : (reconstructedRemaining.get(idx) ?? (inventoryMap[material]?.currentWeight ?? 0));
         const notes = act.notes || act.details || (type === "tare" ? "Scale Zeroed" : type === "refill" ? "Container Refilled" : "Standard Dispense");
 
         let badgeBg = "#DCFCE7";
@@ -335,14 +370,17 @@ export async function generateReportPdfBuffer(params: PdfReportParams): Promise<
       const totalPages = doc.bufferedPageRange().count;
       for (let i = 0; i < totalPages; i++) {
         doc.switchToPage(i);
+        const oldBottomMargin = doc.page.margins.bottom;
+        doc.page.margins.bottom = 0; // Prevent autoPageAdd on footer
         const footY = pageHeight - margin + 6;
         doc.rect(margin, footY - 10, contentWidth, 0.5).fill("#E2E8F0");
         
         doc.fillColor("#94A3B8").font("Helvetica").fontSize(7.5)
-          .text("KitchenOS Fleet Platform", margin, footY, { align: "left" });
+          .text("KitchenOS Fleet Platform", margin, footY, { align: "left", lineBreak: false });
 
         doc.fillColor("#64748B").font("Helvetica-Bold").fontSize(7.5)
-          .text(`Page ${i + 1} of ${totalPages}`, margin, footY, { width: contentWidth, align: "right" });
+          .text(`Page ${i + 1} of ${totalPages}`, margin, footY, { width: contentWidth, align: "right", lineBreak: false });
+        doc.page.margins.bottom = oldBottomMargin;
       }
 
       doc.end();
