@@ -487,32 +487,42 @@ async function handleIotEvent(event) {
                 }
                 type = null;
                 amount = 0;
+            } else if (isTare) {
+                type = 'tare';
+                amount = 0;
             } else {
-                if (isTare) {
-                    type = 'tare';
-                    amount = 0;
-                } else {
-                    // Cloud Brain Decision Engine:
-                    // Universal Single Production Threshold: 1.0g consumption, 2.0g refill (supports in-place salt/sugar scooping with zero user categorization)
+                // STRICT PHYSICAL EVENT CONTRACT:
+                // Consumption or Refill can ONLY occur when the hardware confirms a genuine physical
+                // lift-and-return cycle (event === 'lift_cycle' or 'consumption' or 'refill').
+                // Stationary jars resting on the platform without lifting are protected from noise/drift anomalies.
+                const isLiftCycle = event.event === 'lift_cycle' || event.event === 'consumption' || event.event === 'refill';
+
+                if (isLiftCycle) {
+                    const preLiftWeight = event.preLiftWeight !== undefined ? Number(event.preLiftWeight) : oldWeight;
+                    const weightDrop = preLiftWeight - incomingWeight; // Positive when material is removed/consumed
                     const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
                     const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
 
-                    const weightDrop = oldWeight - incomingWeight; // Positive when material is removed/consumed
-
-                    if (weightDrop >= minConsumption) {
+                    if (event.action === 'consumption' || weightDrop >= minConsumption) {
                         type = 'consumption';
                         isConsumption = true;
-                        amount = Math.round(weightDrop * 10) / 10;
-                    } else if (weightDrop <= -minRefill) {
+                        amount = event.delta !== undefined ? Math.round(Number(event.delta) * 10) / 10 : Math.round(weightDrop * 10) / 10;
+                    } else if (event.action === 'refill' || weightDrop <= -minRefill) {
                         type = 'refill';
                         isConsumption = false;
-                        amount = Math.round((-weightDrop) * 10) / 10;
+                        amount = event.delta !== undefined ? Math.round(Number(event.delta) * 10) / 10 : Math.round((-weightDrop) * 10) / 10;
                     } else {
-                        // Drift, jitter, or subtle touch below threshold - classify as no-op to prevent phantom events
+                        // Returned without significant delta (< minConsumption)
                         type = null;
                         amount = 0;
                         isConsumption = false;
                     }
+                } else {
+                    // Stationary unlifted reading: absorb as baseline reading without logging fake consumption
+                    console.log(`[Stationary Baseline] Reading received for ${material} (${incomingWeight}g, baseline: ${oldWeight}g). Container was not lifted; skipping consumption logging.`);
+                    type = null;
+                    amount = 0;
+                    isConsumption = false;
                 }
             }
 
