@@ -160,21 +160,29 @@ void TaskSensor(void* pvParameters) {
             }
           } else {
             // Container is resting on the scale platform.
-            float weightDrop = lastStableWeight[sIdx] - actualWeight;
-            if (weightDrop >= 1.0f) {
-              // Universal Production Threshold: In-place scooping detected (drop >= 1.0g without lifting below 5.0g)
-              currentState[sIdx] = STATE_WAIT_STABLE;
-              stableTimestamp[sIdx] = millis();
-              lastActivityTime = millis();
-              if (!displayOn) {
-                displayOn = true;
-                forceRedraw = true;
+            if (lastStableWeight[sIdx] >= MIN_WEIGHT_THRESHOLD && actualWeight >= MIN_WEIGHT_THRESHOLD) {
+              float weightDrop = lastStableWeight[sIdx] - actualWeight;
+              if (weightDrop >= 2.5f) {
+                // Universal Production Threshold: In-place scooping detected (drop >= 2.5g, exceeding 1.5g noise floor)
+                currentState[sIdx] = STATE_WAIT_STABLE;
+                stableTimestamp[sIdx] = millis();
+                lastActivityTime = millis();
+                if (!displayOn) {
+                  displayOn = true;
+                  forceRedraw = true;
+                }
+              } else if (millis() - lastCreepCheck[sIdx] >= 3000) {
+                lastCreepCheck[sIdx] = millis();
+                float driftDelta = actualWeight - lastStableWeight[sIdx];
+                if (abs(driftDelta) < 1.0f) {
+                  lastStableWeight[sIdx] = actualWeight; // Slew baseline to eliminate accumulated micro-drift (< 1.0g)
+                }
               }
             } else if (millis() - lastCreepCheck[sIdx] >= 3000) {
               lastCreepCheck[sIdx] = millis();
               float driftDelta = actualWeight - lastStableWeight[sIdx];
               if (abs(driftDelta) < 1.0f) {
-                lastStableWeight[sIdx] = actualWeight; // Slew baseline to eliminate accumulated micro-drift (< 1.0g)
+                lastStableWeight[sIdx] = actualWeight;
               }
             }
           }

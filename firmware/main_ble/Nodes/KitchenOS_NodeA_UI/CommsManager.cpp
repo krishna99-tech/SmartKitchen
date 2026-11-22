@@ -419,7 +419,7 @@ void TaskCommsA(void *pvParameters) {
                   }
                   xSemaphoreGive(stateMutex);
                   if (abs(newFactor) > 0.01f) {
-                    setUIState(UI_CALIBRATION_DONE, 0);
+                    setUIState(UI_CALIBRATION_DONE, 4000); // 4-second timeout to smoothly revert to dashboard
                     publishCalibrationStatus("calibration_complete", sIdx, newFactor);
                   } else {
                     publishCalibrationStatus("calibration_error", sIdx);
@@ -702,7 +702,7 @@ void TaskCommsA(void *pvParameters) {
                 const JsonVariant& labels = mqttDoc["labels"];
                 if (!labels.isNull() && labels.is<JsonArray>() && labels.size() > 0) {
                   isPaired = true;
-                  lastActivityTime = millis();
+                  // Background update: do not reset lastActivityTime to allow normal sleep
                 }
 
                 // Check if this update corresponds to a verified new consumption event from the Cloud

@@ -220,8 +220,6 @@ void drawCalibrating(int scaleIdx, const char* step) {
   int barX = (320 - barW) / 2, barY = 180;
   tft.fillRoundRect(barX, barY, barW, barH, 6, tft.color565(50, 50, 70));
   tft.fillRoundRect(barX, barY, barW / 3, barH, 6, COLOR_ACCENT);
-  
-  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawTarePrompt(int scaleIdx) {
@@ -259,8 +257,6 @@ void drawTarePrompt(int scaleIdx) {
   tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
   tft.setCursor(max(10, (320 - (int)w) / 2), 200);
   tft.print(sub);
-  
-  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawCalibrationDone(int scaleIdx, float factor) {
@@ -276,7 +272,6 @@ void drawCalibrationDone(int scaleIdx, float factor) {
   tft.print(line);
   tft.drawLine(150, 180, 160, 192, COLOR_SUCCESS);
   tft.drawLine(160, 192, 180, 172, COLOR_SUCCESS);
-  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
 }
 
 void drawPairingMode() {
@@ -773,8 +768,6 @@ void drawCloudSyncScreen(const char* statusText) {
   char devBuf[64];
   snprintf(devBuf, sizeof(devBuf), "Device: %s", DEVICE_ID.c_str());
   tft.print(devBuf);
-
-  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawBootLoadingScreen(const char* statusText) {
@@ -955,15 +948,18 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // Inactivity sleep logic:
-    // If kitchen empty (!isHumanPresent): sleep after 60 seconds (1 minute) of inactivity
-    // If kitchen occupied (isHumanPresent): sleep after 300 seconds (5 minutes) of zero touch (failsafe against stuck PIR)
-    unsigned long inactivityTimeout = isHumanPresent ? 300000UL : 60000UL;
+    // If kitchen empty (!isHumanPresent): sleep after 30 seconds of inactivity
+    // If kitchen occupied (isHumanPresent): sleep after 90 seconds of zero scale touch (failsafe against stuck PIR)
+    unsigned long inactivityTimeout = isHumanPresent ? 90000UL : 30000UL;
     if (paired && displayOn && (millis() - lastActivityTime > inactivityTimeout)) {
       displayOn = false;
       lastUI = (UIState)-1;  // Force full redraw on next wake
       tft.fillScreen(ILI9341_BLACK);
       
+      // Hardware sleep commands for ILI9341 controller
       tft.startWrite();
+      tft.sendCommand(ILI9341_DISPOFF); // Display OFF (0x28)
+      tft.sendCommand(ILI9341_SLPIN);   // Sleep IN (0x10)
       tft.endWrite();
       
       xSemaphoreGive(displayMutex);
@@ -974,8 +970,12 @@ void TaskDisplay(void* pvParameters) {
     // Hardware wake sequence when displayOn transitioned back to true
     if (paired && displayOn && lastUI == (UIState)-1) {
       tft.startWrite();
+      tft.sendCommand(ILI9341_SLPOUT);  // Sleep OUT (0x11)
       tft.endWrite();
-      vTaskDelay(pdMS_TO_TICKS(120)); // Required 120ms delay to wake up hardware
+      vTaskDelay(pdMS_TO_TICKS(120));   // Required 120ms delay for internal charge pumps & oscillator
+      tft.startWrite();
+      tft.sendCommand(ILI9341_DISPON);  // Display ON (0x29)
+      tft.endWrite();
     }
 
     if (!displayOn) {
@@ -1229,9 +1229,11 @@ void TaskDisplay(void* pvParameters) {
       }
     }
 
-    // ── Wi-Fi icon (only redrawn when status changes or on redraw, and only when on normal dashboard) ──
+    // ── Wi-Fi icon (redrawn whenever status changes or on redraw, across all screens with a header) ──
     static int lastDrawnWifi = -1;
-    if (ui == UI_NORMAL && ((int)isWifiConnected != lastDrawnWifi || uiChanged || forceRedraw)) {
+    bool screenHasHeader = (ui != UI_BLE_PROVISION && ui != UI_INVENTORY_ALERT && 
+                            ui != UI_APP_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_CONSUMPTION);
+    if (screenHasHeader && ((int)isWifiConnected != lastDrawnWifi || uiChanged || forceRedraw)) {
       lastDrawnWifi = (int)isWifiConnected;
       drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
     }

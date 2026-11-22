@@ -80,6 +80,10 @@ void TaskButton(void* pvParameters) {
         if (!pinStuckOrFloating) {
           pinStuckOrFloating = true;
           Serial.println("[PIR] Warning: PIR_PIN stuck HIGH > 20s! Pin floating or sensor unpopulated. Disabling occupancy.");
+          if (isKitchenOccupied) {
+            isKitchenOccupied = false;
+            sendCommandToNodeA("presence", "empty", -1, "");
+          }
         }
       }
     } else {

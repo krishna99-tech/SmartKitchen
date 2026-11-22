@@ -230,28 +230,31 @@ void TaskNetwork(void* pvParameters) {
       }
 
       if (!mqttClient.connected()) {
-        if (mqttClient.connect(DEVICE_ID.c_str())) {
-          Serial.println("MQTT Connected");
-          mqttClient.setBufferSize(4096);
-          if (!hasPermanentCerts()) {
-            subscribeToProvisioningTopics(mqttClient);
-          } else {
-            char topicBuf[100];
-            sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID.c_str());
-            mqttClient.subscribe(topicBuf);
+        static unsigned long lastMqttAttempt = 0;
+        if (millis() - lastMqttAttempt > 5000) {
+          lastMqttAttempt = millis();
+          if (mqttClient.connect(DEVICE_ID.c_str())) {
+            Serial.println("MQTT Connected");
+            mqttClient.setBufferSize(4096);
+            if (!hasPermanentCerts()) {
+              subscribeToProvisioningTopics(mqttClient);
+            } else {
+              char topicBuf[100];
+              sprintf(topicBuf, TOPIC_COMMAND, DEVICE_ID.c_str());
+              mqttClient.subscribe(topicBuf);
 
-            // Request config sync from Cloud Brain upon connecting
-            char topicData[100];
-            sprintf(topicData, TOPIC_DATA, DEVICE_ID.c_str());
-            String connectPayload = "{\"device\":\"" + DEVICE_ID + "\",\"eventType\":\"connected\"}";
-            mqttClient.publish(topicData, connectPayload.c_str());
-            Serial.println("[MQTT] Sent connected event to cloud for config sync.");
+              // Request config sync from Cloud Brain upon connecting
+              char topicData[100];
+              sprintf(topicData, TOPIC_DATA, DEVICE_ID.c_str());
+              String connectPayload = "{\"device\":\"" + DEVICE_ID + "\",\"eventType\":\"connected\"}";
+              mqttClient.publish(topicData, connectPayload.c_str());
+              Serial.println("[MQTT] Sent connected event to cloud for config sync.");
+            }
+          } else {
+            Serial.print("MQTT Connect failed, state=");
+            Serial.print(mqttClient.state());
+            Serial.println(". Will retry in 5 seconds in background...");
           }
-        } else {
-          Serial.print("MQTT Connect failed, state=");
-          Serial.print(mqttClient.state());
-          Serial.println(". Retrying in 5 seconds...");
-          vTaskDelay(pdMS_TO_TICKS(5000));
         }
       } else {
         mqttClient.loop();
