@@ -71,6 +71,11 @@ void setUIState(UIState s, unsigned long durationMs) {
   xSemaphoreTake(stateMutex, portMAX_DELAY);
   currentUIState = s;
   uiStateTimeout = (durationMs > 0) ? (millis() + durationMs) : 0;
+  lastActivityTime = millis();
+  if (!displayOn) {
+    displayOn = true;
+    forceRedraw = true;
+  }
   xSemaphoreGive(stateMutex);
 }
 
@@ -955,27 +960,9 @@ void TaskDisplay(void* pvParameters) {
       displayOn = false;
       lastUI = (UIState)-1;  // Force full redraw on next wake
       tft.fillScreen(ILI9341_BLACK);
-      
-      // Hardware sleep commands for ILI9341 controller
-      tft.startWrite();
-      tft.sendCommand(ILI9341_DISPOFF); // Display OFF (0x28)
-      tft.sendCommand(ILI9341_SLPIN);   // Sleep IN (0x10)
-      tft.endWrite();
-      
       xSemaphoreGive(displayMutex);
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;  // skip drawing after blanking
-    }
-    
-    // Hardware wake sequence when displayOn transitioned back to true
-    if (paired && displayOn && lastUI == (UIState)-1) {
-      tft.startWrite();
-      tft.sendCommand(ILI9341_SLPOUT);  // Sleep OUT (0x11)
-      tft.endWrite();
-      vTaskDelay(pdMS_TO_TICKS(120));   // Required 120ms delay for internal charge pumps & oscillator
-      tft.startWrite();
-      tft.sendCommand(ILI9341_DISPON);  // Display ON (0x29)
-      tft.endWrite();
     }
 
     if (!displayOn) {

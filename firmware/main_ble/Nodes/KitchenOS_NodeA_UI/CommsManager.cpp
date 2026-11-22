@@ -229,13 +229,11 @@ void TaskCommsA(void *pvParameters) {
             String action = doc["action"].as<String>();
             if (action == "occupied") {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
-              if (!isHumanPresent) {
-                isHumanPresent = true;
-                lastActivityTime = millis();
-                if (!displayOn) {
-                  displayOn = true;
-                  forceRedraw = true;
-                }
+              isHumanPresent = true;
+              lastActivityTime = millis();
+              if (!displayOn) {
+                displayOn = true;
+                forceRedraw = true;
               }
               xSemaphoreGive(stateMutex);
               if (pirPresenceSem != NULL) {
