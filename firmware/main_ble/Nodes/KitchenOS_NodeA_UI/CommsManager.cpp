@@ -204,6 +204,11 @@ void TaskCommsA(void *pvParameters) {
               UpdateMessage upMsg;
               upMsg.sensorIndex  = sensorId;
               upMsg.weight       = 0.0;
+              upMsg.preLiftWeight = 0.0;
+              upMsg.delta        = 0.0;
+              strncpy(upMsg.event, "tare", sizeof(upMsg.event) - 1);
+              upMsg.event[sizeof(upMsg.event) - 1] = '\0';
+              upMsg.action[0]    = '\0';
               time_t now; time(&now);
               upMsg.timestamp    = now;
               upMsg.isTare       = true;
@@ -613,6 +618,11 @@ void TaskCommsA(void *pvParameters) {
                 UpdateMessage upMsg;
                 upMsg.sensorIndex  = sIdx;
                 upMsg.weight       = 0.0;
+                upMsg.preLiftWeight = 0.0;
+                upMsg.delta        = 0.0;
+                strncpy(upMsg.event, "tare", sizeof(upMsg.event) - 1);
+                upMsg.event[sizeof(upMsg.event) - 1] = '\0';
+                upMsg.action[0]    = '\0';
                 time_t now; time(&now);
                 upMsg.timestamp    = now;
                 upMsg.isTare       = true;
@@ -754,6 +764,10 @@ void TaskCommsA(void *pvParameters) {
       doc["type"] = "sensor_update";
       doc["sensorIndex"] = msg.sensorIndex;
       doc["weight"] = msg.weight;
+      doc["preLiftWeight"] = msg.preLiftWeight;
+      doc["delta"] = msg.delta;
+      doc["event"] = msg.event;
+      doc["action"] = msg.action;
       doc["name"] = materialNames[msg.sensorIndex];
       doc["isTare"] = msg.isTare;
       doc["isBootSync"] = msg.isBootSync;

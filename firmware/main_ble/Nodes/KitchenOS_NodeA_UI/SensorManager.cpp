@@ -118,13 +118,20 @@ void TaskSensor(void* pvParameters) {
       scaleIsStable[sIdx] = stableNow;
 
       // 4. Initial state sync on first sample after boot/tare
+      static float preLiftWeight[NUM_SCALES] = {0};
+      static bool containerWasLifted[NUM_SCALES] = {false};
+
       if (firstSample[sIdx]) {
         firstSample[sIdx] = false;
         if (actualWeight < MIN_WEIGHT_THRESHOLD) {
           currentState[sIdx] = STATE_REMOVED;
+          containerWasLifted[sIdx] = true;
+          preLiftWeight[sIdx] = 0.0f;
         } else {
           currentState[sIdx] = STATE_IDLE;
           lastStableWeight[sIdx] = actualWeight;
+          preLiftWeight[sIdx] = actualWeight;
+          containerWasLifted[sIdx] = false;
         }
         continue;
       }
@@ -132,13 +139,15 @@ void TaskSensor(void* pvParameters) {
       // ────────────────────────────────────────────────────────────────────────
       // STRICT CONTAINER LIFT-AND-RETURN FINITE STATE MACHINE
       // Enforces physical lift before any consumption event can ever fire.
-      // Idle resting drift CANNOT fire events while the jar is on the scale.
+      // Resting drift (< 1.0g) is absorbed locally and CANNOT fire cloud events.
       // ────────────────────────────────────────────────────────────────────────
       switch (currentState[sIdx]) {
         case STATE_IDLE:
           if (actualWeight < MIN_WEIGHT_THRESHOLD) {
             // Container physically LIFTED! Enter STATE_REMOVED
             currentState[sIdx] = STATE_REMOVED;
+            preLiftWeight[sIdx] = lastStableWeight[sIdx];
+            containerWasLifted[sIdx] = true;
             stableTimestamp[sIdx] = millis();
             lastActivityTime = millis();
             removalLogged[sIdx] = false;
@@ -160,29 +169,13 @@ void TaskSensor(void* pvParameters) {
             }
           } else {
             // Container is resting on the scale platform.
-            if (lastStableWeight[sIdx] >= MIN_WEIGHT_THRESHOLD && actualWeight >= MIN_WEIGHT_THRESHOLD) {
-              float weightDrop = lastStableWeight[sIdx] - actualWeight;
-              if (weightDrop >= 2.5f) {
-                // Universal Production Threshold: In-place scooping detected (drop >= 2.5g, exceeding 1.5g noise floor)
-                currentState[sIdx] = STATE_WAIT_STABLE;
-                stableTimestamp[sIdx] = millis();
-                lastActivityTime = millis();
-                if (!displayOn) {
-                  displayOn = true;
-                  forceRedraw = true;
-                }
-              } else if (millis() - lastCreepCheck[sIdx] >= 3000) {
-                lastCreepCheck[sIdx] = millis();
-                float driftDelta = actualWeight - lastStableWeight[sIdx];
-                if (abs(driftDelta) < 1.0f) {
-                  lastStableWeight[sIdx] = actualWeight; // Slew baseline to eliminate accumulated micro-drift (< 1.0g)
-                }
-              }
-            } else if (millis() - lastCreepCheck[sIdx] >= 3000) {
+            // NO cloud events are ever generated while resting without being lifted.
+            // Auto-zero tracking slowly slews ambient micro-drift (< 1.0g) into baseline.
+            if (millis() - lastCreepCheck[sIdx] >= 3000) {
               lastCreepCheck[sIdx] = millis();
               float driftDelta = actualWeight - lastStableWeight[sIdx];
               if (abs(driftDelta) < 1.0f) {
-                lastStableWeight[sIdx] = actualWeight;
+                lastStableWeight[sIdx] = actualWeight; // Slew baseline to eliminate accumulated micro-drift
               }
             }
           }
@@ -204,7 +197,7 @@ void TaskSensor(void* pvParameters) {
             if (lastStableWeight[sIdx] >= MIN_WEIGHT_THRESHOLD) {
               if (millis() - stableTimestamp[sIdx] > REMOVAL_DEBOUNCE_TIME && !removalLogged[sIdx]) {
                 removalLogged[sIdx] = true;
-                Serial.printf("[SensorManager] Scale %d container LIFTED (pre-lift: %.1fg)\n", sIdx, lastStableWeight[sIdx]);
+                Serial.printf("[SensorManager] Scale %d container LIFTED (pre-lift: %.1fg)\n", sIdx, preLiftWeight[sIdx]);
               }
             }
           }
@@ -222,26 +215,74 @@ void TaskSensor(void* pvParameters) {
           } else {
             // Container is completely stable! Settle for DEBOUNCE_TIME (1200ms)
             if (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME) {
-              // Edge reports clean, stabilized weight; Cloud Lambda calculates consumption delta
-              UpdateMessage msg;
-              msg.sensorIndex = sIdx;
-              msg.weight = actualWeight;
-              time_t now; time(&now); msg.timestamp = now;
-              msg.isTare = false; msg.isBootSync = false;
-              msg.seq = nextSeq(); 
-              if (xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50)) != pdTRUE) {
-                Serial.println("[SensorManager] Warning: eventQueue full, dropped event.");
+              if (containerWasLifted[sIdx]) {
+                float netDelta = preLiftWeight[sIdx] - actualWeight;
+                
+                if (netDelta >= 1.0f) {
+                  // Genuine Consumption Event!
+                  UpdateMessage msg;
+                  msg.sensorIndex = sIdx;
+                  msg.weight = actualWeight;
+                  msg.preLiftWeight = preLiftWeight[sIdx];
+                  msg.delta = netDelta;
+                  strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
+                  msg.event[sizeof(msg.event) - 1] = '\0';
+                  strncpy(msg.action, "consumption", sizeof(msg.action) - 1);
+                  msg.action[sizeof(msg.action) - 1] = '\0';
+                  msg.isTare = false;
+                  msg.isBootSync = false;
+                  time_t now; time(&now); msg.timestamp = now;
+                  msg.seq = nextSeq();
+                  
+                  if (xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50)) != pdTRUE) {
+                    Serial.println("[SensorManager] Warning: eventQueue full, dropped event.");
+                  }
+                  
+                  lastStableWeight[sIdx] = actualWeight;
+                  lastActivityTime = millis();
+                  Serial.printf("[SensorManager] Scale %d CONSUMPTION: -%.1fg (pre: %.1fg -> post: %.1fg)\n",
+                                sIdx, netDelta, preLiftWeight[sIdx], actualWeight);
+
+                  // Trigger 3s consumption preview screen
+                  queueConsumption(sIdx, materialNames[sIdx], netDelta, actualWeight);
+
+                  awaitingConsumptionConfirm[sIdx] = true;
+                  consumptionConfirmTimestamp[sIdx] = millis();
+                } else if (netDelta <= -2.0f) {
+                  // Genuine Refill Event!
+                  UpdateMessage msg;
+                  msg.sensorIndex = sIdx;
+                  msg.weight = actualWeight;
+                  msg.preLiftWeight = preLiftWeight[sIdx];
+                  msg.delta = -netDelta;
+                  strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
+                  msg.event[sizeof(msg.event) - 1] = '\0';
+                  strncpy(msg.action, "refill", sizeof(msg.action) - 1);
+                  msg.action[sizeof(msg.action) - 1] = '\0';
+                  msg.isTare = false;
+                  msg.isBootSync = false;
+                  time_t now; time(&now); msg.timestamp = now;
+                  msg.seq = nextSeq();
+                  
+                  if (xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50)) != pdTRUE) {
+                    Serial.println("[SensorManager] Warning: eventQueue full, dropped event.");
+                  }
+
+                  lastStableWeight[sIdx] = actualWeight;
+                  lastActivityTime = millis();
+                  Serial.printf("[SensorManager] Scale %d REFILL: +%.1fg (pre: %.1fg -> post: %.1fg)\n",
+                                sIdx, -netDelta, preLiftWeight[sIdx], actualWeight);
+                } else {
+                  // Container was lifted and returned without net consumption/refill (delta < 1.0g)
+                  lastStableWeight[sIdx] = actualWeight;
+                  Serial.printf("[SensorManager] Scale %d returned without change (delta: %.1fg). No cloud event sent.\n",
+                                sIdx, netDelta);
+                }
+                containerWasLifted[sIdx] = false;
+              } else {
+                lastStableWeight[sIdx] = actualWeight;
               }
 
-              lastStableWeight[sIdx] = actualWeight;
-              lastActivityTime = millis();
-              Serial.printf("[SensorManager] Scale %d container returned: %.1fg (present: %d)\n",
-                            sIdx, actualWeight, (int)isHumanPresent);
-
-              // Arm confirmation window so UI splashes when Cloud responds with verified consumption
-              awaitingConsumptionConfirm[sIdx] = true;
-              consumptionConfirmTimestamp[sIdx] = millis();
-              
               currentState[sIdx] = STATE_IDLE;
               idleStartTime[sIdx] = millis();
             }

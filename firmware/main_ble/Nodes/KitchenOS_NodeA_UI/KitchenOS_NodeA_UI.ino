@@ -76,6 +76,11 @@ void setup() {
       UpdateMessage syncMsg;
       syncMsg.sensorIndex = i;
       syncMsg.weight = bootWeights[i];
+      syncMsg.preLiftWeight = bootWeights[i];
+      syncMsg.delta = 0.0f;
+      strncpy(syncMsg.event, "boot_sync", sizeof(syncMsg.event) - 1);
+      syncMsg.event[sizeof(syncMsg.event) - 1] = '\0';
+      syncMsg.action[0] = '\0';
       time_t now; time(&now);
       syncMsg.timestamp = now;
       syncMsg.isTare = false;

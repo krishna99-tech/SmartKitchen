@@ -59,6 +59,14 @@ void TaskCommsB(void *pvParameters) {
             UpdateMessage msg;
             msg.sensorIndex = doc["sensorIndex"];
             msg.weight = doc["weight"];
+            msg.preLiftWeight = doc.containsKey("preLiftWeight") ? doc["preLiftWeight"].as<float>() : 0.0f;
+            msg.delta = doc.containsKey("delta") ? doc["delta"].as<float>() : 0.0f;
+            String evStr = doc["event"] | "";
+            strncpy(msg.event, evStr.c_str(), sizeof(msg.event) - 1);
+            msg.event[sizeof(msg.event) - 1] = '\0';
+            String actStr = doc["action"] | "";
+            strncpy(msg.action, actStr.c_str(), sizeof(msg.action) - 1);
+            msg.action[sizeof(msg.action) - 1] = '\0';
             msg.isTare = doc["isTare"];
             msg.isBootSync = doc["isBootSync"];
             msg.timestamp = doc["timestamp"];

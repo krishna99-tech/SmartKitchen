@@ -20,6 +20,10 @@ extern QueueHandle_t eventQueue;
 struct UpdateMessage {
   uint8_t sensorIndex;
   float weight;
+  float preLiftWeight;
+  float delta;
+  char event[16];   // "lift_cycle", "tare", "boot_sync"
+  char action[16];  // "consumption", "refill", ""
   time_t timestamp;
   bool isTare;
   bool isBootSync;

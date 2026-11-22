@@ -293,10 +293,22 @@ void TaskNetwork(void* pvParameters) {
             pub["timestamp"] = (long)msg.timestamp;
           }
 
-          if (msg.isTare) {
+          if (strlen(msg.event) > 0) {
+            pub["event"] = msg.event;
+          } else if (msg.isTare) {
             pub["event"] = "tare";
           } else if (msg.isBootSync) {
             pub["event"] = "boot_sync";
+          }
+
+          if (strlen(msg.action) > 0) {
+            pub["action"] = msg.action;
+          }
+          if (msg.preLiftWeight > 0.0f) {
+            pub["preLiftWeight"] = msg.preLiftWeight;
+          }
+          if (msg.delta > 0.0f) {
+            pub["delta"] = msg.delta;
           }
 
           char jsonBuffer[1024];
