@@ -63,14 +63,36 @@ void TaskButton(void* pvParameters) {
     }
 
     // ==========================================
-    // 2. AM312 PIR Sensor Logic with RF Filter & Boot Grace Period
+    // 2. AM312 PIR Sensor Logic with RF Filter & Stuck/Floating Guard
     // ==========================================
     bool rawMotion = (digitalRead(PIR_PIN) == HIGH);
     bool sensorWarmedUp = (millis() - bootTime > PIR_WARMUP_MS);
 
+    // Track how long PIR_PIN has been continuously HIGH without dropping LOW.
+    // An AM312 mini PIR sensor latches HIGH for 2-3s then drops LOW for >= 2s.
+    // If the pin stays continuously HIGH for > 20s, it is floating (unplugged) or stuck.
+    static unsigned long highStartTime = 0;
+    static bool pinStuckOrFloating = false;
+
+    if (rawMotion) {
+      if (highStartTime == 0) highStartTime = millis();
+      if (millis() - highStartTime > 20000UL) {
+        if (!pinStuckOrFloating) {
+          pinStuckOrFloating = true;
+          Serial.println("[PIR] Warning: PIR_PIN stuck HIGH > 20s! Pin floating or sensor unpopulated. Disabling occupancy.");
+        }
+      }
+    } else {
+      highStartTime = 0;
+      if (pinStuckOrFloating) {
+        pinStuckOrFloating = false;
+        Serial.println("[PIR] PIR_PIN restored to LOW baseline.");
+      }
+    }
+
     // Multi-sample glitch filter: require 2 consecutive HIGH readings (200ms)
     // Real human motion on AM312 latches HIGH for ~2300ms, while Wi-Fi RF spikes last < 50ms
-    if (rawMotion && sensorWarmedUp) {
+    if (rawMotion && sensorWarmedUp && !pinStuckOrFloating) {
       if (consecutiveMotionSamples < 2) {
         consecutiveMotionSamples++;
       }

@@ -777,6 +777,51 @@ void drawCloudSyncScreen(const char* statusText) {
   drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
+void drawBootLoadingScreen(const char* statusText) {
+  tft.fillScreen(COLOR_BG);
+
+  drawHeader("SMART KITCHEN", NULL);
+
+  int cx = 160;
+  int cy = 95;
+
+  // Modern Animated/Glowing Loading Rings
+  uint16_t primary = COLOR_ACCENT;
+  uint16_t secondary = tft.color565(40, 110, 200);
+  tft.drawCircle(cx, cy, 32, secondary);
+  tft.drawCircle(cx, cy, 31, secondary);
+  tft.drawCircle(cx, cy, 26, primary);
+  tft.drawCircle(cx, cy, 25, primary);
+
+  // Center pulse dot
+  tft.fillCircle(cx, cy, 8, primary);
+
+  // Status message in clear bold font
+  tft.setFont(&FreeSansBold9pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  const char* msg = (statusText && strlen(statusText) > 0) ? statusText : "Starting KitchenOS...";
+  int16_t x1, y1; uint16_t w, h;
+  tft.getTextBounds(msg, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 175);
+  tft.print(msg);
+
+  // Subtitle
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(140, 170, 210));
+  const char* sub = "Initializing hardware, please wait...";
+  tft.setCursor(max(10, (320 - (int)(strlen(sub) * 6)) / 2), 198);
+  tft.print(sub);
+
+  // Bottom footer with device ID
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setCursor(10, 225);
+  tft.setTextColor(tft.color565(120, 150, 180));
+  char devBuf[64];
+  snprintf(devBuf, sizeof(devBuf), "Device: %s", DEVICE_ID.c_str());
+  tft.print(devBuf);
+}
+
 void queueAlert(const char* title, const char* message, unsigned long durationMs, bool soundBuzzer) {
   AlertItem item;
   strncpy(item.title, title ? title : "ALERT", sizeof(item.title) - 1);
@@ -909,14 +954,13 @@ void TaskDisplay(void* pvParameters) {
       lastUI = (UIState)-1;
     }
 
-    // Keep display awake continuously while kitchen is occupied
-    if (isHumanPresent) {
-      lastActivityTime = millis();
-    }
-
-    // Inactivity sleep: only sleep when paired, display is on, NO human present, and timer has expired (60s)
-    if (paired && displayOn && !isHumanPresent && (millis() - lastActivityTime > 60000UL)) {
+    // Inactivity sleep logic:
+    // If kitchen empty (!isHumanPresent): sleep after 60 seconds (1 minute) of inactivity
+    // If kitchen occupied (isHumanPresent): sleep after 300 seconds (5 minutes) of zero touch (failsafe against stuck PIR)
+    unsigned long inactivityTimeout = isHumanPresent ? 300000UL : 60000UL;
+    if (paired && displayOn && (millis() - lastActivityTime > inactivityTimeout)) {
       displayOn = false;
+      lastUI = (UIState)-1;  // Force full redraw on next wake
       tft.fillScreen(ILI9341_BLACK);
       
       tft.startWrite();
@@ -927,15 +971,11 @@ void TaskDisplay(void* pvParameters) {
       continue;  // skip drawing after blanking
     }
     
-    // Wake up immediately when motion occurs, container lifted, or load cell interaction occurs
-    if (paired && !displayOn && (isHumanPresent || (millis() - lastActivityTime <= 60000UL))) {
-      displayOn = true;
-      
+    // Hardware wake sequence when displayOn transitioned back to true
+    if (paired && displayOn && lastUI == (UIState)-1) {
       tft.startWrite();
       tft.endWrite();
-      
       vTaskDelay(pdMS_TO_TICKS(120)); // Required 120ms delay to wake up hardware
-      lastUI = (UIState)-1;   // force full redraw on wake
     }
 
     if (!displayOn) {
@@ -1060,7 +1100,17 @@ void TaskDisplay(void* pvParameters) {
     // ═══════════════════════════════════════════════════════════════════════
     // STEP 3 — Route to the correct screen
     // ═══════════════════════════════════════════════════════════════════════
-    if (ui == UI_PAIR_CONFIRM) {
+    if (ui == UI_BOOT_LOADING) {
+      if (uiChanged) {
+        char statusCopy[64];
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        strncpy(statusCopy, bootLoadingStatus, sizeof(statusCopy) - 1);
+        statusCopy[sizeof(statusCopy) - 1] = '\0';
+        xSemaphoreGive(stateMutex);
+        drawBootLoadingScreen(statusCopy);
+      }
+
+    } else if (ui == UI_PAIR_CONFIRM) {
       // List every configured sensor name so the user can verify pairing
       if (uiChanged) drawPairingConfirm(names, enabledScales);
 

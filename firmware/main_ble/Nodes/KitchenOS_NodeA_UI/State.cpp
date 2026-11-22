@@ -20,7 +20,7 @@ float lastStableWeight[NUM_SCALES] = {0.0};
 long tareOffset[NUM_SCALES] = {0};
 bool isPaired = false;
 bool isTared[NUM_SCALES] = {false};
-int activeScaleCount = NUM_SCALES;
+int activeScaleCount = 0; // Dynamic scale count: 0 = unconfigured / unpaired; set during pairing
 uint32_t seqCounter = 0;
 
 float oledLastConsumedWeight = 0.0;
@@ -44,10 +44,12 @@ ConsumptionEvent currentConsumptionDisplay = {0, "Material", 0.0f, 0.0f, 0};
 bool awaitingConsumptionConfirm[NUM_SCALES] = {false};
 unsigned long consumptionConfirmTimestamp[NUM_SCALES] = {0};
 
-UIState currentUIState = UI_CLOUD_SYNC;
+UIState currentUIState = UI_BOOT_LOADING;
 bool isCloudSynced = false;
 unsigned long uiStateTimeout = 0;
 char provisionedSSID[34] = "";
+char bootLoadingStatus[64] = "Starting KitchenOS...";
+bool bootSyncCompleted = false;
 
 volatile bool displayOn = true;
 volatile bool isWifiConnected = false;

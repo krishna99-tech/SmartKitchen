@@ -164,13 +164,14 @@ void TaskCommsA(void *pvParameters) {
           
           if (cmd == "set_id") {
             String newId = doc["id"].as<String>();
-            if (DEVICE_ID != newId) {
-              xSemaphoreTake(stateMutex, portMAX_DELAY);
-              DEVICE_ID = newId;
-              forceRedraw = true;
-              xSemaphoreGive(stateMutex);
-              Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
+            xSemaphoreTake(stateMutex, portMAX_DELAY);
+            DEVICE_ID = newId;
+            if (currentUIState == UI_BOOT_LOADING) {
+              strncpy(bootLoadingStatus, "Connecting to Cloud...", sizeof(bootLoadingStatus) - 1);
             }
+            forceRedraw = true;
+            xSemaphoreGive(stateMutex);
+            Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
           }
           else if (cmd == "factory_reset") {
             Serial.println("[CommsA] Factory Reset received from Gateway!");
@@ -223,11 +224,13 @@ void TaskCommsA(void *pvParameters) {
             String action = doc["action"].as<String>();
             if (action == "occupied") {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
-              isHumanPresent = true;
-              lastActivityTime = millis();
-              if (!displayOn) {
-                displayOn = true;
-                forceRedraw = true;
+              if (!isHumanPresent) {
+                isHumanPresent = true;
+                lastActivityTime = millis();
+                if (!displayOn) {
+                  displayOn = true;
+                  forceRedraw = true;
+                }
               }
               xSemaphoreGive(stateMutex);
               if (pirPresenceSem != NULL) {
@@ -246,10 +249,19 @@ void TaskCommsA(void *pvParameters) {
             }
           }
           else if (cmd == "ui") {
-            lastActivityTime = millis(); // Wake up display on incoming command
             String action = doc["action"].as<String>();
             Serial.printf("[CommsA] Received UI command: %s\n", action.c_str());
-            if (action == "show_provisioning") {
+            if (action == "wake") {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              lastActivityTime = millis();
+              displayOn = true;
+              forceRedraw = true;
+              xSemaphoreGive(stateMutex);
+            } else if (action == "show_provisioning") {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              lastActivityTime = millis();
+              displayOn = true;
+              xSemaphoreGive(stateMutex);
               setUIState(UI_BLE_PROVISION);
             } else if (action == "hide_provisioning") {
               setUIState(UI_NORMAL);
@@ -266,6 +278,8 @@ void TaskCommsA(void *pvParameters) {
               }
               isWifiConnected = true;
               forceRedraw = true;
+              lastActivityTime = millis();
+              displayOn = true;
               xSemaphoreGive(stateMutex);
               setUIState(UI_WIFI_CONFIRMED, 4000); // 4-second confirmation screen!
             } else if (action == "wifi_status") {
@@ -278,7 +292,7 @@ void TaskCommsA(void *pvParameters) {
                   String s = innerDoc["ssid"] | "";
                   if (s.length() > 0) s.toCharArray(provisionedSSID, sizeof(provisionedSSID));
                 }
-                // Do NOT set forceRedraw here! Wi-Fi icon is updated targetedly without screen wipe.
+                // Background update: do NOT wake display or reset lastActivityTime!
                 xSemaphoreGive(stateMutex);
               }
             } else if (action == "UI_EVENT") {
@@ -289,13 +303,14 @@ void TaskCommsA(void *pvParameters) {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 msg.toCharArray(cloudAlertMessage, 128);
                 strcpy(cloudAlertTitle, "ATTENTION");
+                lastActivityTime = millis();
+                displayOn = true;
                 xSemaphoreGive(stateMutex);
                 setUIState(UI_APP_ALERT, 10000);
               }
             }
           }
           else if (cmd == "mqtt_action") {
-            lastActivityTime = millis(); // Wake up display on incoming command
             String message = doc["id"].as<String>();
             StaticJsonDocument<1536> mqttDoc;
             if (!deserializeJson(mqttDoc, message)) {
@@ -508,6 +523,8 @@ void TaskCommsA(void *pvParameters) {
 
                 if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
                   activeScaleCount = parsedCount;
+                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
+                  multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
                 }
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();

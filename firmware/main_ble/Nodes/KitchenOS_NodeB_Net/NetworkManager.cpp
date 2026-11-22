@@ -58,9 +58,13 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
     if (action == "config_update" || action == "pair_confirm") {
       bool configChanged = false;
       xSemaphoreTake(stateMutex, portMAX_DELAY);
+      isPaired = true;
+      int parsedCount = doc["scaleCount"] | 0;
+
       // Standardized "materials" array with sensorIndex
       if (doc.containsKey("materials") && doc["materials"].is<JsonArray>()) {
         JsonArray matArr = doc["materials"].as<JsonArray>();
+        if (parsedCount <= 0) parsedCount = matArr.size();
         for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
           int sIdx = i;
           String val = "";
@@ -78,10 +82,17 @@ void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
           }
         }
       }
+
+      if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
+        activeScaleCount = parsedCount;
+        configChanged = true;
+      }
+
       xSemaphoreGive(stateMutex);
       if (configChanged) {
         saveConfigToSPIFFS();
-        Serial.println("[CommsB] Synced and saved material names to SPIFFS.");
+        saveStateToEEPROM();
+        Serial.printf("[CommsB] Synced activeScaleCount=%d and materials to storage.\n", activeScaleCount);
       }
     }
 

@@ -47,6 +47,7 @@ struct UiCommand {
 bool enqueueUiCommand(const UiCommand &cmd);
 
 void drawLogoFullScreen();
+void drawBootLoadingScreen(const char* statusText = nullptr);
 void drawPairingMode();
 void drawPairingConfirm(char allNames[6][32]);
 void drawTareComplete(const char* mName);

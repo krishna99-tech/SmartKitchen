@@ -73,7 +73,7 @@ extern ConsumptionEvent currentConsumptionDisplay;
 extern bool awaitingConsumptionConfirm[NUM_SCALES];
 extern unsigned long consumptionConfirmTimestamp[NUM_SCALES];
 
-enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION, 
+enum UIState { UI_BOOT_LOADING, UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION, 
     UI_INVENTORY_ALERT, UI_APP_ALERT, UI_SYSTEM_ALERT,
     UI_CALIBRATING,
     UI_CALIBRATION_DONE,
@@ -85,6 +85,8 @@ extern UIState currentUIState;
 extern bool isCloudSynced;
 extern unsigned long uiStateTimeout;
 extern char provisionedSSID[34];
+extern char bootLoadingStatus[64];
+extern bool bootSyncCompleted;
 
 extern volatile bool displayOn;
 extern volatile bool isWifiConnected;

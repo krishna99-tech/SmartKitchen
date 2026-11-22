@@ -46,7 +46,7 @@ void TaskSensor(void* pvParameters) {
     }
     xSemaphoreGive(stateMutex);
 
-    if (!paired) continue;
+    if (!paired || enabledScales <= 0) continue;
 
     bool anyCalibrating = false;
     for (int i = 0; i < NUM_SCALES; i++) {

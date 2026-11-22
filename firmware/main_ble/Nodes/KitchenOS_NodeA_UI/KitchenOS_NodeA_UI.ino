@@ -30,11 +30,9 @@ void setup() {
   loadConfigFromSPIFFS();
   loadStateFromEEPROM();
 
-  if (isPaired) {
-    currentUIState = UI_CLOUD_SYNC;
-  } else {
-    currentUIState = UI_NORMAL;
-  }
+  // Initialize UI State to UI_BOOT_LOADING with 6-second timeout failsafe
+  setUIState(UI_BOOT_LOADING, 6000);
+  strncpy(bootLoadingStatus, "Starting KitchenOS...", sizeof(bootLoadingStatus) - 1);
 
   // Create Comms Task immediately so we don't miss messages during boot!
   xTaskCreatePinnedToCore(TaskCommsA,  "CommsA",  4096, NULL, 1, NULL, 0); // Core 0
@@ -43,14 +41,16 @@ void setup() {
   tft.begin();
   tft.setRotation(1);
   drawLogoFullScreen();
-  delay(3000);
+  delay(2000);
   tft.fillScreen(ILI9341_BLACK);
+  drawBootLoadingScreen("Starting KitchenOS...");
 
   lastActivityTime = millis();
 
   // Initialize HX711
   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
-  multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
+  int initScales = (isPaired && activeScaleCount > 0) ? activeScaleCount : 1;
+  multiScale.begin(dtPins, initScales, LOADCELL_SCK_PIN);
 
   for (int i = 0; i < NUM_SCALES; i++) {
     if (i >= activeScaleCount) continue;

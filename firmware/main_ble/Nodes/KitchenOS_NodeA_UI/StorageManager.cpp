@@ -23,7 +23,8 @@ void loadConfigFromSPIFFS() {
   if (!error) {
     strcpy(materialName, doc["name"] | "Sensor");
     isPaired = doc["paired"] | false;
-    activeScaleCount = doc["scaleCount"] | NUM_SCALES; // Load dynamic scale count, default to NUM_SCALES
+    int sc = doc["scaleCount"] | 0;
+    activeScaleCount = (isPaired && sc >= 1 && sc <= NUM_SCALES) ? sc : 0; // Dynamic scale count: 0 if unpaired
 
     if (doc.containsKey("materials") && doc["materials"].is<JsonArray>()) {
       JsonArray matArr = doc["materials"].as<JsonArray>();
@@ -55,13 +56,33 @@ void loadConfigFromSPIFFS() {
   } else {
     strcpy(materialName, "Sensor");
     isPaired = false;
+    activeScaleCount = 1;
   }
 }
 
 void saveConfigToSPIFFS() {
-  // Stateless Edge: Configuration is owned and maintained by AWS Cloud Digital Twin.
-  // We keep all state in volatile RAM to prevent SPIFFS flash wear and corruption.
-  Serial.println("[STORAGE] Node A config synced in RAM (Zero flash wear).");
+  if (!SPIFFS.begin(true)) return;
+  File file = SPIFFS.open("/config.json", "w");
+  if (!file) return;
+
+  StaticJsonDocument<1024> doc;
+  doc["name"] = materialName;
+  doc["paired"] = isPaired;
+  doc["scaleCount"] = activeScaleCount;
+  doc["lastDay"] = oledLastConsumedDay;
+  doc["lastTime"] = oledLastConsumedTime;
+
+  JsonArray matArr = doc.createNestedArray("materials");
+  for (int i = 0; i < activeScaleCount && i < NUM_SCALES; i++) {
+    JsonObject obj = matArr.createNestedObject();
+    obj["sensorIndex"] = i;
+    obj["name"] = materialNames[i];
+    obj["lastWeight"] = lastConsumedWeights[i];
+  }
+
+  serializeJson(doc, file);
+  file.close();
+  Serial.printf("[STORAGE] Node A config persisted to SPIFFS (scaleCount: %d).\n", activeScaleCount);
 }
 
 void loadStateFromEEPROM() {
@@ -70,18 +91,20 @@ void loadStateFromEEPROM() {
   uint8_t version = 0;
   EEPROM.get(ADDR_EEPROM_VERSION, version);
 
-  if (version != 0x02 && version != 0x03 && version != 0x04) {
+  if (version != 0x02 && version != 0x03 && version != 0x04 && version != CURRENT_EEPROM_VERSION) {
     // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
     isPaired = false;
+    activeScaleCount = 0;
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
       tareOffset[i] = 0;
       lastStableWeight[i] = 0.0;
+      snprintf(materialNames[i], sizeof(materialNames[i]), "Sensor %d", i);
     }
     seqCounter = 0;
     
-    // Save new layout and mark as version 4.
-    version = 0x04;
+    // Save new layout and mark as current version.
+    version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
     Serial.println("[STORAGE] EEPROM layout upgraded/reset. Tare forced.");
@@ -93,16 +116,24 @@ void loadStateFromEEPROM() {
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.get(ADDR_SEQ_COUNTER, seqCounter);
-  if (version == 0x04) {
+  if (version >= 0x04) {
     EEPROM.get(ADDR_CAL_FACTORS, calibration_factors);
     for (int i = 0; i < NUM_SCALES; i++) {
       if (!isfinite(calibration_factors[i]) || calibration_factors[i] <= 0.0f) {
         calibration_factors[i] = DEFAULT_CALIBRATION_FACTOR;
       }
     }
+  }
+  if (version >= CURRENT_EEPROM_VERSION) {
+    uint8_t sc = 0;
+    EEPROM.get(ADDR_ACTIVE_SCALE_COUNT, sc);
+    activeScaleCount = (isPaired && sc >= 1 && sc <= NUM_SCALES) ? sc : 0;
+    EEPROM.get(ADDR_MATERIAL_NAMES, materialNames);
+    strncpy(materialName, materialNames[0], 31);
+    materialName[31] = '\0';
   } else {
-    // Legacy versions did not store factors properly or had overlapping memory. Retain tare state and upgrade safely.
-    version = 0x04;
+    // Upgraded from v4: migrate to v5
+    version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
   }
@@ -113,12 +144,17 @@ void loadStateFromEEPROM() {
 }
 
 void saveStateToEEPROM() {
+  uint8_t sc = (uint8_t)activeScaleCount;
+  uint8_t version = CURRENT_EEPROM_VERSION;
   EEPROM.put(ADDR_IS_PAIRED, isPaired);
   EEPROM.put(ADDR_IS_TARED, isTared);
+  EEPROM.put(ADDR_ACTIVE_SCALE_COUNT, sc);
   EEPROM.put(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.put(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.put(ADDR_SEQ_COUNTER, seqCounter);
   EEPROM.put(ADDR_CAL_FACTORS, calibration_factors);
+  EEPROM.put(ADDR_MATERIAL_NAMES, materialNames);
+  EEPROM.put(ADDR_EEPROM_VERSION, version);
   EEPROM.commit();
 }
 

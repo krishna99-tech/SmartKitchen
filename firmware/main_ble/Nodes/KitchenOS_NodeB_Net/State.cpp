@@ -16,7 +16,7 @@ float lastStableWeight[NUM_SCALES] = {0.0};
 long tareOffset[NUM_SCALES] = {0};
 bool isPaired = false;
 bool isTared[NUM_SCALES] = {false};
-int activeScaleCount = NUM_SCALES;
+int activeScaleCount = 0; // Dynamic scale count: 0 = unconfigured / unpaired; set during pairing
 uint32_t seqCounter = 0;
 volatile bool isKitchenOccupied = false;
 
