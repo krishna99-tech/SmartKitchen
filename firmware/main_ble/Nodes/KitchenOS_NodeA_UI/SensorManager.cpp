@@ -209,20 +209,21 @@ void TaskSensor(void* pvParameters) {
             }
           } else {
             // Container is resting on the platform.
-            // Check for in-place consumption (e.g. scooping out) or in-place refill (pouring in directly)
+            // Check for in-place shift (scooping or pouring) without hardcoded min-weight threshold.
+            // Physical shift facts are reported to the Cloud Brain; Cloud Brain enforces min consumption limits.
             float inPlaceDelta = lastStableWeight[sIdx] - actualWeight;
 
             if (stableNow && (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME)) {
-              if (inPlaceDelta >= 1.0f && inPlaceDelta < MAX_REASONABLE_DELTA && lastStableWeight[sIdx] >= CONTAINER_MIN_WEIGHT) {
-                // In-Place Consumption Event (e.g., spoonful taken directly from jar)
+              if (abs(inPlaceDelta) >= 0.2f && abs(inPlaceDelta) < MAX_REASONABLE_DELTA && lastStableWeight[sIdx] >= CONTAINER_MIN_WEIGHT) {
+                // In-Place Weight Shift Event
                 UpdateMessage msg;
                 msg.sensorIndex = sIdx;
                 msg.weight = actualWeight;
                 msg.preLiftWeight = lastStableWeight[sIdx];
-                msg.delta = inPlaceDelta;
+                msg.delta = abs(inPlaceDelta);
                 strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
                 msg.event[sizeof(msg.event) - 1] = '\0';
-                strncpy(msg.action, "consumption", sizeof(msg.action) - 1);
+                strncpy(msg.action, (inPlaceDelta > 0) ? "consumption" : "refill", sizeof(msg.action) - 1);
                 msg.action[sizeof(msg.action) - 1] = '\0';
                 msg.isTare = false;
                 msg.isBootSync = false;
@@ -231,44 +232,20 @@ void TaskSensor(void* pvParameters) {
 
                 xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
 
-                lastConsumedWeights[sIdx] = inPlaceDelta;
-                oledLastConsumedWeight = inPlaceDelta;
+                if (inPlaceDelta > 0) {
+                  lastConsumedWeights[sIdx] = inPlaceDelta;
+                  oledLastConsumedWeight = inPlaceDelta;
+                  awaitingConsumptionConfirm[sIdx] = true;
+                  consumptionConfirmTimestamp[sIdx] = millis();
+                }
                 lastStableWeight[sIdx] = actualWeight;
                 lastReportedWeight[sIdx] = actualWeight;
                 lastReportedTime[sIdx] = millis();
                 lastActivityTime = millis();
-                Serial.printf("[SensorManager] Scale %d IN-PLACE CONSUMPTION: -%.1fg\n", sIdx, inPlaceDelta);
-
-                queueConsumption(sIdx, materialNames[sIdx], inPlaceDelta, actualWeight);
-                awaitingConsumptionConfirm[sIdx] = true;
-                consumptionConfirmTimestamp[sIdx] = millis();
+                Serial.printf("[SensorManager] Scale %d IN-PLACE SHIFT: delta=%.1fg. Reported to Cloud Brain.\n", sIdx, inPlaceDelta);
                 stableTimestamp[sIdx] = millis();
-              } else if (inPlaceDelta <= -2.0f && abs(inPlaceDelta) < MAX_REASONABLE_DELTA && actualWeight >= CONTAINER_MIN_WEIGHT) {
-                // In-Place Refill Event (e.g., pouring material directly into resting container)
-                UpdateMessage msg;
-                msg.sensorIndex = sIdx;
-                msg.weight = actualWeight;
-                msg.preLiftWeight = lastStableWeight[sIdx];
-                msg.delta = -inPlaceDelta;
-                strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
-                msg.event[sizeof(msg.event) - 1] = '\0';
-                strncpy(msg.action, "refill", sizeof(msg.action) - 1);
-                msg.action[sizeof(msg.action) - 1] = '\0';
-                msg.isTare = false;
-                msg.isBootSync = false;
-                time_t now; time(&now); msg.timestamp = now;
-                msg.seq = nextSeq();
-
-                xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
-
-                lastStableWeight[sIdx] = actualWeight;
-                lastReportedWeight[sIdx] = actualWeight;
-                lastReportedTime[sIdx] = millis();
-                lastActivityTime = millis();
-                Serial.printf("[SensorManager] Scale %d IN-PLACE REFILL: +%.1fg (preview suppressed per spec)\n", sIdx, -inPlaceDelta);
-                stableTimestamp[sIdx] = millis();
-              } else if (abs(inPlaceDelta) < 1.0f) {
-                // Auto-zero tracking slowly slews ambient micro-drift (< 1.0g) into baseline
+              } else if (abs(inPlaceDelta) < 0.2f) {
+                // Auto-zero tracking slowly slews ambient micro-drift (< 0.2g) into baseline
                 if (millis() - lastCreepCheck[sIdx] >= 3000) {
                   lastCreepCheck[sIdx] = millis();
                   lastStableWeight[sIdx] = actualWeight;
@@ -317,16 +294,17 @@ void TaskSensor(void* pvParameters) {
               if (containerWasLifted[sIdx] && preLiftWeight[sIdx] >= CONTAINER_MIN_WEIGHT && actualWeight >= CONTAINER_MIN_WEIGHT) {
                 float netDelta = preLiftWeight[sIdx] - actualWeight;
 
-                if (netDelta >= 1.0f && netDelta < MAX_REASONABLE_DELTA) {
-                  // Genuine Lift-Cycle Consumption Event!
+                // Any measurable shift above sensor noise (>= 0.2g) is reported to the Cloud Brain.
+                // The Cloud Brain alone applies business rules and minimum weight thresholds.
+                if (abs(netDelta) >= 0.2f && abs(netDelta) < MAX_REASONABLE_DELTA) {
                   UpdateMessage msg;
                   msg.sensorIndex = sIdx;
                   msg.weight = actualWeight;
                   msg.preLiftWeight = preLiftWeight[sIdx];
-                  msg.delta = netDelta;
+                  msg.delta = abs(netDelta);
                   strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
                   msg.event[sizeof(msg.event) - 1] = '\0';
-                  strncpy(msg.action, "consumption", sizeof(msg.action) - 1);
+                  strncpy(msg.action, (netDelta > 0) ? "consumption" : "refill", sizeof(msg.action) - 1);
                   msg.action[sizeof(msg.action) - 1] = '\0';
                   msg.isTare = false;
                   msg.isBootSync = false;
@@ -335,70 +313,24 @@ void TaskSensor(void* pvParameters) {
                   
                   xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
                   
-                  lastConsumedWeights[sIdx] = netDelta;
-                  oledLastConsumedWeight = netDelta;
+                  if (netDelta > 0) {
+                    lastConsumedWeights[sIdx] = netDelta;
+                    oledLastConsumedWeight = netDelta;
+                    awaitingConsumptionConfirm[sIdx] = true;
+                    consumptionConfirmTimestamp[sIdx] = millis();
+                  }
                   currentWeight[sIdx] = actualWeight;
                   lastStableWeight[sIdx] = actualWeight;
                   lastReportedWeight[sIdx] = actualWeight;
                   lastReportedTime[sIdx] = millis();
                   lastActivityTime = millis();
-                  Serial.printf("[SensorManager] Scale %d LIFT-CONSUMPTION: -%.1fg (pre: %.1fg -> post: %.1fg)\n",
+                  Serial.printf("[SensorManager] Scale %d LIFT-CYCLE: delta=%.1fg (pre: %.1fg -> post: %.1fg). Reported to Cloud Brain.\n",
                                 sIdx, netDelta, preLiftWeight[sIdx], actualWeight);
-
-                  // Trigger 3s consumption preview screen
-                  queueConsumption(sIdx, materialNames[sIdx], netDelta, actualWeight);
-
-                  awaitingConsumptionConfirm[sIdx] = true;
-                  consumptionConfirmTimestamp[sIdx] = millis();
-                } else if (netDelta <= -2.0f && abs(netDelta) < MAX_REASONABLE_DELTA) {
-                  // Genuine Lift-Cycle Refill Event!
-                  UpdateMessage msg;
-                  msg.sensorIndex = sIdx;
-                  msg.weight = actualWeight;
-                  msg.preLiftWeight = preLiftWeight[sIdx];
-                  msg.delta = -netDelta;
-                  strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
-                  msg.event[sizeof(msg.event) - 1] = '\0';
-                  strncpy(msg.action, "refill", sizeof(msg.action) - 1);
-                  msg.action[sizeof(msg.action) - 1] = '\0';
-                  msg.isTare = false;
-                  msg.isBootSync = false;
-                  time_t now; time(&now); msg.timestamp = now;
-                  msg.seq = nextSeq();
-                  
-                  xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
-
-                  currentWeight[sIdx] = actualWeight;
-                  lastStableWeight[sIdx] = actualWeight;
-                  lastReportedWeight[sIdx] = actualWeight;
-                  lastReportedTime[sIdx] = millis();
-                  lastActivityTime = millis();
-                  Serial.printf("[SensorManager] Scale %d LIFT-REFILL: +%.1fg (preview suppressed per spec)\n",
-                                sIdx, -netDelta);
-                  // Per user request, refill does NOT trigger preview screen on firmware display!
                 } else {
-                  // Container was lifted and returned without net consumption/refill (delta < 1.0g)
+                  // Container was lifted and returned without net shift (< 0.2g)
                   lastStableWeight[sIdx] = actualWeight;
                   lastReportedWeight[sIdx] = actualWeight;
                   lastReportedTime[sIdx] = millis();
-
-                  // Send live weight update so cloud knows container is returned
-                  UpdateMessage liveMsg;
-                  liveMsg.sensorIndex = sIdx;
-                  liveMsg.weight = actualWeight;
-                  liveMsg.preLiftWeight = preLiftWeight[sIdx];
-                  liveMsg.delta = 0.0f;
-                  strncpy(liveMsg.event, "live_weight", sizeof(liveMsg.event) - 1);
-                  liveMsg.event[sizeof(liveMsg.event) - 1] = '\0';
-                  liveMsg.action[0] = '\0';
-                  liveMsg.isTare = false;
-                  liveMsg.isBootSync = false;
-                  time_t now; time(&now); liveMsg.timestamp = now;
-                  liveMsg.seq = nextSeq();
-                  xQueueSend(eventQueue, &liveMsg, 0);
-
-                  Serial.printf("[SensorManager] Scale %d returned without change (delta: %.1fg).\n",
-                                sIdx, netDelta);
                 }
                 containerWasLifted[sIdx] = false;
               } else {

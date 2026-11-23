@@ -721,15 +721,14 @@ void TaskCommsA(void *pvParameters) {
                 float consumedDelta = mqttDoc["consumedDelta"] | 0.0f;
                 float currentRemaining = (targetIdx >= 0) ? currentWeight[targetIdx] : 0.0f;
 
-                if (targetIdx >= 0 && awaitingConsumptionConfirm[targetIdx]) {
-                  // Local consumption was already previewed immediately by SensorManager.
-                  // Acknowledge confirmation from cloud without double-triggering preview screen.
-                  awaitingConsumptionConfirm[targetIdx] = false;
-                  Serial.printf("[CommsA] Cloud acknowledged local consumption for scale %d: %.1fg\n",
-                                targetIdx, incomingConsumed);
-                } else if (targetIdx >= 0 && isNewConsumption && consumedDelta >= 1.0f) {
-                  // External consumption event (e.g. from app): show preview screen
+                if (targetIdx >= 0 && isNewConsumption && consumedDelta > 0.0f) {
+                  // Cloud Brain confirmed consumption above threshold: trigger preview screen
                   triggerPreview = true;
+                  awaitingConsumptionConfirm[targetIdx] = false;
+                  Serial.printf("[CommsA] Cloud confirmed verified consumption for scale %d: %.1fg\n",
+                                targetIdx, consumedDelta);
+                } else if (targetIdx >= 0) {
+                  awaitingConsumptionConfirm[targetIdx] = false;
                 }
 
                 // Do NOT set forceRedraw = true here! 
