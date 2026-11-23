@@ -826,8 +826,8 @@ async function handleIotEvent(event) {
 
         // Send MQTT back to device for OLED update whenever a valid event occurs, human is present, or boot sync
         if (type || isHumanPresent || isBootSync) {
-            let lastConsumedAmount = updatedInventory.lastConsumedAmount || 0;
-            let lastConsumedAt = updatedInventory.lastConsumedAt || 0;
+            let lastConsumedAmount = updatedInventory.lastConsumedAmount || (isConsumption ? amount : 0);
+            let lastConsumedAt = updatedInventory.lastConsumedAt || (isConsumption ? Date.now() : 0);
             let dayName = "--";
             let timeStr = "--:--";
             if (lastConsumedAt > 0) {
@@ -849,7 +849,9 @@ async function handleIotEvent(event) {
                 lastConsumedDay: dayName,
                 lastConsumedTime: timeStr,
                 isNewConsumption: Boolean(isConsumption && amount >= 1.0),
-                consumedDelta: isConsumption ? amount : 0.0
+                consumedDelta: isConsumption ? amount : 0.0,
+                isRefill: Boolean(type === 'refill'),
+                refillDelta: type === 'refill' ? amount : 0.0
             };
 
             await sendMqtt(`kitchen/${deviceId}/commands`, oledPayload);
