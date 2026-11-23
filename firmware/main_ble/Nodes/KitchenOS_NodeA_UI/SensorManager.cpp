@@ -238,6 +238,9 @@ void TaskSensor(void* pvParameters) {
                     Serial.println("[SensorManager] Warning: eventQueue full, dropped event.");
                   }
                   
+                  lastConsumedWeights[sIdx] = netDelta;
+                  oledLastConsumedWeight = netDelta;
+                  currentWeight[sIdx] = actualWeight;
                   lastStableWeight[sIdx] = actualWeight;
                   lastActivityTime = millis();
                   Serial.printf("[SensorManager] Scale %d CONSUMPTION: -%.1fg (pre: %.1fg -> post: %.1fg)\n",
@@ -268,6 +271,7 @@ void TaskSensor(void* pvParameters) {
                     Serial.println("[SensorManager] Warning: eventQueue full, dropped event.");
                   }
 
+                  currentWeight[sIdx] = actualWeight;
                   lastStableWeight[sIdx] = actualWeight;
                   lastActivityTime = millis();
                   Serial.printf("[SensorManager] Scale %d REFILL: +%.1fg (pre: %.1fg -> post: %.1fg)\n",

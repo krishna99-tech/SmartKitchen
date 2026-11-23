@@ -1025,6 +1025,9 @@ void TaskDisplay(void* pvParameters) {
         currentUIState = UI_NORMAL;
         uiStateTimeout = 0;
         forceRedraw = true;
+        for (int i = 0; i < NUM_SCALES; i++) {
+          weights[i] = lastConsumedWeights[i];
+        }
         xSemaphoreGive(stateMutex);
         ui = UI_NORMAL;
         uiTimeout = 0;
@@ -1055,6 +1058,9 @@ void TaskDisplay(void* pvParameters) {
         currentUIState = UI_NORMAL;
         uiStateTimeout = 0;
         forceRedraw = true;
+        for (int i = 0; i < NUM_SCALES; i++) {
+          weights[i] = lastConsumedWeights[i];
+        }
         xSemaphoreGive(stateMutex);
         ui = UI_NORMAL;
         uiTimeout = 0;
@@ -1064,6 +1070,9 @@ void TaskDisplay(void* pvParameters) {
         currentUIState = UI_NORMAL;
         uiStateTimeout = 0;
         forceRedraw = true;
+        for (int i = 0; i < NUM_SCALES; i++) {
+          weights[i] = lastConsumedWeights[i];
+        }
         xSemaphoreGive(stateMutex);
         ui = UI_NORMAL;
         uiTimeout = 0;

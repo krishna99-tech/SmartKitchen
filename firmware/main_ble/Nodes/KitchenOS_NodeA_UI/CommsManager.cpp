@@ -690,7 +690,7 @@ void TaskCommsA(void *pvParameters) {
 
                 int resolvedIdx = -1;
                 for (int i = 0; i < NUM_SCALES; ++i) {
-                  if (strlen(materialNames[i]) > 0 && strcmp(materialNames[i], matName.c_str()) == 0) {
+                  if (strlen(materialNames[i]) > 0 && strcasecmp(materialNames[i], matName.c_str()) == 0) {
                     resolvedIdx = i; break;
                   }
                 }
@@ -698,7 +698,9 @@ void TaskCommsA(void *pvParameters) {
                 int targetIdx = (resolvedIdx >= 0) ? resolvedIdx : ((sIdx >= 0 && sIdx < NUM_SCALES) ? sIdx : -1);
 
                 if (targetIdx >= 0) {
-                  lastConsumedWeights[targetIdx] = incomingConsumed;
+                  if (incomingConsumed > 0.0f || lastConsumedWeights[targetIdx] <= 0.0f) {
+                    lastConsumedWeights[targetIdx] = incomingConsumed;
+                  }
                   if (mqttDoc.containsKey("currentWeight")) {
                     currentWeight[targetIdx] = mqttDoc["currentWeight"].as<float>();
                   }
