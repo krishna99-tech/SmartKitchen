@@ -590,6 +590,7 @@ void drawDashboardGrid(char names[6][32], float weights[6],
     String nStr   = String(names[i]);
     String defStr = "Sensor " + String(i);
     String dName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(i + 1));
+    if (dName.length() > 10) dName = dName.substring(0, 9) + ".";
     drawUsageCard(cx[i], cy[i], 100, 84,
                   dName.c_str(), weights[i],
                   ACCENT_COLORS[i], CARD_COLORS[i]);
@@ -847,7 +848,10 @@ void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float re
   if (scaleIdx < 0 || scaleIdx >= NUM_SCALES || deltaGrams <= 0.0f) return;
   ConsumptionEvent ev;
   ev.scaleIdx = scaleIdx;
-  strncpy(ev.materialName, (name && strlen(name) > 0) ? name : "Material", sizeof(ev.materialName) - 1);
+  String nStr = (name && strlen(name) > 0) ? String(name) : "";
+  String defStr = "Sensor " + String(scaleIdx);
+  String dName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(scaleIdx + 1));
+  strncpy(ev.materialName, dName.c_str(), sizeof(ev.materialName) - 1);
   ev.materialName[sizeof(ev.materialName) - 1] = '\0';
   ev.deltaGrams = deltaGrams;
   ev.remainingGrams = remainingGrams;

@@ -722,24 +722,25 @@ void TaskCommsA(void *pvParameters) {
                 float currentRemaining = (targetIdx >= 0) ? currentWeight[targetIdx] : 0.0f;
 
                 if (targetIdx >= 0 && awaitingConsumptionConfirm[targetIdx]) {
-                  // Awaiting confirmation within valid window (15s)
-                  if (millis() - consumptionConfirmTimestamp[targetIdx] < 15000) {
-                    if (isNewConsumption && consumedDelta >= 1.0f) {
-                      triggerPreview = true;
-                    }
-                  }
+                  // Local consumption was already previewed immediately by SensorManager.
+                  // Acknowledge confirmation from cloud without double-triggering preview screen.
                   awaitingConsumptionConfirm[targetIdx] = false;
+                  Serial.printf("[CommsA] Cloud acknowledged local consumption for scale %d: %.1fg\n",
+                                targetIdx, incomingConsumed);
+                } else if (targetIdx >= 0 && isNewConsumption && consumedDelta >= 1.0f) {
+                  // External consumption event (e.g. from app): show preview screen
+                  triggerPreview = true;
                 }
 
                 // Do NOT set forceRedraw = true here! 
                 // Any updated weights/times will trigger a smooth partial redraw in TaskDisplay without fillScreen blinking.
                 xSemaphoreGive(stateMutex);
 
-                // Trigger dedicated preview screen strictly for new verified consumption events
+                // Trigger dedicated preview screen strictly for external verified consumption events
                 if (triggerPreview && targetIdx >= 0) {
                   const char* displayName = (matName.length() > 0) ? matName.c_str() : materialNames[targetIdx];
                   queueConsumption(targetIdx, displayName, consumedDelta, currentRemaining);
-                  Serial.printf("[CommsA] Cloud consumption confirmed for scale %d: %.1fg consumed, %.1fg remaining\n",
+                  Serial.printf("[CommsA] External cloud consumption confirmed for scale %d: %.1fg consumed, %.1fg remaining\n",
                                 targetIdx, consumedDelta, currentRemaining);
                 }
               }
