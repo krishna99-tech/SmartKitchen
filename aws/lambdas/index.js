@@ -419,6 +419,7 @@ async function handleIotEvent(event) {
         let isConsumption = false;
         let isSettleCorrection = false;
         let oldWeight = 0;
+        let newCurrentWeight = 0;
         let stockPercentValue = 0;
         let resetToday = false;
         let resetWeek = false;
@@ -457,6 +458,11 @@ async function handleIotEvent(event) {
             isConsumption = false;
             isSettleCorrection = false;
 
+            const isExplicitConsumption = event.action === 'consumption' || event.type === 'consumption' || event.event === 'consumption';
+            const isExplicitRefill = event.action === 'refill' || event.type === 'refill' || event.event === 'refill';
+            const isLiftCycle = event.event === 'lift_cycle' || isExplicitConsumption || isExplicitRefill ||
+                                (event.delta !== undefined && Math.abs(Number(event.delta)) >= 1.0);
+
             const isTare = event.event === 'tare' || event.isTare === true;
 
             // Physical Container Removal / Lift Gate:
@@ -464,8 +470,7 @@ async function handleIotEvent(event) {
             // Model A (tared with container): incomingWeight < -5.0g
             // Model B (tared empty/raw scale): container lifted off, weight drops to near zero (<= 5.0g) while oldWeight was >= 15.0g
             // This is a PHYSICAL LIFT (in-air), NOT a consumption!
-            const isExplicitAction = event.action === 'consumption' || event.action === 'refill' || event.event === 'lift_cycle';
-            const isContainerLifted = !isTare && !isExplicitAction && (incomingWeight < -5.0 || (oldWeight >= 15.0 && incomingWeight <= 5.0));
+            const isContainerLifted = !isTare && !isLiftCycle && (incomingWeight < -5.0 || (oldWeight >= 15.0 && incomingWeight <= 5.0));
 
             if (isContainerLifted) {
                 console.log(`[Container Lifted] Physical removal detected on ${material}: incoming=${incomingWeight}g, baseline=${oldWeight}g. Not a consumption.`);
@@ -510,11 +515,6 @@ async function handleIotEvent(event) {
                 // STRICT PHYSICAL EVENT CONTRACT & UNIVERSAL WEIGHT CLASSIFICATION:
                 // Hardware can send an explicit lift-and-return cycle (event === 'lift_cycle', action === 'consumption'|'refill', or delta reported).
                 // Or hardware can send settled weight updates where incomingWeight differs from oldWeight.
-                const isExplicitConsumption = event.action === 'consumption' || event.type === 'consumption' || event.event === 'consumption';
-                const isExplicitRefill = event.action === 'refill' || event.type === 'refill' || event.event === 'refill';
-                const isLiftCycle = event.event === 'lift_cycle' || isExplicitConsumption || isExplicitRefill ||
-                                    (event.delta !== undefined && Math.abs(Number(event.delta)) >= 1.0);
-
                 const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
                 const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
 
@@ -669,7 +669,7 @@ async function handleIotEvent(event) {
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             // Always persist the true live weight to DynamoDB whenever physical weight is >= -5.0g
-            const newCurrentWeight = (incomingWeight >= -5.0) ? Math.round(incomingWeight * 10) / 10 : oldWeight;
+            newCurrentWeight = (incomingWeight >= -5.0) ? Math.round(incomingWeight * 10) / 10 : oldWeight;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -796,7 +796,7 @@ async function handleIotEvent(event) {
                         type,
                         material,
                         amount: Math.round(Math.abs(amount) * 10) / 10,
-                        remainingWeight: Math.round(newCurrentWeight * 10) / 10,
+                        remainingWeight: Math.round(((updatedInventory && updatedInventory.currentWeight !== undefined) ? updatedInventory.currentWeight : newCurrentWeight) * 10) / 10,
                         occupied: isHumanPresent,
                         isUnattended: isUnattended,
                         title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? (isUnattended ? `Unattended Shift (${material})` : `Used ${material}`) : `Refilled ${material}`),
