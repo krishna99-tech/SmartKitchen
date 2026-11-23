@@ -488,38 +488,38 @@ async function handleIotEvent(event) {
                 type = 'tare';
                 amount = 0;
             } else {
-                // STRICT PHYSICAL EVENT CONTRACT:
-                // Consumption or Refill can occur when the hardware confirms a genuine physical
-                // lift-and-return cycle (event === 'lift_cycle' or action === 'consumption' or 'refill' or delta is reported).
-                // Stationary jars resting on the platform without lifting are protected from noise/drift anomalies.
+                // STRICT PHYSICAL EVENT CONTRACT & UNIVERSAL WEIGHT CLASSIFICATION:
+                // Hardware can send an explicit lift-and-return cycle (event === 'lift_cycle', action === 'consumption'|'refill', or delta reported).
+                // Or hardware can send settled weight updates where incomingWeight differs from oldWeight.
                 const isExplicitConsumption = event.action === 'consumption' || event.type === 'consumption' || event.event === 'consumption';
                 const isExplicitRefill = event.action === 'refill' || event.type === 'refill' || event.event === 'refill';
                 const isLiftCycle = event.event === 'lift_cycle' || isExplicitConsumption || isExplicitRefill ||
                                     (event.delta !== undefined && Math.abs(Number(event.delta)) >= 1.0);
 
-                if (isLiftCycle) {
-                    const preLiftWeight = event.preLiftWeight !== undefined ? Number(event.preLiftWeight) : oldWeight;
-                    const weightDrop = preLiftWeight - incomingWeight; // Positive when material is removed/consumed, negative when refilled
-                    const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
-                    const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
+                const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
+                const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
 
-                    if (isExplicitRefill || (!isExplicitConsumption && weightDrop <= -minRefill)) {
-                        type = 'refill';
-                        isConsumption = false;
-                        amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(weightDrop) * 10) / 10;
-                    } else if (isExplicitConsumption || weightDrop >= minConsumption) {
-                        type = 'consumption';
-                        isConsumption = true;
-                        amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(weightDrop) * 10) / 10;
-                    } else {
-                        // Returned without significant delta (< minConsumption)
-                        type = null;
-                        amount = 0;
-                        isConsumption = false;
-                    }
+                // Determine weight delta and direction:
+                // Positive weightDrop means material was removed (consumption)
+                // Negative weightDrop means material was added (refill)
+                let weightDrop = 0;
+                if (isLiftCycle && event.preLiftWeight !== undefined && Number(event.preLiftWeight) > 0) {
+                    weightDrop = Number(event.preLiftWeight) - incomingWeight;
                 } else {
-                    // Stationary unlifted reading: absorb as baseline reading without logging fake consumption
-                    console.log(`[Stationary Baseline] Reading received for ${material} (${incomingWeight}g, baseline: ${oldWeight}g). Container was not lifted; skipping consumption logging.`);
+                    weightDrop = oldWeight - incomingWeight;
+                }
+
+                if (isExplicitRefill || (!isExplicitConsumption && weightDrop <= -minRefill)) {
+                    type = 'refill';
+                    isConsumption = false;
+                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(weightDrop) * 10) / 10;
+                } else if (isExplicitConsumption || weightDrop >= minConsumption) {
+                    type = 'consumption';
+                    isConsumption = true;
+                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(weightDrop) * 10) / 10;
+                } else {
+                    // Stationary baseline or drift below threshold (< minConsumption):
+                    console.log(`[Stationary Baseline] Reading received for ${material} (${incomingWeight}g, baseline: ${oldWeight}g). Delta ${Math.round(weightDrop*10)/10}g below threshold; skipping activity logging.`);
                     type = null;
                     amount = 0;
                     isConsumption = false;
