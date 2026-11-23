@@ -42,7 +42,8 @@ constexpr float ZERO_DEADBAND = 2.0f;
 constexpr float MAX_REASONABLE_DELTA = 2000.0f;
 constexpr float STABILITY_THRESHOLD = 1.5f;              // Max spread across stability window (1.5g)
 constexpr int STABILITY_SAMPLES = 8;                     // 8 samples at 100ms = 800ms stability window
-constexpr float MIN_WEIGHT_THRESHOLD = 5.0f;             // Container presence threshold (< 5.0g = removed)
+constexpr float MIN_WEIGHT_THRESHOLD = 5.0f;             // Platform empty threshold (< 5.0g = empty/lifted)
+constexpr float CONTAINER_MIN_WEIGHT = 10.0f;            // Minimum container resting weight (>= 10.0g)
 constexpr unsigned long DEBOUNCE_TIME = 1200;            // Settle rail & load cell upon return (1200ms)
 constexpr unsigned long REMOVAL_DEBOUNCE_TIME = 600;     // Debounce for container removal (600ms)
 

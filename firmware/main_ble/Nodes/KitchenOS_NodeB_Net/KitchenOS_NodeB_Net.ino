@@ -24,7 +24,7 @@ void setup() {
   // Initialize FreeRTOS Primitives
   stateMutex = xSemaphoreCreateMutex();
   commsMutex = xSemaphoreCreateMutex();
-  eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
+  eventQueue = xQueueCreate(25, sizeof(UpdateMessage));
 
   // Initialize Serial2 for Inter-ESP Comms BEFORE any tasks start
   Serial2.begin(115200, SERIAL_8N1, 16, 17);

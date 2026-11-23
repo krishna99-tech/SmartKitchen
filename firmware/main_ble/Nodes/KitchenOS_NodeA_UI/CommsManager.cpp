@@ -189,7 +189,7 @@ void TaskCommsA(void *pvParameters) {
             ESP.restart();
           }
           else if (cmd == "tare") {
-            int sensorId = doc["sensor"] | 0;
+            int sensorId = doc.containsKey("sensorIndex") ? doc["sensorIndex"].as<int>() : (doc.containsKey("sensor") ? doc["sensor"].as<int>() : 0);
             if (sensorId >= 0 && sensorId < activeScaleCount) {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               multiScale.tare(sensorId, 20);

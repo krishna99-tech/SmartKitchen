@@ -172,7 +172,7 @@ void TaskNetwork(void* pvParameters) {
         }
       } else {
         // Saved credentials exist: active search & retry periodically without falling back to BLE mode
-        if (millis() - lastWifiAttempt > 5000) {
+        if (millis() - lastWifiAttempt > 10000) {
           Serial.printf("[WiFi] Active search & reconnecting to %s...\n", ssid.c_str());
           WiFi.disconnect();
           WiFi.mode(WIFI_STA);
@@ -188,26 +188,8 @@ void TaskNetwork(void* pvParameters) {
       }
       timeSynced = false;
     } else {
-      if (!timeSynced) {
-        Serial.print("Syncing time via NTP");
-        configTime(19800, 0, "pool.ntp.org", "time.nist.gov");
-        time_t now = time(nullptr);
-        int retries = 0;
-        while (now < 1600000000 && retries < 30) { // 15s timeout
-          vTaskDelay(pdMS_TO_TICKS(500));
-          Serial.print(".");
-          now = time(nullptr);
-          retries++;
-        }
-        
-        if (now < 1600000000) {
-          Serial.println("\nNTP sync failed! Retrying in 5s...");
-          vTaskDelay(pdMS_TO_TICKS(5000));
-          continue;
-        }
-
-        Serial.println("\nTime synced!");
-
+      static bool certsConfigured = false;
+      if (!certsConfigured) {
         wifiClient.setCACert(AWS_ROOT_CA);
 
         static String permCert, permKey;
@@ -225,8 +207,18 @@ void TaskNetwork(void* pvParameters) {
         mqttClient.setServer(AWS_IOT_ENDPOINT, 8883);
         mqttClient.setCallback(mqttCallback);
         mqttClient.setBufferSize(4096);
+        certsConfigured = true;
 
-        timeSynced = true;
+        // Initiate background NTP sync
+        configTime(19800, 0, "pool.ntp.org", "time.nist.gov");
+      }
+
+      if (!timeSynced) {
+        time_t now = time(nullptr);
+        if (now >= 1600000000) {
+          timeSynced = true;
+          Serial.println("\n[NTP] Time synced successfully!");
+        }
       }
 
       if (!mqttClient.connected()) {
@@ -271,10 +263,11 @@ void TaskNetwork(void* pvParameters) {
           // Include the configured material name for the sensor slot
           xSemaphoreTake(stateMutex, portMAX_DELAY);
           char nameBuf[32];
-          if (msg.sensorIndex < NUM_SCALES && strlen(materialNames[msg.sensorIndex]) > 0) {
+          if (msg.sensorIndex < NUM_SCALES && strlen(materialNames[msg.sensorIndex]) > 0 &&
+              strncmp(materialNames[msg.sensorIndex], "Sensor ", 7) != 0) {
             strcpy(nameBuf, materialNames[msg.sensorIndex]);
           } else {
-            strcpy(nameBuf, materialName);  // legacy single-name fallback
+            snprintf(nameBuf, sizeof(nameBuf), "Material%d", msg.sensorIndex + 1);
           }
           xSemaphoreGive(stateMutex);
 

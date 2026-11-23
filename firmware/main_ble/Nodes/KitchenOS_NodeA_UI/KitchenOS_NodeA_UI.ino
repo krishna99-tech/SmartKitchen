@@ -21,14 +21,20 @@ void setup() {
   displayMutex = xSemaphoreCreateMutex();
   commsMutex = xSemaphoreCreateMutex();
   pirPresenceSem = xSemaphoreCreateBinary();
-  eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
-  displayQueue = xQueueCreate(8, sizeof(UiCommand));
+  eventQueue = xQueueCreate(25, sizeof(UpdateMessage));
+  displayQueue = xQueueCreate(16, sizeof(UiCommand));
   consumptionQueue = xQueueCreate(10, sizeof(ConsumptionEvent));
   alertQueue = xQueueCreate(5, sizeof(AlertItem));
 
   // Init SPIFFS and EEPROM BEFORE creating tasks so storage is mounted!
   loadConfigFromSPIFFS();
   loadStateFromEEPROM();
+
+  // Ensure activeScaleCount is valid (default 2 scales)
+  if (activeScaleCount <= 0 || activeScaleCount > NUM_SCALES) {
+    activeScaleCount = 2;
+  }
+  isPaired = true; // Mark paired so active scales are immediately operational
 
   // Initialize UI State to UI_BOOT_LOADING with 6-second timeout failsafe
   setUIState(UI_BOOT_LOADING, 6000);
@@ -49,16 +55,21 @@ void setup() {
 
   // Initialize HX711
   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
-  int initScales = (isPaired && activeScaleCount > 0) ? activeScaleCount : 1;
-  multiScale.begin(dtPins, initScales, LOADCELL_SCK_PIN);
+  multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
 
   for (int i = 0; i < NUM_SCALES; i++) {
     if (i >= activeScaleCount) continue;
     multiScale.set_scale(i, calibration_factors[i]);
-    if (isTared[i]) {
+    if (isTared[i] && tareOffset[i] != 0) {
       multiScale.set_offset(i, (long)tareOffset[i]);
     } else {
       multiScale.tare(i);
+      tareOffset[i] = multiScale.get_offset(i);
+      isTared[i] = true;
+    }
+    // Ensure default material names if empty or generic
+    if (strlen(materialNames[i]) == 0 || strncmp(materialNames[i], "Sensor ", 7) == 0) {
+      snprintf(materialNames[i], sizeof(materialNames[i]), "Material%d", i + 1);
     }
   }
 
@@ -70,24 +81,22 @@ void setup() {
     currentWeight[i] = bootWeights[i];
     lastStableWeight[i] = bootWeights[i];
 
-    // If scale is tared, enqueue boot sync so AWS Cloud and Node B learn the real physical baseline
+    // Enqueue boot sync so AWS Cloud and Node B learn the real physical baseline
     // on reboot without generating false consumption or activity log entries
-    if (isTared[i]) {
-      UpdateMessage syncMsg;
-      syncMsg.sensorIndex = i;
-      syncMsg.weight = bootWeights[i];
-      syncMsg.preLiftWeight = bootWeights[i];
-      syncMsg.delta = 0.0f;
-      strncpy(syncMsg.event, "boot_sync", sizeof(syncMsg.event) - 1);
-      syncMsg.event[sizeof(syncMsg.event) - 1] = '\0';
-      syncMsg.action[0] = '\0';
-      time_t now; time(&now);
-      syncMsg.timestamp = now;
-      syncMsg.isTare = false;
-      syncMsg.isBootSync = true;
-      syncMsg.seq = nextSeq();
-      xQueueSend(eventQueue, &syncMsg, 0);
-    }
+    UpdateMessage syncMsg;
+    syncMsg.sensorIndex = i;
+    syncMsg.weight = bootWeights[i];
+    syncMsg.preLiftWeight = bootWeights[i];
+    syncMsg.delta = 0.0f;
+    strncpy(syncMsg.event, "boot_sync", sizeof(syncMsg.event) - 1);
+    syncMsg.event[sizeof(syncMsg.event) - 1] = '\0';
+    syncMsg.action[0] = '\0';
+    time_t now; time(&now);
+    syncMsg.timestamp = now;
+    syncMsg.isTare = false;
+    syncMsg.isBootSync = true;
+    syncMsg.seq = nextSeq();
+    xQueueSend(eventQueue, &syncMsg, 0);
   }
   saveStateToEEPROM();
 
