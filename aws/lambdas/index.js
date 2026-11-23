@@ -515,18 +515,35 @@ async function handleIotEvent(event) {
                 // STRICT PHYSICAL EVENT CONTRACT & UNIVERSAL WEIGHT CLASSIFICATION:
                 // Hardware can send an explicit lift-and-return cycle (event === 'lift_cycle', action === 'consumption'|'refill', or delta reported).
                 // Or hardware can send settled weight updates where incomingWeight differs from oldWeight.
-                const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
+                // The Cloud Brain alone enforces business thresholds (default minConsumption = 1.5g).
+                const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.5);
                 const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
 
-                // If the firmware explicitly declared consumption or refill, trust the firmware delta directly!
+                // Evaluate against the Cloud Brain's min consumption/refill thresholds
                 if (isExplicitRefill) {
-                    type = 'refill';
-                    isConsumption = false;
-                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(incomingWeight - (event.preLiftWeight || oldWeight)) * 10) / 10;
+                    const rawRefill = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(incomingWeight - (event.preLiftWeight || oldWeight)) * 10) / 10;
+                    if (rawRefill >= minRefill) {
+                        type = 'refill';
+                        isConsumption = false;
+                        amount = rawRefill;
+                    } else {
+                        console.log(`[Cloud Brain: Sub-threshold Refill] Refill delta of ${rawRefill}g on ${material} below minRefill (${minRefill}g); absorbed without activity log.`);
+                        type = null;
+                        isConsumption = false;
+                        amount = 0;
+                    }
                 } else if (isExplicitConsumption) {
-                    type = 'consumption';
-                    isConsumption = true;
-                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs((event.preLiftWeight || oldWeight) - incomingWeight) * 10) / 10;
+                    const rawConsumption = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs((event.preLiftWeight || oldWeight) - incomingWeight) * 10) / 10;
+                    if (rawConsumption >= minConsumption) {
+                        type = 'consumption';
+                        isConsumption = true;
+                        amount = rawConsumption;
+                    } else {
+                        console.log(`[Cloud Brain: Sub-threshold Consumption] Consumption delta of ${rawConsumption}g on ${material} below minConsumption (${minConsumption}g); absorbed without activity log.`);
+                        type = null;
+                        isConsumption = false;
+                        amount = 0;
+                    }
                 } else {
                     // Unannotated weight change:
                     // Positive weightDrop means material was removed (consumption)
