@@ -386,7 +386,22 @@ async function handleIotEvent(event) {
 
         const sensorConfig = labels[sIdx] || {};
         const incomingMaterial = event.name || event.material;
-        const material = incomingMaterial || sensorConfig.name || sensorConfig.materialName || `Scale_${sIdx + 1}`;
+
+        // Canonical Material Resolution:
+        // Prioritize custom name in DEVICE_TABLE (e.g. "Coffee") over generic defaults ("Scale 1", "Sensor 0")
+        let material = "";
+        const cfgName = (sensorConfig.name || sensorConfig.materialName || "").trim();
+        const incName = (incomingMaterial || "").trim();
+        const isGeneric = (n) => !n || n.startsWith("Sensor ") || n.startsWith("Scale ") || n === "Sensor" || n === "Material";
+
+        if (!isGeneric(cfgName)) {
+            material = cfgName;
+        } else if (!isGeneric(incName)) {
+            material = incName;
+        } else {
+            material = cfgName || incName || `Scale_${sIdx + 1}`;
+        }
+
         const weeklyLimit = sensorConfig.weeklyLimit || sensorConfig.weeklyHealthLimit || 0;
         const configuredCapacity = sensorConfig.capacity || sensorConfig.containerCapacity || 0;
 
@@ -444,12 +459,16 @@ async function handleIotEvent(event) {
 
             const isTare = event.event === 'tare' || event.isTare === true;
 
-            // Detect if container was removed.
-            // If the weight is negative (e.g. < -5.0g), the tared container was physically removed.
-            // We ignore it to prevent fake consumptions, but we DON'T return early so that we 
-            // can still send the update_dashboard message back to the OLED with the last known weight.
-            if (!isTare && incomingWeight < -5.0) {
-                console.log("Container removed detected. Ignoring to prevent false consumption.", { oldWeight, incomingWeight });
+            // Physical Container Removal / Lift Gate:
+            // If the tared container was physically removed or lifted from the scale:
+            // Model A (tared with container): incomingWeight < -5.0g
+            // Model B (tared empty/raw scale): container lifted off, weight drops to near zero (<= 5.0g) while oldWeight was >= 15.0g
+            // This is a PHYSICAL LIFT (in-air), NOT a consumption!
+            const isExplicitAction = event.action === 'consumption' || event.action === 'refill' || event.event === 'lift_cycle';
+            const isContainerLifted = !isTare && !isExplicitAction && (incomingWeight < -5.0 || (oldWeight >= 15.0 && incomingWeight <= 5.0));
+
+            if (isContainerLifted) {
+                console.log(`[Container Lifted] Physical removal detected on ${material}: incoming=${incomingWeight}g, baseline=${oldWeight}g. Not a consumption.`);
                 updatedInventory = currentInv;
                 break;
             }
@@ -499,42 +518,62 @@ async function handleIotEvent(event) {
                 const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.0);
                 const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
 
-                // Determine weight delta and direction:
-                // Positive weightDrop means material was removed (consumption)
-                // Negative weightDrop means material was added (refill)
-                let weightDrop = 0;
-                if (isLiftCycle && event.preLiftWeight !== undefined && Number(event.preLiftWeight) > 0) {
-                    weightDrop = Number(event.preLiftWeight) - incomingWeight;
-                } else {
-                    weightDrop = oldWeight - incomingWeight;
-                }
-
-                if (isExplicitRefill || (!isExplicitConsumption && weightDrop <= -minRefill)) {
+                // If the firmware explicitly declared consumption or refill, trust the firmware delta directly!
+                if (isExplicitRefill) {
                     type = 'refill';
                     isConsumption = false;
-                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(weightDrop) * 10) / 10;
-                } else if (isExplicitConsumption || weightDrop >= minConsumption) {
+                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(incomingWeight - (event.preLiftWeight || oldWeight)) * 10) / 10;
+                } else if (isExplicitConsumption) {
                     type = 'consumption';
                     isConsumption = true;
-                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(weightDrop) * 10) / 10;
+                    amount = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs((event.preLiftWeight || oldWeight) - incomingWeight) * 10) / 10;
                 } else {
-                    // Stationary baseline or drift below threshold (< minConsumption):
-                    console.log(`[Stationary Baseline] Reading received for ${material} (${incomingWeight}g, baseline: ${oldWeight}g). Delta ${Math.round(weightDrop*10)/10}g below threshold; skipping activity logging.`);
-                    type = null;
-                    amount = 0;
-                    isConsumption = false;
+                    // Unannotated weight change:
+                    // Positive weightDrop means material was removed (consumption)
+                    // Negative weightDrop means material was added (refill)
+                    let weightDrop = 0;
+                    if (isLiftCycle && event.preLiftWeight !== undefined && Number(event.preLiftWeight) > 0) {
+                        weightDrop = Number(event.preLiftWeight) - incomingWeight;
+                    } else {
+                        weightDrop = oldWeight - incomingWeight;
+                    }
+
+                    if (weightDrop <= -minRefill) {
+                        type = 'refill';
+                        isConsumption = false;
+                        amount = Math.round(Math.abs(weightDrop) * 10) / 10;
+                    } else if (weightDrop >= minConsumption) {
+                        // Guard against container lift masquerading as consumption
+                        if (oldWeight >= 15.0 && incomingWeight <= 5.0) {
+                            console.log(`[Container Lifted] Skipping consumption on ${material}: dropped to ${incomingWeight}g from ${oldWeight}g.`);
+                            type = null;
+                            amount = 0;
+                            isConsumption = false;
+                        } else {
+                            type = 'consumption';
+                            isConsumption = true;
+                            amount = Math.round(Math.abs(weightDrop) * 10) / 10;
+                        }
+                    } else {
+                        // Stationary baseline or drift below threshold (< minConsumption):
+                        console.log(`[Stationary Baseline] Reading received for ${material} (${incomingWeight}g, baseline: ${oldWeight}g). Delta ${Math.round(weightDrop*10)/10}g below threshold; skipping activity logging.`);
+                        type = null;
+                        amount = 0;
+                        isConsumption = false;
+                    }
                 }
             }
 
             // --- RAPID REVERSAL & MECHANICAL BOUNCE FILTER ---
-            // Only apply bounce neutralization to stationary jitter.
-            // Verified physical lift cycles (isLiftCycle) represent genuine user actions and are never discarded.
+            // Only apply ghost filter to small stationary jitter (<= 10g).
+            // Verified physical lift cycles (isLiftCycle) or genuine larger shifts represent real user actions and are never discarded.
             const lastEventTime = currentInv.lastEventAt || 0;
             const timeSinceLastEvent = Date.now() - lastEventTime;
             const lastAmount = currentInv.lastEventAmount || currentInv.lastConsumedAmount || 0;
             const lastType = currentInv.lastEventType || (currentInv.lastConsumedAmount ? 'consumption' : '');
 
             const isRapidReversal = !isLiftCycle && type && lastType && timeSinceLastEvent < 45000 &&
+                                    amount <= 10.0 && lastAmount <= 10.0 &&
                                     Math.abs(amount - lastAmount) <= 3.0 &&
                                     ((lastType === 'refill' && type === 'consumption') ||
                                      (lastType === 'consumption' && type === 'refill'));
@@ -542,6 +581,7 @@ async function handleIotEvent(event) {
             // Mechanical settle bounce: e.g. platform vibration causes an initial delta
             // followed within 15 seconds by a partial settle rebound (<= 60% of original delta)
             const isMechanicalBounce = !isLiftCycle && type && lastType && timeSinceLastEvent < 15000 &&
+                                       amount <= 10.0 && lastAmount <= 10.0 &&
                                        ((lastType === 'consumption' && type === 'refill' && amount <= lastAmount * 0.6) ||
                                         (lastType === 'refill' && type === 'consumption' && amount <= lastAmount * 0.6));
 
@@ -628,7 +668,8 @@ async function handleIotEvent(event) {
             const shouldCountConsumption = isConsumption;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            const newCurrentWeight = (!type && !isBootSync && !isSettleCorrection) ? oldWeight : Math.round(incomingWeight * 10) / 10;
+            // Always persist the true live weight to DynamoDB whenever physical weight is >= -5.0g
+            const newCurrentWeight = (incomingWeight >= -5.0) ? Math.round(incomingWeight * 10) / 10 : oldWeight;
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -799,30 +840,21 @@ async function handleIotEvent(event) {
                 });
             }
 
-            const wsPayload = {
-                deviceId,
-                type,
-                material,
-                amountGrams: amount,
-                currentWeightGrams: updatedInventory.currentWeight,
-                occupied: isHumanPresent,
-                isUnattended: isUnattended,
-                timestamp: finalTs
-            };
-            await broadcastWebSocketMessage(deviceId, wsPayload);
-        } else if (isBootSync) {
-            // Boot sync: no activity entry, but push inventory update to the app
-            // so it refreshes the current weight without showing a fake event.
-            const wsPayload = {
-                deviceId,
-                type: 'inventory_update',
-                material,
-                amountGrams: 0,
-                currentWeightGrams: updatedInventory.currentWeight,
-                timestamp: Date.now()
-            };
-            await broadcastWebSocketMessage(deviceId, wsPayload);
         }
+
+        // Live WebSocket Broadcast for ALL readings (consumption, refill, tare, boot sync, or live weight)
+        // This ensures the Flutter app's liveReadings stream updates in real-time without polling!
+        const wsPayload = {
+            deviceId,
+            type: type || (isBootSync ? 'boot_sync' : 'live_weight'),
+            material,
+            amountGrams: amount || 0,
+            currentWeightGrams: updatedInventory.currentWeight,
+            occupied: isHumanPresent,
+            isUnattended: isUnattended,
+            timestamp: (type && typeof finalTs !== 'undefined') ? finalTs : Date.now()
+        };
+        await broadcastWebSocketMessage(deviceId, wsPayload);
 
         // Send MQTT back to device for OLED update whenever a valid event occurs, human is present, or boot sync
         if (type || isHumanPresent || isBootSync) {
