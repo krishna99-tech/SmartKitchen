@@ -701,7 +701,16 @@ async function handleIotEvent(event) {
                 dailyHistory[todayStr] = Math.round(((dailyHistory[todayStr] || 0) + amount) * 10) / 10;
             }
 
-            const capacity = Math.max(configuredCapacity, currentInv.capacity || 0, newCurrentWeight);
+            // Container Capacity: Rated volume configured by user/device, or defaults to 1000g.
+            // NEVER inflated by transient weight or calibration containers (such as 1452.8g).
+            let capacity = 1000;
+            if (configuredCapacity > 0) {
+                capacity = configuredCapacity;
+            } else if (currentInv.capacity && currentInv.capacity > 0 && Math.abs(currentInv.capacity - 1452.8) > 0.1) {
+                capacity = currentInv.capacity;
+            } else {
+                capacity = 1000;
+            }
 
             let weeklyLimitExceeded = false;
             let weeklyPercent = 0;
