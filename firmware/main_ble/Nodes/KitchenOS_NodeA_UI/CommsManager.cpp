@@ -268,7 +268,14 @@ void TaskCommsA(void *pvParameters) {
               xSemaphoreGive(stateMutex);
               setUIState(UI_BLE_PROVISION);
             } else if (action == "hide_provisioning") {
-              setUIState(UI_NORMAL);
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              bool showCloudSync = (isPaired && !isCloudSynced && currentUIState != UI_NORMAL);
+              xSemaphoreGive(stateMutex);
+              if (showCloudSync) {
+                setUIState(UI_CLOUD_SYNC, 6000); // 6-second failsafe until config/sync arrives
+              } else {
+                setUIState(UI_NORMAL);
+              }
             } else if (action == "wifi_connected") {
               String idStr = doc["id"].as<String>();
               StaticJsonDocument<256> innerDoc;
@@ -287,18 +294,33 @@ void TaskCommsA(void *pvParameters) {
               xSemaphoreGive(stateMutex);
               setUIState(UI_WIFI_CONFIRMED, 4000); // 4-second confirmation screen!
             } else if (action == "wifi_status") {
-              String idStr = doc["id"].as<String>();
-              StaticJsonDocument<256> innerDoc;
-              if (!deserializeJson(innerDoc, idStr)) {
-                xSemaphoreTake(stateMutex, portMAX_DELAY);
-                isWifiConnected = innerDoc["connected"].as<bool>();
-                if (innerDoc.containsKey("ssid")) {
-                  String s = innerDoc["ssid"] | "";
-                  if (s.length() > 0) s.toCharArray(provisionedSSID, sizeof(provisionedSSID));
+              bool conn = false;
+              String ssidVal = "";
+              if (doc.containsKey("connected")) {
+                conn = doc["connected"].as<bool>();
+                if (doc.containsKey("ssid")) ssidVal = doc["ssid"].as<String>();
+              } else if (doc.containsKey("id")) {
+                if (doc["id"].is<JsonObject>()) {
+                  JsonObject obj = doc["id"].as<JsonObject>();
+                  conn = obj["connected"].as<bool>();
+                  if (obj.containsKey("ssid")) ssidVal = obj["ssid"].as<String>();
+                } else {
+                  String idStr = doc["id"].as<String>();
+                  StaticJsonDocument<256> innerDoc;
+                  if (!deserializeJson(innerDoc, idStr)) {
+                    conn = innerDoc["connected"].as<bool>();
+                    if (innerDoc.containsKey("ssid")) ssidVal = innerDoc["ssid"] | "";
+                  }
                 }
-                // Background update: do NOT wake display or reset lastActivityTime!
-                xSemaphoreGive(stateMutex);
               }
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              isWifiConnected = conn;
+              if (ssidVal.length() > 0) {
+                ssidVal.toCharArray(provisionedSSID, sizeof(provisionedSSID));
+              }
+              forceRedraw = true; // Trigger immediate display redraw
+              xSemaphoreGive(stateMutex);
+              Serial.printf("[CommsA] Wi-Fi Status updated: %s (SSID: %s)\n", conn ? "CONNECTED" : "DISCONNECTED", provisionedSSID);
             } else if (action == "UI_EVENT") {
               String idStr = doc["id"].as<String>();
               StaticJsonDocument<256> innerDoc;
@@ -532,6 +554,12 @@ void TaskCommsA(void *pvParameters) {
                   activeScaleCount = parsedCount;
                   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
                   multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
+                  for (int i = 0; i < activeScaleCount; i++) {
+                    multiScale.set_scale(i, calibration_factors[i]);
+                    if (isTared[i] && tareOffset[i] != 0) {
+                      multiScale.set_offset(i, (long)tareOffset[i]);
+                    }
+                  }
                 }
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
@@ -576,6 +604,12 @@ void TaskCommsA(void *pvParameters) {
                 
                 int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
                 multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
+                for (int i = 0; i < activeScaleCount; i++) {
+                  multiScale.set_scale(i, calibration_factors[i]);
+                  if (isTared[i] && tareOffset[i] != 0) {
+                    multiScale.set_offset(i, (long)tareOffset[i]);
+                  }
+                }
 
                 for (int i = activeScaleCount; i < NUM_SCALES; i++) isTared[i] = false;
                 

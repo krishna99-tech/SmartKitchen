@@ -83,6 +83,8 @@ void setUIState(UIState s, unsigned long durationMs) {
 // Helper drawing functions
 // =============================================================================
 
+static int lastDrawnWifi = -1;
+
 void drawWiFiSymbol(bool connected, int x, int y, uint16_t bgColor) {
   uint16_t col = connected ? COLOR_SUCCESS : tft.color565(150, 150, 150);
   tft.fillRect(x - 16, y - 14, 32, 32, bgColor);
@@ -137,6 +139,7 @@ void drawHeader(const char* title, const char* subtitle) {
 
   // Draw Wi-Fi status symbol on the right (Green if connected, Red slash if disconnected)
   drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
+  lastDrawnWifi = (int)isWifiConnected;
 }
 
 void drawUsageCard(int x, int y, int w, int h,
@@ -901,6 +904,8 @@ void TaskDisplay(void* pvParameters) {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
 
     bool paired = isPaired;
+    bool wifiConn = isWifiConnected;
+    bool localForceRedraw = forceRedraw;
 
     // Per-slot: material name + last-consumed grams for the dashboard grid
     char  names[NUM_SCALES][32];
@@ -1084,7 +1089,7 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Change detection ──
-    bool uiChanged = (ui != lastUI) || taredChanged || forceRedraw;
+    bool uiChanged = (ui != lastUI) || taredChanged || localForceRedraw;
     if (forceRedraw) {
       xSemaphoreTake(stateMutex, portMAX_DELAY);
       forceRedraw = false;
@@ -1222,12 +1227,13 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Wi-Fi icon (redrawn whenever status changes or on redraw, across all screens with a header) ──
-    static int lastDrawnWifi = -1;
     bool screenHasHeader = (ui != UI_BLE_PROVISION && ui != UI_INVENTORY_ALERT && 
                             ui != UI_APP_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_CONSUMPTION);
-    if (screenHasHeader && ((int)isWifiConnected != lastDrawnWifi || uiChanged || forceRedraw)) {
-      lastDrawnWifi = (int)isWifiConnected;
-      drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
+    // Re-read isWifiConnected fresh to avoid stale snapshot when CommsManager updated it mid-loop
+    bool freshWifiConn = isWifiConnected;
+    if (screenHasHeader && ((int)freshWifiConn != lastDrawnWifi || uiChanged || localForceRedraw)) {
+      lastDrawnWifi = (int)freshWifiConn;
+      drawWiFiSymbol(freshWifiConn, 290, 20, COLOR_HEADER);
     }
 
     xSemaphoreGive(displayMutex);

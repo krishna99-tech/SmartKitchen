@@ -1,7 +1,8 @@
-#include "ButtonManager.h"
+﻿#include "ButtonManager.h"
 #include "State.h"
 #include "Config.h"
 #include <WiFi.h>
+#include <Preferences.h>
 #include <SPIFFS.h>
 #include <EEPROM.h>
 #include <nvs_flash.h>
@@ -11,7 +12,7 @@
 
 void TaskButton(void* pvParameters) {
   pinMode(RESET_BTN_PIN, INPUT_PULLUP);
-  pinMode(PIR_PIN, INPUT_PULLDOWN); // Internal pull-down for clean 0V baseline on AM312
+  pinMode(PIR_PIN, INPUT); // Internal pull-down for clean 0V baseline on AM312
   
   unsigned long pressTime = 0;
   bool isPressed = false;
@@ -43,12 +44,27 @@ void TaskButton(void* pvParameters) {
         
         SPIFFS.begin(true);
         SPIFFS.remove("/config.json");
+        SPIFFS.remove("/device_cert.pem");
+        SPIFFS.remove("/device_key.pem");
         
         EEPROM.begin(EEPROM_SIZE);
         for (int i = 0; i < EEPROM_SIZE; i++) {
           EEPROM.write(i, 0);
         }
         EEPROM.commit();
+
+        isPaired = false;
+        activeScaleCount = 0;
+        materialName[0] = '\0';
+        for (int i = 0; i < NUM_SCALES; i++) {
+          materialNames[i][0] = '\0';
+        }
+
+        
+        Preferences prefs;
+        prefs.begin("wifi", false);
+        prefs.clear();
+        prefs.end();
 
         WiFi.disconnect(true, true);
         delay(500);

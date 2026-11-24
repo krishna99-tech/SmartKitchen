@@ -152,15 +152,25 @@ void TaskNetwork(void* pvParameters) {
     static int lastReportedWifiState = -1;
     static unsigned long lastWifiHeartbeat = 0;
     bool currentWifiState = (WiFi.status() == WL_CONNECTED);
-    // Send status on change or as failsafe heartbeat every 30 seconds
-    if ((int)currentWifiState != lastReportedWifiState || (millis() - lastWifiHeartbeat > 30000)) {
+    // Send status on change or as failsafe heartbeat every 5 seconds for responsive UI icon sync
+    if ((int)currentWifiState != lastReportedWifiState || (millis() - lastWifiHeartbeat > 5000)) {
       lastReportedWifiState = (int)currentWifiState;
       lastWifiHeartbeat = millis();
-      if (currentWifiState) {
-        String payload = "{\"connected\":true,\"ssid\":\"" + ssid + "\"}";
-        sendCommandToNodeA("ui", "wifi_status", -1, payload);
+      String activeSSID = ssid.length() > 0 ? ssid : WiFi.SSID();
+      StaticJsonDocument<256> statDoc;
+      statDoc["cmd"] = "ui";
+      statDoc["action"] = "wifi_status";
+      statDoc["connected"] = currentWifiState;
+      statDoc["ssid"] = currentWifiState ? activeSSID : "";
+      statDoc["id"] = currentWifiState ? ("{\"connected\":true,\"ssid\":\"" + activeSSID + "\"}") : "{\"connected\":false}";
+      String outStr;
+      serializeJson(statDoc, outStr);
+      if (commsMutex != NULL) {
+        xSemaphoreTake(commsMutex, portMAX_DELAY);
+        Serial2.println(outStr);
+        xSemaphoreGive(commsMutex);
       } else {
-        sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
+        Serial2.println(outStr);
       }
     }
 

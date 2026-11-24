@@ -56,12 +56,18 @@ void TaskSensor(void* pvParameters) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
 
     xSemaphoreTake(stateMutex, portMAX_DELAY);
+    bool paired = isPaired;
+    int enabledScales = activeScaleCount;
     bool calibrating[NUM_SCALES];
-    int enabledScales = (activeScaleCount > 0 && activeScaleCount <= NUM_SCALES) ? activeScaleCount : 1;
     for (int i = 0; i < NUM_SCALES; i++) {
       calibrating[i] = calibrationActive[i];
     }
     xSemaphoreGive(stateMutex);
+
+    if (!paired || enabledScales <= 0) {
+      // Pause scale tracking while device is unpaired
+      continue;
+    }
 
     bool anyCalibrating = false;
     for (int i = 0; i < NUM_SCALES; i++) {

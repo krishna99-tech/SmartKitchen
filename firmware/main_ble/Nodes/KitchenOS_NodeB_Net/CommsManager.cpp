@@ -124,9 +124,36 @@ void TaskCommsB(void *pvParameters) {
               String savedSSID = prefs.getString("ssid", WiFi.SSID());
               prefs.end();
               String payload = "{\"connected\":true,\"ssid\":\"" + savedSSID + "\"}";
-              sendCommandToNodeA("ui", "wifi_status", -1, payload);
+              StaticJsonDocument<256> statDoc;
+              statDoc["cmd"] = "ui";
+              statDoc["action"] = "wifi_status";
+              statDoc["connected"] = true;
+              statDoc["ssid"] = savedSSID;
+              statDoc["id"] = payload;
+              String outStr;
+              serializeJson(statDoc, outStr);
+              if (commsMutex != NULL) {
+                xSemaphoreTake(commsMutex, portMAX_DELAY);
+                Serial2.println(outStr);
+                xSemaphoreGive(commsMutex);
+              } else {
+                Serial2.println(outStr);
+              }
             } else {
-              sendCommandToNodeA("ui", "wifi_status", -1, "{\"connected\":false}");
+              StaticJsonDocument<256> statDoc;
+              statDoc["cmd"] = "ui";
+              statDoc["action"] = "wifi_status";
+              statDoc["connected"] = false;
+              statDoc["id"] = "{\"connected\":false}";
+              String outStr;
+              serializeJson(statDoc, outStr);
+              if (commsMutex != NULL) {
+                xSemaphoreTake(commsMutex, portMAX_DELAY);
+                Serial2.println(outStr);
+                xSemaphoreGive(commsMutex);
+              } else {
+                Serial2.println(outStr);
+              }
             }
             vTaskDelay(pdMS_TO_TICKS(50));
             sendCommandToNodeA("presence", isKitchenOccupied ? "occupied" : "empty", -1, "");

@@ -21,7 +21,7 @@ void MultiHX711::begin(int* dtPins, int count, int sck) {
 
     for (int i = 0; i < _count; i++) {
         DOUT[i] = dtPins[i];
-        pinMode(DOUT[i], INPUT_PULLUP);
+        pinMode(DOUT[i], INPUT);  // HX711 DOUT is an active push-pull output; pull-up not needed
     }
 }
 

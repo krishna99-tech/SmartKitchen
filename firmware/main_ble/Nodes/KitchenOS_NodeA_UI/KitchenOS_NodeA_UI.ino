@@ -25,18 +25,18 @@ void setup() {
   consumptionQueue = xQueueCreate(10, sizeof(ConsumptionEvent));
   alertQueue = xQueueCreate(5, sizeof(AlertItem));
 
-  // Init SPIFFS and EEPROM BEFORE creating tasks so storage is mounted!
-  loadConfigFromSPIFFS();
+  // Init storage BEFORE creating tasks. EEPROM is authoritative for config + hardware state.
+  // SPIFFS provides display-only extras (lastConsumedWeights, lastDay, lastTime).
   loadStateFromEEPROM();
+  loadConfigFromSPIFFS();
 
-  // Ensure activeScaleCount is valid (default 2 scales)
-  if (activeScaleCount <= 0 || activeScaleCount > NUM_SCALES) {
+  // Ensure activeScaleCount is valid if paired
+  if (isPaired && (activeScaleCount <= 0 || activeScaleCount > NUM_SCALES)) {
     activeScaleCount = 2;
   }
-  isPaired = true; // Mark paired so active scales are immediately operational
 
-  // Initialize UI State to UI_BOOT_LOADING with 6-second timeout failsafe
-  setUIState(UI_BOOT_LOADING, 6000);
+  // Initialize UI State to UI_BOOT_LOADING (timeout starts once TaskDisplay is created)
+  setUIState(UI_BOOT_LOADING, 0);
   strncpy(bootLoadingStatus, "Starting KitchenOS...", sizeof(bootLoadingStatus) - 1);
 
   // Create Comms Task immediately so we don't miss messages during boot!
@@ -64,10 +64,6 @@ void setup() {
     } else {
       tareOffset[i] = 0;
       isTared[i] = false;
-    }
-    // Ensure default material names if empty or generic
-    if (strlen(materialNames[i]) == 0 || strncmp(materialNames[i], "Sensor ", 7) == 0) {
-      snprintf(materialNames[i], sizeof(materialNames[i]), "Material%d", i + 1);
     }
   }
 
@@ -102,6 +98,14 @@ void setup() {
     xQueueSend(eventQueue, &syncMsg, 0);
   }
   saveStateToEEPROM();
+
+  // Start 6-second boot-loading failsafe timer now that TaskDisplay is about to run
+  xSemaphoreTake(stateMutex, portMAX_DELAY);
+  bool stillBooting = (currentUIState == UI_BOOT_LOADING);
+  xSemaphoreGive(stateMutex);
+  if (stillBooting) {
+    setUIState(UI_BOOT_LOADING, 6000);
+  }
 
   // Create Remaining Tasks
   xTaskCreatePinnedToCore(TaskSensor,  "Sensor",  4096, NULL, 2, NULL, 1); // Core 1

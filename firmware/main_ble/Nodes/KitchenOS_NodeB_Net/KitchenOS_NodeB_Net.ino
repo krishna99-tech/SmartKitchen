@@ -30,9 +30,10 @@ void setup() {
   Serial2.begin(115200, SERIAL_8N1, 16, 17);
   Serial.println("[CommsB] Serial2 started on pins 16(RX) & 17(TX)");
 
-  // Init EEPROM/SPIFFS
-  loadConfigFromSPIFFS();
+  // Init storage. EEPROM is authoritative for config + hardware state.
+  // SPIFFS is only used for AWS cert storage on Node B.
   loadStateFromEEPROM();
+  loadConfigFromSPIFFS();
 
   // Setup BLE provisioning Button (Reads GPIO)
   setupProvisioning();
