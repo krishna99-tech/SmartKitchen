@@ -727,6 +727,10 @@ async function handleIotEvent(event) {
                 extraUpdateExp += ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
                 extraExpValues[":lca"] = amount;
                 extraExpValues[":lcat"] = Date.now();
+            } else if (type === 'tare') {
+                extraUpdateExp += ", lastConsumedAmount = :lca, lastConsumedAt = :lcat";
+                extraExpValues[":lca"] = 0;
+                extraExpValues[":lcat"] = 0;
             }
             if (type) {
                 extraUpdateExp += ", lastEventType = :let, lastEventAmount = :leam";
