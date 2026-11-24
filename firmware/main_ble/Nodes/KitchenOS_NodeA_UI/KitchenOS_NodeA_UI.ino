@@ -5,7 +5,6 @@
 #include "DisplayManager.h"
 #include "SensorManager.h"
 #include "CommsManager.h"
-#include <Wire.h>
 
 void setup() {
   Serial.begin(115200);

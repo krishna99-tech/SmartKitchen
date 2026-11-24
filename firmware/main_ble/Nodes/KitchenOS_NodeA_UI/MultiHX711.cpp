@@ -21,7 +21,7 @@ void MultiHX711::begin(int* dtPins, int count, int sck) {
 
     for (int i = 0; i < _count; i++) {
         DOUT[i] = dtPins[i];
-        pinMode(DOUT[i], INPUT);
+        pinMode(DOUT[i], INPUT_PULLUP);
     }
 }
 
@@ -55,7 +55,8 @@ bool MultiHX711::wait_ready_timeout(unsigned long timeout, unsigned long delay_m
     unsigned long start = millis();
     while (millis() - start < timeout) {
         if (is_ready()) return true;
-        delay(delay_ms);
+        if (delay_ms > 0) delay(delay_ms);
+        else delayMicroseconds(250);
     }
     return false;
 }

@@ -7,13 +7,11 @@
 enum ScaleState {
     STATE_IDLE,
     STATE_REMOVED,
-    STATE_UNSTABLE,
     STATE_WAIT_STABLE
 };
 
 static ScaleState currentState[NUM_SCALES];
 static unsigned long stableTimestamp[NUM_SCALES];
-static unsigned long idleStartTime[NUM_SCALES];
 static unsigned long lastCreepCheck[NUM_SCALES];
 static unsigned long lastReportedTime[NUM_SCALES];
 static float lastReportedWeight[NUM_SCALES];
@@ -33,7 +31,6 @@ void resetSensorState(int sIdx) {
     lastReportedWeight[sIdx] = -999.0f;
     lastReportedTime[sIdx] = 0;
     stableTimestamp[sIdx] = millis();
-    idleStartTime[sIdx] = millis();
     lastCreepCheck[sIdx] = millis();
     removalLogged[sIdx] = false;
     emaInitialized[sIdx] = false;
@@ -50,7 +47,6 @@ void TaskSensor(void* pvParameters) {
       firstSample[i] = true;
       removalLogged[i] = false;
       stableTimestamp[i] = 0;
-      idleStartTime[i] = millis();
       lastCreepCheck[i] = millis();
       lastReportedTime[i] = 0;
       lastReportedWeight[i] = -999.0f;
@@ -387,7 +383,6 @@ void TaskSensor(void* pvParameters) {
               }
 
               currentState[sIdx] = STATE_IDLE;
-              idleStartTime[sIdx] = millis();
             }
           }
           break;
