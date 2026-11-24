@@ -913,7 +913,7 @@ async function handleIotEvent(event) {
                 lastConsumedWeight: lastConsumedAmount,
                 lastConsumedDay: dayName,
                 lastConsumedTime: timeStr,
-                isNewConsumption: Boolean(isConsumption && amount >= 1.0),
+                isNewConsumption: Boolean(isConsumption && amount > 0),
                 consumedDelta: isConsumption ? amount : 0.0,
                 isRefill: Boolean(type === 'refill'),
                 refillDelta: type === 'refill' ? amount : 0.0
