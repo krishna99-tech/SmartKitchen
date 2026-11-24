@@ -888,8 +888,9 @@ async function handleIotEvent(event) {
         };
         await broadcastWebSocketMessage(deviceId, wsPayload);
 
-        // Send MQTT back to device for OLED update whenever a valid event occurs, human is present, or boot sync
-        if (type || isHumanPresent || isBootSync) {
+        // Send MQTT back to device for OLED update only when an actual event occurs (consumption/refill/tare) or on boot sync.
+        // Routine live_weight telemetry is broadcast to the mobile app via WebSocket above, and does NOT echo back to the device.
+        if (type || isBootSync) {
             let lastConsumedAmount = updatedInventory.lastConsumedAmount || (isConsumption ? amount : 0);
             let lastConsumedAt = updatedInventory.lastConsumedAt || (isConsumption ? Date.now() : 0);
             let dayName = "--";
