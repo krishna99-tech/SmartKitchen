@@ -96,7 +96,7 @@ void loadStateFromEEPROM() {
     isPaired = true;
     activeScaleCount = 2;
     for (int i = 0; i < NUM_SCALES; i++) {
-      isTared[i] = true;
+      isTared[i] = false;
       tareOffset[i] = 0;
       lastStableWeight[i] = 0.0;
       snprintf(materialNames[i], sizeof(materialNames[i]), "Material%d", i + 1);

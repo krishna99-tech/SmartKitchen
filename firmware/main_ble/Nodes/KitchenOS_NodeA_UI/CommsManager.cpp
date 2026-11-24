@@ -199,6 +199,7 @@ void TaskCommsA(void *pvParameters) {
               for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sensorId][i] = 0.0;
               historyIndex[sensorId] = 0;
               isTared[sensorId] = true;
+              resetSensorState(sensorId);
               saveStateToEEPROM();
 
               UpdateMessage upMsg;
@@ -440,6 +441,7 @@ void TaskCommsA(void *pvParameters) {
                       // Mid-month re-calibration: container was already tared previously.
                       // Restore the known container tare offset so existing food inventory is preserved.
                       isTared[sIdx] = true;
+                resetSensorState(sIdx);
                       tareOffset[sIdx] = preCalibTareOffset[sIdx];
                       multiScale.set_offset(sIdx, preCalibTareOffset[sIdx]);
                       multiScale.get_units(readings, 10);
@@ -457,6 +459,7 @@ void TaskCommsA(void *pvParameters) {
                     historyIndex[sIdx] = 0;
                     calibrationActive[sIdx] = false;
                     calibratingScaleIndex = -1;
+                    resetSensorState(sIdx);
                     saveStateToEEPROM();
                     saveConfigToSPIFFS();
                     finished = true;
@@ -476,6 +479,7 @@ void TaskCommsA(void *pvParameters) {
                       multiScale.set_offset(i, preCalibTareOffset[i]);
                     }
                     calibrationActive[i] = false;
+                    resetSensorState(i);
                   }
                 }
                 calibratingScaleIndex = -1;
@@ -604,6 +608,7 @@ void TaskCommsA(void *pvParameters) {
                 for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = 0.0;
                 historyIndex[sIdx] = 0;
                 isTared[sIdx] = true;
+                resetSensorState(sIdx);
 
                 String mName = materialNames[sIdx];
                 if (mName == "" || mName == "Sensor " + String(sIdx) || mName == "Sensor") {

@@ -63,9 +63,8 @@ void setup() {
     if (isTared[i] && tareOffset[i] != 0) {
       multiScale.set_offset(i, (long)tareOffset[i]);
     } else {
-      multiScale.tare(i);
-      tareOffset[i] = multiScale.get_offset(i);
-      isTared[i] = true;
+      tareOffset[i] = 0;
+      isTared[i] = false;
     }
     // Ensure default material names if empty or generic
     if (strlen(materialNames[i]) == 0 || strncmp(materialNames[i], "Sensor ", 7) == 0) {
@@ -78,6 +77,11 @@ void setup() {
   multiScale.get_units(bootWeights, 5);
   for (int i = 0; i < NUM_SCALES; i++) {
     if (i >= activeScaleCount) continue;
+    if (!isTared[i]) {
+      currentWeight[i] = 0.0f;
+      lastStableWeight[i] = 0.0f;
+      continue;
+    }
     currentWeight[i] = bootWeights[i];
     lastStableWeight[i] = bootWeights[i];
 

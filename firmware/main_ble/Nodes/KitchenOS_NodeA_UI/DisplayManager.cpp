@@ -960,7 +960,7 @@ void TaskDisplay(void* pvParameters) {
     // If kitchen empty (!isHumanPresent): sleep after 30 seconds of inactivity
     // If kitchen occupied (isHumanPresent): sleep after 90 seconds of zero scale touch (failsafe against stuck PIR)
     unsigned long inactivityTimeout = isHumanPresent ? 90000UL : 30000UL;
-    if (paired && displayOn && (millis() - lastActivityTime > inactivityTimeout)) {
+    if (paired && tared && displayOn && (millis() - lastActivityTime > inactivityTimeout)) {
       displayOn = false;
       lastUI = (UIState)-1;  // Force full redraw on next wake
       tft.fillScreen(ILI9341_BLACK);
@@ -1169,6 +1169,36 @@ void TaskDisplay(void* pvParameters) {
       lastDrawnUI = ui;
       if (!paired) {
         if (uiChanged) drawPairingMode();
+      } else if (!tared) {
+        if (uiChanged || taredChanged) {
+          tft.fillScreen(COLOR_BG);
+          drawHeader("WAITING TARE", NULL);
+          tft.setFont(&FreeSans12pt7b);
+          tft.setTextColor(COLOR_ACCENT);
+          tft.setCursor(10, 66);
+          tft.print("Tare via App:");
+          tft.setFont(&FreeSans9pt7b);
+          int yPos = 90;
+          for (int i = 0; i < NUM_SCALES; i++) {
+            if (i >= enabledScales) continue;
+            String nStr = String(names[i]);
+            String defStr = "Sensor " + String(i);
+            String displayName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(i + 1));
+            if (!localTared[i]) {
+              tft.setCursor(20, yPos);
+              tft.setTextColor(COLOR_ACCENT);
+              tft.print("S"); tft.print(i + 1); tft.print(": ");
+              tft.setTextColor(COLOR_ERROR);
+              tft.print(displayName);
+              yPos += 21;
+            }
+          }
+          tft.setFont();
+          tft.setTextSize(1);
+          tft.setTextColor(tft.color565(140, 200, 140));
+          tft.setCursor(20, 224);
+          tft.print("Open the app and tare each sensor");
+        }
       } else {
         // Main dashboard — only redraw when data changed
         bool dataChanged = (strcmp(timeStr, oldTime) != 0);

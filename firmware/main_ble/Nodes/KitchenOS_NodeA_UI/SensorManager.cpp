@@ -11,20 +11,35 @@ enum ScaleState {
     STATE_WAIT_STABLE
 };
 
+static ScaleState currentState[NUM_SCALES];
+static unsigned long stableTimestamp[NUM_SCALES];
+static unsigned long idleStartTime[NUM_SCALES];
+static unsigned long lastCreepCheck[NUM_SCALES];
+static unsigned long lastReportedTime[NUM_SCALES];
+static float lastReportedWeight[NUM_SCALES];
+static bool firstSample[NUM_SCALES];
+static bool removalLogged[NUM_SCALES];
+static float preLiftWeight[NUM_SCALES] = {0};
+static bool containerWasLifted[NUM_SCALES] = {false};
+
+void resetSensorState(int sIdx) {
+  if (sIdx >= 0 && sIdx < NUM_SCALES) {
+    firstSample[sIdx] = true;
+    currentState[sIdx] = STATE_IDLE;
+    containerWasLifted[sIdx] = false;
+    preLiftWeight[sIdx] = 0.0f;
+    lastReportedWeight[sIdx] = -999.0f;
+    lastReportedTime[sIdx] = 0;
+    stableTimestamp[sIdx] = millis();
+    idleStartTime[sIdx] = millis();
+    lastCreepCheck[sIdx] = millis();
+    removalLogged[sIdx] = false;
+  }
+}
+
 void TaskSensor(void* pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(100); // 10Hz sampling cadence
-
-  ScaleState currentState[NUM_SCALES];
-  unsigned long stableTimestamp[NUM_SCALES];
-  unsigned long idleStartTime[NUM_SCALES];
-  unsigned long lastCreepCheck[NUM_SCALES];
-  unsigned long lastReportedTime[NUM_SCALES];
-  float lastReportedWeight[NUM_SCALES];
-  bool firstSample[NUM_SCALES];
-  bool removalLogged[NUM_SCALES];
-  static float preLiftWeight[NUM_SCALES] = {0};
-  static bool containerWasLifted[NUM_SCALES] = {false};
 
   for (int i = 0; i < NUM_SCALES; i++) {
       currentState[i] = STATE_IDLE;
@@ -70,6 +85,11 @@ void TaskSensor(void* pvParameters) {
     for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
       if (sIdx >= enabledScales) continue;
       if (calibrating[sIdx]) continue;
+      if (!isTared[sIdx]) {
+        // Untared scale: Keep local weight at 0.0 and DO NOT track inventory or stream live_weight
+        currentWeight[sIdx] = 0.0f;
+        continue;
+      }
 
       // 1. 5-point sliding window median filter to eliminate ADC noise & Wi-Fi RF spikes
       static float rawBuffer[NUM_SCALES][5] = {};
