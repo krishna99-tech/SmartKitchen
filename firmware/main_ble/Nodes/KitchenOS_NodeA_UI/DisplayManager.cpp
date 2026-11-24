@@ -658,72 +658,81 @@ void drawWifiConnectedScreen(const char* ssid) {
 
 void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx) {
   tft.fillScreen(COLOR_BG);
-
-  char subHeader[24];
-  snprintf(subHeader, sizeof(subHeader), "Scale %d", scaleIdx + 1);
-  drawHeader("CONSUMPTION", subHeader);
+  drawHeader("CONSUMPTION", NULL);
 
   int16_t x1, y1; uint16_t w, h;
+  uint16_t slotCol    = ACCENT_COLORS[scaleIdx % 6];
+  uint16_t cardBg     = tft.color565(16, 24, 36);
+  uint16_t cardBorder = tft.color565(42, 56, 76);
+  uint16_t insetBg    = tft.color565(10, 15, 24);
 
-  // Center Content Card
-  uint16_t cardBg = tft.color565(18, 24, 34);
-  uint16_t cardBorder = tft.color565(45, 58, 78);
-  tft.fillRoundRect(14, 42, 292, 170, 12, cardBg);
-  tft.drawRoundRect(14, 42, 292, 170, 12, cardBorder);
+  // Main Hero Card
+  tft.fillRoundRect(10, 44, 300, 170, 10, cardBg);
+  tft.drawRoundRect(10, 44, 300, 170, 10, cardBorder);
+  // Top colored accent bar inside card
+  tft.fillRoundRect(11, 45, 298, 4, 2, slotCol);
 
-  // Accent pill / tag for Channel
-  uint16_t pillCol = ACCENT_COLORS[scaleIdx % 6];
-  tft.fillRoundRect(26, 52, 70, 20, 6, tft.color565(30, 40, 56));
-  tft.drawRoundRect(26, 52, 70, 20, 6, pillCol);
+  // Top Row: Slot Badge (left) + Material Name
+  tft.fillRoundRect(22, 55, 36, 22, 5, tft.color565(26, 36, 52));
+  tft.drawRoundRect(22, 55, 36, 22, 5, slotCol);
   tft.setFont();
   tft.setTextSize(1);
-  tft.setTextColor(pillCol);
-  tft.setCursor(32, 58);
-  tft.print("SLOT ");
-  tft.print(scaleIdx + 1);
+  tft.setTextColor(slotCol);
+  tft.setCursor(32, 62);
+  tft.printf("S%d", scaleIdx + 1);
 
-  // Material Name
+  String dispName = (mName && strlen(mName) > 0) ? String(mName) : ("Scale " + String(scaleIdx + 1));
+  if (dispName.length() > 16) dispName = dispName.substring(0, 15) + ".";
   tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_WHITE);
-  tft.getTextBounds(mName, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 95);
-  tft.print(mName);
+  tft.setCursor(68, 73);
+  tft.print(dispName.c_str());
 
-  // Consumed Weight in large typography: "25.0 g"
+  // Subtle horizontal divider
+  tft.drawFastHLine(22, 84, 276, tft.color565(34, 46, 64));
+
+  // Hero Consumed Amount: "-25.0 g"
   char valBuf[32];
-  snprintf(valBuf, sizeof(valBuf), "%.1f g", consumedGrams);
+  snprintf(valBuf, sizeof(valBuf), "-%.1f g", consumedGrams);
   tft.setFont(&FreeSansBold24pt7b);
-  tft.setTextColor(COLOR_SUCCESS); // Fresh Green
+  tft.setTextColor(COLOR_SUCCESS);
   tft.getTextBounds(valBuf, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 145);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 129);
   tft.print(valBuf);
 
-  // "CONSUMED" Tagline
-  const char* tag = "CONSUMED";
-  tft.setFont(&FreeSans9pt7b);
-  tft.setTextColor(COLOR_ACCENT);
-  tft.getTextBounds(tag, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 170);
-  tft.print(tag);
+  // "CONSUMED" Pill Badge
+  tft.fillRoundRect(116, 139, 88, 18, 9, tft.color565(14, 52, 32));
+  tft.drawRoundRect(116, 139, 88, 18, 9, COLOR_SUCCESS);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(COLOR_SUCCESS);
+  tft.setCursor(136, 144);
+  tft.print("CONSUMED");
 
-  // Remaining weight inside container
-  char remBuf[48];
-  snprintf(remBuf, sizeof(remBuf), "Remaining: %.1fg", remainingGrams);
+  // Bottom Inset Strip: Remaining Weight
+  tft.fillRoundRect(20, 166, 280, 36, 8, insetBg);
+  tft.drawRoundRect(20, 166, 280, 36, 8, tft.color565(32, 44, 62));
+
   tft.setFont(&FreeSans9pt7b);
-  tft.setTextColor(tft.color565(160, 175, 195));
+  tft.setTextColor(tft.color565(150, 165, 185));
+  tft.setCursor(32, 189);
+  tft.print("Remaining");
+
+  char remBuf[24];
+  snprintf(remBuf, sizeof(remBuf), "%.1f g", max(0.0f, remainingGrams));
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
   tft.getTextBounds(remBuf, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 198);
+  tft.setCursor(288 - (int)w, 191);
   tft.print(remBuf);
 
-  // Bottom Status / Timer strip
+  // Footer strip
   tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
   tft.setFont();
   tft.setTextSize(1);
   tft.setTextColor(ILI9341_YELLOW);
   tft.setCursor(65, 225);
   tft.print("Returning to dashboard in 3s...");
-
-  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawCloudSyncScreen(const char* statusText) {
@@ -1002,13 +1011,15 @@ void TaskDisplay(void* pvParameters) {
       }
     }
 
-    // When in UI_NORMAL (and paired & tared), check consumptionQueue
-    if (ui == UI_NORMAL && paired && tared) {
+    // When in UI_NORMAL or UI_CONSUMPTION (and paired & tared), check consumptionQueue
+    if ((ui == UI_NORMAL || ui == UI_CONSUMPTION) && paired && tared) {
       ConsumptionEvent cEvt;
       if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &cEvt, 0) == pdPASS) {
-        // Flush any trailing duplicates so only one preview screen is shown
+        // Flush any trailing duplicates so only the latest preview event is shown
         ConsumptionEvent dummy;
-        while (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {}
+        while (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {
+          cEvt = dummy;
+        }
 
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         currentConsumptionDisplay = cEvt;
@@ -1018,6 +1029,7 @@ void TaskDisplay(void* pvParameters) {
         lastActivityTime = millis();
         forceRedraw = true;
         xSemaphoreGive(stateMutex);
+        lastDrawnUI = UI_NORMAL; // Ensure drawConsumptionScreen() redraws even if already in UI_CONSUMPTION
         ui = UI_CONSUMPTION;
         uiTimeout = uiStateTimeout;
       }

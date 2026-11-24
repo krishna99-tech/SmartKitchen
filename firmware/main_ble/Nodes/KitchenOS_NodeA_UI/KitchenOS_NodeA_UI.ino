@@ -67,8 +67,10 @@ void setup() {
     }
   }
 
-  delay(500);
+  delay(800);
   float bootWeights[NUM_SCALES];
+  // Discard initial power-on ADC conversions before sampling boot_sync baseline
+  multiScale.get_units(bootWeights, 2);
   multiScale.get_units(bootWeights, 5);
   for (int i = 0; i < NUM_SCALES; i++) {
     if (i >= activeScaleCount) continue;

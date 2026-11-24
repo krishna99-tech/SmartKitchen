@@ -150,12 +150,10 @@ void TaskNetwork(void* pvParameters) {
     }
 
     static int lastReportedWifiState = -1;
-    static unsigned long lastWifiHeartbeat = 0;
     bool currentWifiState = (WiFi.status() == WL_CONNECTED);
-    // Send status on change or as failsafe heartbeat every 5 seconds for responsive UI icon sync
-    if ((int)currentWifiState != lastReportedWifiState || (millis() - lastWifiHeartbeat > 5000)) {
+    // Send status ONLY on state change (connected <-> disconnected), not every 5 seconds
+    if ((int)currentWifiState != lastReportedWifiState) {
       lastReportedWifiState = (int)currentWifiState;
-      lastWifiHeartbeat = millis();
       String activeSSID = ssid.length() > 0 ? ssid : WiFi.SSID();
       StaticJsonDocument<256> statDoc;
       statDoc["cmd"] = "ui";

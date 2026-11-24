@@ -196,11 +196,13 @@ void TaskCommsA(void *pvParameters) {
               tareOffset[sensorId] = multiScale.get_offset(sensorId);
               currentWeight[sensorId] = 0.0;
               lastStableWeight[sensorId] = 0.0;
+              lastConsumedWeights[sensorId] = 0.0f;
               for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sensorId][i] = 0.0;
               historyIndex[sensorId] = 0;
               isTared[sensorId] = true;
               resetSensorState(sensorId);
               saveStateToEEPROM();
+              saveConfigToSPIFFS();
 
               UpdateMessage upMsg;
               upMsg.sensorIndex  = sensorId;
@@ -258,8 +260,10 @@ void TaskCommsA(void *pvParameters) {
             if (action == "wake") {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               lastActivityTime = millis();
-              displayOn = true;
-              forceRedraw = true;
+              if (!displayOn) {
+                displayOn = true;
+                forceRedraw = true;
+              }
               xSemaphoreGive(stateMutex);
             } else if (action == "show_provisioning") {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -318,7 +322,8 @@ void TaskCommsA(void *pvParameters) {
               if (ssidVal.length() > 0) {
                 ssidVal.toCharArray(provisionedSSID, sizeof(provisionedSSID));
               }
-              forceRedraw = true; // Trigger immediate display redraw
+              // Do NOT set forceRedraw = true here: TaskDisplay detects isWifiConnected != lastDrawnWifi
+              // and redraws only the Wi-Fi icon without full-screen fillScreen flicker.
               xSemaphoreGive(stateMutex);
               Serial.printf("[CommsA] Wi-Fi Status updated: %s (SSID: %s)\n", conn ? "CONNECTED" : "DISCONNECTED", provisionedSSID);
             } else if (action == "UI_EVENT") {
@@ -639,6 +644,7 @@ void TaskCommsA(void *pvParameters) {
 
                 currentWeight[sIdx] = 0.0;
                 lastStableWeight[sIdx] = 0.0;
+                lastConsumedWeights[sIdx] = 0.0f;
                 for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = 0.0;
                 historyIndex[sIdx] = 0;
                 isTared[sIdx] = true;
@@ -651,6 +657,7 @@ void TaskCommsA(void *pvParameters) {
                 mName.toCharArray(lastTaredMaterial, 32);
 
                 saveStateToEEPROM();
+                saveConfigToSPIFFS();
 
                 UpdateMessage upMsg;
                 upMsg.sensorIndex  = sIdx;
@@ -758,11 +765,14 @@ void TaskCommsA(void *pvParameters) {
                 float currentRemaining = (targetIdx >= 0) ? currentWeight[targetIdx] : 0.0f;
 
                 if (targetIdx >= 0 && isNewConsumption && consumedDelta > 0.0f) {
-                  // Cloud Brain confirmed consumption above threshold: trigger preview screen
-                  triggerPreview = true;
+                  // Only pop preview from cloud if Node A didn't already show it locally
+                  bool alreadyShownLocally = awaitingConsumptionConfirm[targetIdx];
                   awaitingConsumptionConfirm[targetIdx] = false;
-                  Serial.printf("[CommsA] Cloud confirmed verified consumption for scale %d: %.1fg\n",
-                                targetIdx, consumedDelta);
+                  if (!alreadyShownLocally) {
+                    triggerPreview = true;
+                  }
+                  Serial.printf("[CommsA] Cloud confirmed verified consumption for scale %d: %.1fg (localShown=%d)\n",
+                                targetIdx, consumedDelta, alreadyShownLocally ? 1 : 0);
                 } else if (targetIdx >= 0) {
                   awaitingConsumptionConfirm[targetIdx] = false;
                 }

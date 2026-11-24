@@ -21,10 +21,12 @@ static float preLiftWeight[NUM_SCALES] = {0};
 static bool containerWasLifted[NUM_SCALES] = {false};
 static float emaWeight[NUM_SCALES] = {0};
 static bool emaInitialized[NUM_SCALES] = {false};
+static int historyFillCount[NUM_SCALES] = {0};
 
 void resetSensorState(int sIdx) {
   if (sIdx >= 0 && sIdx < NUM_SCALES) {
     firstSample[sIdx] = true;
+    historyFillCount[sIdx] = 0;
     currentState[sIdx] = STATE_IDLE;
     containerWasLifted[sIdx] = false;
     preLiftWeight[sIdx] = 0.0f;
@@ -167,11 +169,16 @@ void TaskSensor(void* pvParameters) {
       }
       currentWeight[sIdx] = actualWeight;
 
-      // 4. Initial state sync on first sample after boot/tare
+      // 4. Initial state sync: wait for stability buffer to fill (800ms) & settle before locking baseline
       if (firstSample[sIdx]) {
+        historyFillCount[sIdx]++;
+        if (historyFillCount[sIdx] < STABILITY_SAMPLES || (!stableNow && historyFillCount[sIdx] < 25)) {
+          continue; // Wait for HX711 & filters to settle on power boot / tare
+        }
         firstSample[sIdx] = false;
         currentState[sIdx] = STATE_IDLE;
         containerWasLifted[sIdx] = false;
+        stableTimestamp[sIdx] = millis();
 
         if (actualWeight < MIN_WEIGHT_THRESHOLD) {
           // Empty scale at boot: establish zero baseline without triggering refill
@@ -265,7 +272,7 @@ void TaskSensor(void* pvParameters) {
             float inPlaceDelta = lastStableWeight[sIdx] - actualWeight;
 
             if (stableNow && (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME)) {
-              if (abs(inPlaceDelta) >= 0.2f && abs(inPlaceDelta) < MAX_REASONABLE_DELTA && lastStableWeight[sIdx] >= CONTAINER_MIN_WEIGHT) {
+              if (abs(inPlaceDelta) >= 1.5f && abs(inPlaceDelta) < MAX_REASONABLE_DELTA && lastStableWeight[sIdx] >= CONTAINER_MIN_WEIGHT) {
                 // In-Place Weight Shift Event
                 UpdateMessage msg;
                 msg.sensorIndex = sIdx;
@@ -288,6 +295,11 @@ void TaskSensor(void* pvParameters) {
                   oledLastConsumedWeight = inPlaceDelta;
                   awaitingConsumptionConfirm[sIdx] = true;
                   consumptionConfirmTimestamp[sIdx] = millis();
+                  if (!displayOn) {
+                    displayOn = true;
+                    forceRedraw = true;
+                  }
+                  queueConsumption(sIdx, materialNames[sIdx], inPlaceDelta, actualWeight);
                 }
                 lastStableWeight[sIdx] = actualWeight;
                 lastReportedWeight[sIdx] = actualWeight;
@@ -295,7 +307,7 @@ void TaskSensor(void* pvParameters) {
                 lastActivityTime = millis();
                 Serial.printf("[SensorManager] Scale %d IN-PLACE SHIFT: delta=%.1fg. Reported to Cloud Brain.\n", sIdx, inPlaceDelta);
                 stableTimestamp[sIdx] = millis();
-              } else if (abs(inPlaceDelta) < 0.2f) {
+              } else if (abs(inPlaceDelta) < 1.5f) {
                 // Auto-zero tracking slowly slews ambient micro-drift (< 0.2g) into baseline
                 if (millis() - lastCreepCheck[sIdx] >= 3000) {
                   lastCreepCheck[sIdx] = millis();
@@ -364,11 +376,16 @@ void TaskSensor(void* pvParameters) {
                   
                   xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
                   
-                  if (netDelta > 0) {
+                  if (netDelta >= 1.5f) {
                     lastConsumedWeights[sIdx] = netDelta;
                     oledLastConsumedWeight = netDelta;
                     awaitingConsumptionConfirm[sIdx] = true;
                     consumptionConfirmTimestamp[sIdx] = millis();
+                    if (!displayOn) {
+                      displayOn = true;
+                      forceRedraw = true;
+                    }
+                    queueConsumption(sIdx, materialNames[sIdx], netDelta, actualWeight);
                   }
                   currentWeight[sIdx] = actualWeight;
                   lastStableWeight[sIdx] = actualWeight;
@@ -395,10 +412,10 @@ void TaskSensor(void* pvParameters) {
       }
 
       // ── Continuous Live Weight Telemetry Stream to Mobile App ──
-      // Runs across all states: throttled to 1Hz on change >= 0.5g, with 15s stationary heartbeat
-      bool weightChanged = (abs(actualWeight - lastReportedWeight[sIdx]) >= 0.5f);
+      // Runs across all states: throttled to 1Hz on change >= 2.0g, with 30s stationary heartbeat
+      bool weightChanged = (abs(actualWeight - lastReportedWeight[sIdx]) >= 2.0f);
       bool timeElapsed = (millis() - lastReportedTime[sIdx] >= 1000);
-      bool heartbeat = (millis() - lastReportedTime[sIdx] >= 15000);
+      bool heartbeat = (millis() - lastReportedTime[sIdx] >= 30000);
 
       if ((weightChanged && timeElapsed) || heartbeat) {
         lastReportedWeight[sIdx] = actualWeight;
