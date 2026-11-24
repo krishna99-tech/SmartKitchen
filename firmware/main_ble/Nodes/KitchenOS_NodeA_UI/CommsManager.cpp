@@ -706,9 +706,6 @@ void TaskCommsA(void *pvParameters) {
                   if (incomingConsumed > 0.0f || lastConsumedWeights[targetIdx] <= 0.0f) {
                     lastConsumedWeights[targetIdx] = incomingConsumed;
                   }
-                  if (mqttDoc.containsKey("currentWeight")) {
-                    currentWeight[targetIdx] = mqttDoc["currentWeight"].as<float>();
-                  }
                 }
 
                 day.toCharArray(oledLastConsumedDay, 10);

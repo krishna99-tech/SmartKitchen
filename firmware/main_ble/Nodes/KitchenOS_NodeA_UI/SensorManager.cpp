@@ -21,6 +21,8 @@ static bool firstSample[NUM_SCALES];
 static bool removalLogged[NUM_SCALES];
 static float preLiftWeight[NUM_SCALES] = {0};
 static bool containerWasLifted[NUM_SCALES] = {false};
+static float emaWeight[NUM_SCALES] = {0};
+static bool emaInitialized[NUM_SCALES] = {false};
 
 void resetSensorState(int sIdx) {
   if (sIdx >= 0 && sIdx < NUM_SCALES) {
@@ -34,6 +36,8 @@ void resetSensorState(int sIdx) {
     idleStartTime[sIdx] = millis();
     lastCreepCheck[sIdx] = millis();
     removalLogged[sIdx] = false;
+    emaInitialized[sIdx] = false;
+    emaWeight[sIdx] = 0.0f;
   }
 }
 
@@ -113,28 +117,53 @@ void TaskSensor(void* pvParameters) {
         }
         sorted[j + 1] = key;
       }
-      float raw = sorted[rawCount[sIdx] / 2];
+      float rawMedian = sorted[rawCount[sIdx] / 2];
 
-      currentWeight[sIdx] = raw;
-
-      // 2. Zero-Deadband Snapping: snap any empty resting reading within ±ZERO_DEADBAND (2.0g) to clean 0.0g
-      float actualWeight = currentWeight[sIdx];
-      if (abs(actualWeight) <= ZERO_DEADBAND) {
-        actualWeight = 0.0f;
-        currentWeight[sIdx] = 0.0f;
+      // 2. Adaptive Exponential Moving Average (EMA) Filter
+      if (!emaInitialized[sIdx]) {
+        emaWeight[sIdx] = rawMedian;
+        emaInitialized[sIdx] = true;
+      } else {
+        float diff = abs(rawMedian - emaWeight[sIdx]);
+        float alpha;
+        if (diff > 8.0f) {
+          alpha = 0.70f;  // Rapid physical addition/removal: quick tracking
+        } else if (diff > 2.0f) {
+          alpha = 0.35f;  // Moderate change: responsive settle
+        } else {
+          alpha = 0.12f;  // Stationary resting (micro-noise < 2g): strong damping eliminates flicker
+        }
+        emaWeight[sIdx] = alpha * rawMedian + (1.0f - alpha) * emaWeight[sIdx];
       }
 
-      // 3. Stability buffer evaluation over STABILITY_SAMPLES (8 samples = 800ms)
+      float actualWeight = emaWeight[sIdx];
+
+      // 3. Zero-Deadband Snapping: snap any empty resting reading within ±ZERO_DEADBAND (2.0g) to clean 0.0g
+      if (abs(actualWeight) <= ZERO_DEADBAND) {
+        actualWeight = 0.0f;
+        emaWeight[sIdx] = 0.0f;
+      }
+
+      // 4. Stability buffer evaluation over STABILITY_SAMPLES (8 samples = 800ms)
       weightHistory[sIdx][historyIndex[sIdx]] = actualWeight;
       historyIndex[sIdx] = (historyIndex[sIdx] + 1) % STABILITY_SAMPLES;
 
       float minVal = 9999.0f, maxVal = -9999.0f;
+      float sumHistory = 0.0f;
       for (int i = 0; i < STABILITY_SAMPLES; i++) {
         if (weightHistory[sIdx][i] < minVal) minVal = weightHistory[sIdx][i];
         if (weightHistory[sIdx][i] > maxVal) maxVal = weightHistory[sIdx][i];
+        sumHistory += weightHistory[sIdx][i];
       }
       bool stableNow = (maxVal - minVal) < STABILITY_THRESHOLD;
       scaleIsStable[sIdx] = stableNow;
+
+      // When scale has settled and is stable, use the stable mean to lock the display reading
+      if (stableNow) {
+        actualWeight = sumHistory / STABILITY_SAMPLES;
+        if (abs(actualWeight) <= ZERO_DEADBAND) actualWeight = 0.0f;
+      }
+      currentWeight[sIdx] = actualWeight;
 
       // 4. Initial state sync on first sample after boot/tare
       if (firstSample[sIdx]) {
@@ -365,18 +394,26 @@ void TaskSensor(void* pvParameters) {
       }
 
       // ── Continuous Live Weight Telemetry Stream to Mobile App ──
-      // Runs across all states: throttled to 1Hz on change >= 0.5g, with 15s stationary heartbeat
-      bool weightChanged = (abs(actualWeight - lastReportedWeight[sIdx]) >= 0.5f);
+      // Runs across all states:
+      // A: When scale is stable and weight changed significantly (>= 0.8g) from last reported -> publish!
+      // B: When weight is actively changing rapidly (>= 3.0g, e.g. in-progress pouring) -> publish at 1Hz!
+      // C: Container lifted (STATE_REMOVED) -> publish 0.0g once immediately!
+      // D: Heartbeat (15s stationary) -> publish stable baseline!
+      bool isMovingFast = (abs(actualWeight - lastReportedWeight[sIdx]) >= 3.0f);
+      bool isStableChange = stableNow && (abs(actualWeight - lastReportedWeight[sIdx]) >= 0.8f);
+      bool isLiftZero = (currentState[sIdx] == STATE_REMOVED && lastReportedWeight[sIdx] != 0.0f);
       bool timeElapsed = (millis() - lastReportedTime[sIdx] >= 1000);
       bool heartbeat = (millis() - lastReportedTime[sIdx] >= 15000);
 
-      if ((weightChanged && timeElapsed) || heartbeat) {
-        lastReportedWeight[sIdx] = actualWeight;
+      if (((isStableChange || isMovingFast || isLiftZero) && timeElapsed) || heartbeat) {
+        float reportW = (currentState[sIdx] == STATE_REMOVED) ? 0.0f : actualWeight;
+        reportW = roundf(reportW * 10.0f) / 10.0f;
+        lastReportedWeight[sIdx] = reportW;
         lastReportedTime[sIdx] = millis();
 
         UpdateMessage liveMsg;
         liveMsg.sensorIndex = sIdx;
-        liveMsg.weight = actualWeight;
+        liveMsg.weight = reportW;
         liveMsg.preLiftWeight = lastStableWeight[sIdx];
         liveMsg.delta = 0.0f;
         strncpy(liveMsg.event, "live_weight", sizeof(liveMsg.event) - 1);
