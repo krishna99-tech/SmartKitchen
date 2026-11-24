@@ -511,6 +511,12 @@ async function handleIotEvent(event) {
             } else if (isTare) {
                 type = 'tare';
                 amount = 0;
+            } else if (event.event === 'live_weight' || (event.event && event.event.startsWith('calib')) || event.event === 'calibration') {
+                // Continuous live weight telemetry stream & calibration sequences update the live currentWeight in inventory,
+                // but MUST NEVER generate activity events (consumption or refill) in KitchenOS_Activity.
+                type = null;
+                amount = 0;
+                isConsumption = false;
             } else {
                 // STRICT PHYSICAL EVENT CONTRACT & UNIVERSAL WEIGHT CLASSIFICATION:
                 // Hardware can send an explicit lift-and-return cycle (event === 'lift_cycle', action === 'consumption'|'refill', or delta reported).
@@ -685,8 +691,8 @@ async function handleIotEvent(event) {
             const shouldCountConsumption = isConsumption;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            // Always persist the true live weight to DynamoDB whenever physical weight is >= -5.0g
-            newCurrentWeight = (incomingWeight >= -5.0) ? Math.round(incomingWeight * 10) / 10 : oldWeight;
+            // Always persist the true live weight to DynamoDB
+            newCurrentWeight = Math.max(0, Math.round(incomingWeight * 10) / 10);
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
