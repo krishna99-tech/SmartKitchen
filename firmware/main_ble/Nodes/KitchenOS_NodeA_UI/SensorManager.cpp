@@ -394,26 +394,18 @@ void TaskSensor(void* pvParameters) {
       }
 
       // ── Continuous Live Weight Telemetry Stream to Mobile App ──
-      // Runs across all states:
-      // A: When scale is stable and weight changed significantly (>= 0.8g) from last reported -> publish!
-      // B: When weight is actively changing rapidly (>= 3.0g, e.g. in-progress pouring) -> publish at 1Hz!
-      // C: Container lifted (STATE_REMOVED) -> publish 0.0g once immediately!
-      // D: Heartbeat (15s stationary) -> publish stable baseline!
-      bool isMovingFast = (abs(actualWeight - lastReportedWeight[sIdx]) >= 3.0f);
-      bool isStableChange = stableNow && (abs(actualWeight - lastReportedWeight[sIdx]) >= 0.8f);
-      bool isLiftZero = (currentState[sIdx] == STATE_REMOVED && lastReportedWeight[sIdx] != 0.0f);
+      // Runs across all states: throttled to 1Hz on change >= 0.5g, with 15s stationary heartbeat
+      bool weightChanged = (abs(actualWeight - lastReportedWeight[sIdx]) >= 0.5f);
       bool timeElapsed = (millis() - lastReportedTime[sIdx] >= 1000);
       bool heartbeat = (millis() - lastReportedTime[sIdx] >= 15000);
 
-      if (((isStableChange || isMovingFast || isLiftZero) && timeElapsed) || heartbeat) {
-        float reportW = (currentState[sIdx] == STATE_REMOVED) ? 0.0f : actualWeight;
-        reportW = roundf(reportW * 10.0f) / 10.0f;
-        lastReportedWeight[sIdx] = reportW;
+      if ((weightChanged && timeElapsed) || heartbeat) {
+        lastReportedWeight[sIdx] = actualWeight;
         lastReportedTime[sIdx] = millis();
 
         UpdateMessage liveMsg;
         liveMsg.sensorIndex = sIdx;
-        liveMsg.weight = reportW;
+        liveMsg.weight = actualWeight;
         liveMsg.preLiftWeight = lastStableWeight[sIdx];
         liveMsg.delta = 0.0f;
         strncpy(liveMsg.event, "live_weight", sizeof(liveMsg.event) - 1);
