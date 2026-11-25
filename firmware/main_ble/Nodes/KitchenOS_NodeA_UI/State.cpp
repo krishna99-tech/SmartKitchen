@@ -25,6 +25,7 @@ uint32_t seqCounter = 0;
 
 float oledLastConsumedWeight = 0.0;
 float lastConsumedWeights[NUM_SCALES] = {0.0};
+float minConsumptionThresholds[NUM_SCALES] = {1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f};
 char oledLastConsumedDay[10] = "--";
 char oledLastConsumedTime[10] = "--:--";
 

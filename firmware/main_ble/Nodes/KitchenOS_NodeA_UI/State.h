@@ -43,6 +43,7 @@ extern uint32_t seqCounter;
 
 extern float oledLastConsumedWeight;
 extern float lastConsumedWeights[NUM_SCALES];
+extern float minConsumptionThresholds[NUM_SCALES];
 extern char oledLastConsumedDay[10];
 extern char oledLastConsumedTime[10];
 

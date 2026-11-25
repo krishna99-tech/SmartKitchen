@@ -27,11 +27,6 @@ bool enqueueMqttPublish(const char* topic, const char* payload) {
     return xQueueSend(mqttPublishQueue, &msg, 0) == pdTRUE;
 }
 
-void beepBuzzerTask(void* pvParameters) {
-  startTone(TONE_LONG_ALERT); // Tone 1: Long duration alert sound (2500ms)
-  vTaskDelete(NULL);
-}
-
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
   if (length == 0 || length >= 4096) return;
   static char messageBuf[4096];
@@ -133,11 +128,6 @@ void TaskNetwork(void* pvParameters) {
       WiFi.begin(ssid.c_str());
     }
     lastWifiAttempt = millis();
-    
-    // Ensure Node A has the ID and isn't stuck on the provisioning screen
-    sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
-    vTaskDelay(pdMS_TO_TICKS(50));
-    sendCommandToNodeA("ui", "hide_provisioning", -1, "");
   } else {
     Serial.println("No saved Wi-Fi credentials. Enter BLE provisioning mode.");
     startProvisioning();

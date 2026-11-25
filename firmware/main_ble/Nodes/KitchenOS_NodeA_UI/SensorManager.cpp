@@ -271,8 +271,9 @@ void TaskSensor(void* pvParameters) {
             // Physical shift facts are reported to the Cloud Brain; Cloud Brain enforces min consumption limits.
             float inPlaceDelta = lastStableWeight[sIdx] - actualWeight;
 
+            float minThresh = (minConsumptionThresholds[sIdx] > 0.0f) ? minConsumptionThresholds[sIdx] : 1.5f;
             if (stableNow && (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME)) {
-              if (abs(inPlaceDelta) >= 1.5f && abs(inPlaceDelta) < MAX_REASONABLE_DELTA && lastStableWeight[sIdx] >= CONTAINER_MIN_WEIGHT) {
+              if (abs(inPlaceDelta) >= minThresh && abs(inPlaceDelta) < MAX_REASONABLE_DELTA && lastStableWeight[sIdx] >= CONTAINER_MIN_WEIGHT) {
                 // In-Place Weight Shift Event
                 UpdateMessage msg;
                 msg.sensorIndex = sIdx;
@@ -307,7 +308,7 @@ void TaskSensor(void* pvParameters) {
                 lastActivityTime = millis();
                 Serial.printf("[SensorManager] Scale %d IN-PLACE SHIFT: delta=%.1fg. Reported to Cloud Brain.\n", sIdx, inPlaceDelta);
                 stableTimestamp[sIdx] = millis();
-              } else if (abs(inPlaceDelta) < 1.5f) {
+              } else if (abs(inPlaceDelta) < minThresh) {
                 // Auto-zero tracking slowly slews ambient micro-drift (< 0.2g) into baseline
                 if (millis() - lastCreepCheck[sIdx] >= 3000) {
                   lastCreepCheck[sIdx] = millis();
@@ -376,7 +377,8 @@ void TaskSensor(void* pvParameters) {
                   
                   xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
                   
-                  if (netDelta >= 1.5f) {
+                  float liftMinThresh = (minConsumptionThresholds[sIdx] > 0.0f) ? minConsumptionThresholds[sIdx] : 1.5f;
+                  if (netDelta >= liftMinThresh) {
                     lastConsumedWeights[sIdx] = netDelta;
                     oledLastConsumedWeight = netDelta;
                     awaitingConsumptionConfirm[sIdx] = true;
@@ -412,12 +414,11 @@ void TaskSensor(void* pvParameters) {
       }
 
       // ── Continuous Live Weight Telemetry Stream to Mobile App ──
-      // Runs across all states: throttled to 1Hz on change >= 2.0g, with 30s stationary heartbeat
+      // Runs only on real weight change (>= 2.0g, throttled to 1Hz) — silent when stationary
       bool weightChanged = (abs(actualWeight - lastReportedWeight[sIdx]) >= 2.0f);
       bool timeElapsed = (millis() - lastReportedTime[sIdx] >= 1000);
-      bool heartbeat = (millis() - lastReportedTime[sIdx] >= 30000);
 
-      if ((weightChanged && timeElapsed) || heartbeat) {
+      if (weightChanged && timeElapsed) {
         lastReportedWeight[sIdx] = actualWeight;
         lastReportedTime[sIdx] = millis();
 
@@ -440,13 +441,14 @@ void TaskSensor(void* pvParameters) {
     xSemaphoreGive(stateMutex);
 
     if (triggerAlert) {
+      queueAlert(alertTriggerTitle, alertTriggerMessage, 6000, false);
       if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
         Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
         xSemaphoreGive(commsMutex);
       } else {
         Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
       }
-      Serial.println("[SensorManager] Jar lifted with active limit alert; sounded buzzer.");
+      Serial.println("[SensorManager] Jar lifted with active limit alert; queued display alert & sounded buzzer.");
     }
   }
 }

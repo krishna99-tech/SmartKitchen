@@ -35,9 +35,6 @@ void TaskCommsB(void *pvParameters) {
   // Clear any junk on the line from boot-up
   Serial2.println();
   vTaskDelay(pdMS_TO_TICKS(100));
-  
-  // Sync DEVICE_ID to Node A
-  sendCommandToNodeA("set_id", "", -1, DEVICE_ID);
 
   static char incomingBuffer[1024];
   size_t incomingIdx = 0;

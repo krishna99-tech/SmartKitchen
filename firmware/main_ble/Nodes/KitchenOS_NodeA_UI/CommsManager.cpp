@@ -165,11 +165,14 @@ void TaskCommsA(void *pvParameters) {
           if (cmd == "set_id") {
             String newId = doc["id"].as<String>();
             xSemaphoreTake(stateMutex, portMAX_DELAY);
+            bool idChanged = (DEVICE_ID != newId);
             DEVICE_ID = newId;
             if (currentUIState == UI_BOOT_LOADING) {
               strncpy(bootLoadingStatus, "Connecting to Cloud...", sizeof(bootLoadingStatus) - 1);
             }
-            forceRedraw = true;
+            if (idChanged) {
+              forceRedraw = true;
+            }
             xSemaphoreGive(stateMutex);
             Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
           }
@@ -529,10 +532,19 @@ void TaskCommsA(void *pvParameters) {
                       JsonObject obj = matArr[i].as<JsonObject>();
                       sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
                       val = obj["name"] | obj["material"] | "";
-                      if (obj.containsKey("lastConsumed")) {
-                        lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
-                      } else if (obj.containsKey("lastWeight")) {
-                        lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                      if (sIdx >= 0 && sIdx < NUM_SCALES) {
+                        if (obj.containsKey("lastConsumed")) {
+                          lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
+                        } else if (obj.containsKey("lastWeight")) {
+                          lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                        }
+                        if (obj.containsKey("minConsumption")) {
+                          float mc = obj["minConsumption"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        } else if (obj.containsKey("minConsumptionDelta")) {
+                          float mc = obj["minConsumptionDelta"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        }
                       }
                     } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
                       val = matArr[i].as<String>();
@@ -555,6 +567,7 @@ void TaskCommsA(void *pvParameters) {
                   oledLastConsumedTime[sizeof(oledLastConsumedTime) - 1] = '\0';
                 }
 
+                int prevCount = activeScaleCount;
                 if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
                   activeScaleCount = parsedCount;
                   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
@@ -569,7 +582,9 @@ void TaskCommsA(void *pvParameters) {
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
                 isCloudSynced = true;
-                forceRedraw = true;
+                if (activeScaleCount != prevCount) {
+                  forceRedraw = true;
+                }
                 xSemaphoreGive(stateMutex);
                 setUIState(UI_NORMAL, 0);
                 Serial.println("[CommsA] Config updated: isPaired=true, switched to UI_NORMAL");
@@ -590,10 +605,19 @@ void TaskCommsA(void *pvParameters) {
                       JsonObject obj = matArr[i].as<JsonObject>();
                       sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
                       val = obj["name"] | obj["material"] | "";
-                      if (obj.containsKey("lastConsumed")) {
-                        lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
-                      } else if (obj.containsKey("lastWeight")) {
-                        lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                      if (sIdx >= 0 && sIdx < NUM_SCALES) {
+                        if (obj.containsKey("lastConsumed")) {
+                          lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
+                        } else if (obj.containsKey("lastWeight")) {
+                          lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                        }
+                        if (obj.containsKey("minConsumption")) {
+                          float mc = obj["minConsumption"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        } else if (obj.containsKey("minConsumptionDelta")) {
+                          float mc = obj["minConsumptionDelta"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        }
                       }
                     } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
                       val = matArr[i].as<String>();
@@ -712,8 +736,8 @@ void TaskCommsA(void *pvParameters) {
                 xSemaphoreGive(stateMutex);
 
                 if (showGlobal && altMsg.length() > 0 && altMsg != "clear") {
-                  Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
-                  Serial.println("[CommsA] Health alert received; sounded buzzer without full-screen inventory alert.");
+                  queueAlert(cloudAlertTitle, cloudAlertMessage, 6000, false);
+                  Serial.println("[CommsA] Health alert received; queued display alert (Node B handles buzzer).");
                 }
               }
               else if (action == "sync") {
@@ -771,6 +795,7 @@ void TaskCommsA(void *pvParameters) {
                   if (!alreadyShownLocally) {
                     triggerPreview = true;
                   }
+                  saveConfigToSPIFFS();
                   Serial.printf("[CommsA] Cloud confirmed verified consumption for scale %d: %.1fg (localShown=%d)\n",
                                 targetIdx, consumedDelta, alreadyShownLocally ? 1 : 0);
                 } else if (targetIdx >= 0) {

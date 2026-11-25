@@ -1,4 +1,4 @@
-﻿#include "ButtonManager.h"
+#include "ButtonManager.h"
 #include "State.h"
 #include "Config.h"
 #include <WiFi.h>
@@ -12,7 +12,7 @@
 
 void TaskButton(void* pvParameters) {
   pinMode(RESET_BTN_PIN, INPUT_PULLUP);
-  pinMode(PIR_PIN, INPUT); // Internal pull-down for clean 0V baseline on AM312
+  pinMode(PIR_PIN, INPUT_PULLDOWN); // Internal pull-down for clean 0V baseline on AM312
   
   unsigned long pressTime = 0;
   bool isPressed = false;
@@ -121,12 +121,17 @@ void TaskButton(void* pvParameters) {
     }
 
     bool verifiedMotion = (consecutiveMotionSamples >= 2);
+    static bool prevVerifiedMotion = false;
+    static unsigned long lastWakeSentTime = 0;
+    bool motionRisingEdge = (verifiedMotion && !prevVerifiedMotion);
+    prevVerifiedMotion = verifiedMotion;
 
     if (verifiedMotion) {
       lastMotionTime = millis();
       
       if (!isKitchenOccupied) {
         isKitchenOccupied = true;
+        lastWakeSentTime = millis();
         Serial.println("[PIR] Verified Motion Detected - Kitchen Occupied!");
 
         // Notify Node A: Gate presence semaphore ON & wake display once on initial arrival
@@ -138,6 +143,10 @@ void TaskButton(void* pvParameters) {
         String payload = "{\"device\":\"" + DEVICE_ID + "\",\"event\":\"presence\",\"occupied\":true}";
         
         enqueueMqttPublish(topic, payload.c_str());
+      } else if (motionRisingEdge && (millis() - lastWakeSentTime >= 85000UL)) {
+        // Only send wake if >= 85s elapsed (near Node A's 90s sleep timeout) to avoid wake spam
+        lastWakeSentTime = millis();
+        sendCommandToNodeA("ui", "wake", -1, "");
       }
     } else {
       // If motion stopped, check if our vacancy timer expired (only if sensor is warmed up)

@@ -56,14 +56,6 @@ void commitCredentials(const String &ssid, const String &pass) {
   provPrefs.end();
 }
 
-bool loadSavedCredentials(String &ssid, String &pass) {
-  provPrefs.begin("wifi", true);
-  ssid = provPrefs.getString("ssid", "");
-  pass = provPrefs.getString("pass", "");
-  provPrefs.end();
-  return ssid.length() > 0;
-}
-
 // ---- GATT write callbacks --------------------------------------------------
 
 class SSIDCallback : public BLECharacteristicCallbacks {

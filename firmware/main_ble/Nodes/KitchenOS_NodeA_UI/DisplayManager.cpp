@@ -691,9 +691,9 @@ void drawConsumptionScreen(const char* mName, float consumedGrams, float remaini
   // Subtle horizontal divider
   tft.drawFastHLine(22, 84, 276, tft.color565(34, 46, 64));
 
-  // Hero Consumed Amount: "-25.0 g"
+  // Hero Consumed Amount: "25.0 g"
   char valBuf[32];
-  snprintf(valBuf, sizeof(valBuf), "-%.1f g", consumedGrams);
+  snprintf(valBuf, sizeof(valBuf), "%.1f g", consumedGrams);
   tft.setFont(&FreeSansBold24pt7b);
   tft.setTextColor(COLOR_SUCCESS);
   tft.getTextBounds(valBuf, 0, 0, &x1, &y1, &w, &h);
@@ -737,54 +737,70 @@ void drawConsumptionScreen(const char* mName, float consumedGrams, float remaini
 
 void drawCloudSyncScreen(const char* statusText) {
   tft.fillScreen(COLOR_BG);
+  drawHeader("CLOUD SYNC", NULL);
 
-  drawHeader("SMART KITCHEN", NULL);
+  uint16_t cardBg     = tft.color565(16, 24, 36);
+  uint16_t cardBorder = tft.color565(42, 56, 76);
+  uint16_t cloudFill  = tft.color565(38, 125, 225);
+  uint16_t cloudInner = tft.color565(22, 42, 72);
 
+  // Centered Card
+  tft.fillRoundRect(14, 46, 292, 166, 10, cardBg);
+  tft.drawRoundRect(14, 46, 292, 166, 10, cardBorder);
+  tft.fillRoundRect(15, 47, 290, 4, 2, COLOR_ACCENT);
+
+  // Clean Vector Cloud Silhouette (no overlapping internal outlines)
   int cx = 160;
-  int cy = 95;
+  int cy = 98;
+  tft.fillRoundRect(cx - 38, cy, 76, 26, 13, cloudFill);
+  tft.fillCircle(cx - 18, cy - 2, 17, cloudFill);
+  tft.fillCircle(cx + 4,  cy - 12, 22, cloudFill);
+  tft.fillCircle(cx + 22, cy + 1,  15, cloudFill);
 
-  // Cloud Icon Graphic
-  tft.fillRoundRect(cx - 36, cy + 2, 72, 24, 12, tft.color565(30, 80, 160));
-  tft.drawRoundRect(cx - 36, cy + 2, 72, 24, 12, COLOR_HEADER);
-  tft.fillCircle(cx - 16, cy - 4, 18, tft.color565(30, 80, 160));
-  tft.drawCircle(cx - 16, cy - 4, 18, COLOR_HEADER);
-  tft.fillCircle(cx + 6, cy - 12, 23, tft.color565(40, 110, 200));
-  tft.drawCircle(cx + 6, cy - 12, 23, COLOR_TEXT);
-  tft.fillCircle(cx + 24, cy, 15, tft.color565(30, 80, 160));
-  tft.drawCircle(cx + 24, cy, 15, COLOR_HEADER);
-  tft.fillCircle(cx + 6, cy - 8, 20, tft.color565(40, 110, 200));
-  tft.fillRect(cx - 25, cy + 4, 50, 18, tft.color565(30, 80, 160));
+  // Inner cutout for sleek modern outline look
+  tft.fillRoundRect(cx - 33, cy + 4, 66, 18, 9, cloudInner);
+  tft.fillCircle(cx - 18, cy + 1, 13, cloudInner);
+  tft.fillCircle(cx + 4,  cy - 8, 18, cloudInner);
+  tft.fillCircle(cx + 22, cy + 3, 11, cloudInner);
 
-  // Sync circular arrows below cloud
-  int sy = cy + 42;
-  tft.drawCircle(cx, sy, 13, COLOR_ACCENT);
-  tft.drawCircle(cx, sy, 12, COLOR_ACCENT);
-  tft.fillTriangle(cx + 9, sy - 7, cx + 15, sy, cx + 6, sy, COLOR_ACCENT);
-  tft.fillTriangle(cx - 9, sy + 7, cx - 15, sy, cx - 6, sy, COLOR_ACCENT);
+  // Up / Down Sync Arrows centered inside the cloud
+  // Up arrow (left)
+  tft.fillRect(cx - 9, cy - 2, 3, 12, COLOR_ACCENT);
+  tft.fillTriangle(cx - 8, cy - 7, cx - 13, cy - 1, cx - 3, cy - 1, COLOR_ACCENT);
+  // Down arrow (right)
+  tft.fillRect(cx + 6, cy - 5, 3, 12, ILI9341_WHITE);
+  tft.fillTriangle(cx + 7, cy + 12, cx + 2, cy + 6, cx + 12, cy + 6, ILI9341_WHITE);
 
-  // Status message in clear bold font
-  tft.setFont(&FreeSansBold9pt7b);
-  tft.setTextColor(COLOR_TEXT);
+  // Status Title
   const char* msg = (statusText && strlen(statusText) > 0) ? statusText : "Syncing with Cloud...";
   int16_t x1, y1; uint16_t w, h;
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
   tft.getTextBounds(msg, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 178);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 154);
   tft.print(msg);
 
   // Subtitle
+  const char* sub = "Updating containers & profile";
   tft.setFont();
   tft.setTextSize(1);
-  tft.setTextColor(tft.color565(140, 190, 235));
-  const char* sub = "Loading spices and health profile";
-  tft.setCursor(max(10, (320 - (int)(strlen(sub) * 6)) / 2), 198);
+  tft.setTextColor(tft.color565(150, 170, 195));
+  tft.setCursor(max(20, (320 - (int)(strlen(sub) * 6)) / 2), 170);
   tft.print(sub);
+
+  // Clean 3-dot sync indicator
+  tft.fillCircle(cx - 14, 194, 3, tft.color565(60, 90, 130));
+  tft.fillCircle(cx,      194, 4, COLOR_ACCENT);
+  tft.fillCircle(cx + 14, 194, 3, tft.color565(60, 90, 130));
 
   // Bottom footer with device ID
   tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
-  tft.setCursor(10, 225);
-  tft.setTextColor(tft.color565(120, 150, 180));
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(140, 165, 195));
   char devBuf[64];
   snprintf(devBuf, sizeof(devBuf), "Device: %s", DEVICE_ID.c_str());
+  tft.setCursor(max(8, (320 - (int)(strlen(devBuf) * 6)) / 2), 225);
   tft.print(devBuf);
 }
 
@@ -993,7 +1009,7 @@ void TaskDisplay(void* pvParameters) {
     // Priority Dispatcher: Check Queues (Alerts have highest priority)
     // ═══════════════════════════════════════════════════════════════════════
     AlertItem nextAlert;
-    if (ui != UI_INVENTORY_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_APP_ALERT) {
+    if (ui != UI_INVENTORY_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_APP_ALERT && ui != UI_CONSUMPTION) {
       if (alertQueue != NULL && xQueueReceive(alertQueue, &nextAlert, 0) == pdPASS) {
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         strncpy(cloudAlertTitle, nextAlert.title, sizeof(cloudAlertTitle) - 1);
