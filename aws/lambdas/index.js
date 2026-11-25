@@ -250,7 +250,8 @@ async function handleIotEvent(event) {
                                 sensorIndex: i,
                                 name: mName,
                                 lastConsumed: invItem.lastConsumedAmount || 0,
-                                lastWeight: invItem.lastConsumedAmount || 0
+                                lastWeight: invItem.lastConsumedAmount || 0,
+                                minConsumption: l.minConsumptionDelta !== undefined ? Number(l.minConsumptionDelta) : (l.minDelta !== undefined ? Number(l.minDelta) : 1.5)
                             };
                         });
                         const mqttPayload = {
@@ -1377,7 +1378,8 @@ async function saveDeviceConfig(deviceId, labels) {
     // If already paired/configured, send lightweight config_update so Node A doesn't re-trigger pair screen
     const materialsList = labelList.map((l, i) => ({
         sensorIndex: i,
-        name: l.name || l.material || l.materialName || `Sensor ${i}`
+        name: l.name || l.material || l.materialName || `Sensor ${i}`,
+        minConsumption: l.minConsumptionDelta !== undefined ? Number(l.minConsumptionDelta) : (l.minDelta !== undefined ? Number(l.minDelta) : 1.5)
     }));
 
     const mqttPayload = {
