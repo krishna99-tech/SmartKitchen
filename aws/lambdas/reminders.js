@@ -108,6 +108,17 @@ async function handleAlert(event) {
                 title,
                 body
             },
+            android: {
+                priority: "high",
+                notification: {
+                    channelId: "kitchen_alerts_channel"
+                }
+            },
+            apns: {
+                headers: {
+                    "apns-priority": "10"
+                }
+            },
             tokens: userTokens
         };
         await admin.messaging().sendEachForMulticast(message);
