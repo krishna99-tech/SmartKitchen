@@ -483,7 +483,7 @@ async function handleIotEvent(event) {
                 // Explicit boot-sync event: the device just rebooted and is
                 // reporting its current state.
                 const syncDelta = Math.round((incomingWeight - oldWeight) * 10) / 10;
-                if (Math.abs(syncDelta) >= 2.0) {
+                if (Math.abs(syncDelta) >= 5.0) {
                     const syncType = syncDelta > 0 ? 'refill' : 'consumption';
                     try {
                         await docClient.send(new PutCommand({
