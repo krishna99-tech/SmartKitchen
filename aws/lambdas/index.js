@@ -11,7 +11,6 @@ const REGION = process.env.AWS_REGION || "ap-southeast-1";
 // Configure Clients
 const dynamoClient = new DynamoDBClient({ region: REGION });
 const docClient = DynamoDBDocumentClient.from(dynamoClient);
-const iotClient = new IoTDataPlaneClient({});
 const lambdaClient = new LambdaClient({});
 
 const INVENTORY_TABLE = process.env.INVENTORY_TABLE || "KitchenOS_Inventory";
@@ -19,7 +18,6 @@ const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "KitchenOS_Activity";
 const DEVICE_TABLE = process.env.DEVICE_TABLE || "KitchenOS_Devices";
 
 const CONNECTIONS_TABLE = process.env.CONNECTIONS_TABLE || "KitchenOS_Connections";
-const LOGS_TABLE = process.env.LOGS_TABLE || "KitchenOS_Logs";
 const FCM_TOKEN_TABLE = process.env.FCM_TOKEN_TABLE || "KitchenOS_FcmTokens"; // still needed for sending pushes in index.js
 const USER_SETTINGS_TABLE = process.env.USER_SETTINGS_TABLE || "KitchenOS_UserSettings";
 const REPORT_SCHEDULES_TABLE = process.env.REPORT_SCHEDULES_TABLE || "KitchenOS_ReportSchedules";
@@ -286,30 +284,6 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Calibration event broadcasted" };
         }
 
-        // Intercept log events from ESP32 (Node A / Node B) or Cloud services
-        if (event.event === 'log' || event.type === 'log') {
-            const now = Date.now();
-            const retentionDays = 14;
-            const ttl = Math.floor(now / 1000) + (retentionDays * 86400);
-            try {
-                await docClient.send(new PutCommand({
-                    TableName: LOGS_TABLE,
-                    Item: {
-                        deviceId,
-                        timestamp: event.timestamp || now,
-                        level: event.level || 'INFO',
-                        source: event.source || 'hardware',
-                        message: event.message || event.log || '',
-                        details: event.details || {},
-                        ttl
-                    }
-                }));
-                console.log(`[Logs] Stored log entry for ${deviceId}: ${event.level || 'INFO'} - ${event.message || event.log}`);
-            } catch (logErr) {
-                console.error("[Logs Table Error] Failed to write log:", logErr);
-            }
-            return { statusCode: 200, body: "Log recorded" };
-        }
 
         // Intercept presence events from Node B
         if (event.event === 'presence' || event.event === 'presence_update' || event.type === 'presence') {
@@ -1073,7 +1047,6 @@ async function handleApiRequest(event) {
             return await saveDeviceConfig(body.deviceId, body.labels);
         }
         if (path.includes('/kitchenos/v1/devices') && method === 'GET') return await getDevices(userId);
-        if (path.includes('/kitchenos/v1/devices/logs') && method === 'GET') return await getDeviceLogs(deviceId, event.queryStringParameters);
         if (path.includes('/kitchenos/v1/predictions') && method === 'GET') return await getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE });
         if (path.includes('/kitchenos/v1/insights') && method === 'GET') return await getInsights(deviceId, { docClient, respond, INVENTORY_TABLE, ACTIVITY_TABLE });
 
@@ -1447,26 +1420,6 @@ async function getDevices(userId) {
     })));
 }
 
-async function getDeviceLogs(deviceId, queryParams = {}) {
-    const limit = Math.min(100, Math.max(1, parseInt(queryParams?.limit) || 50));
-    try {
-        const res = await docClient.send(new QueryCommand({
-            TableName: LOGS_TABLE,
-            KeyConditionExpression: "deviceId = :d",
-            ExpressionAttributeValues: { ":d": deviceId },
-            ScanIndexForward: false, // Newest logs first
-            Limit: limit
-        }));
-        return respond(200, {
-            deviceId,
-            count: res.Items?.length || 0,
-            logs: res.Items || []
-        });
-    } catch (err) {
-        console.error("Failed to query device logs:", err);
-        return respond(500, { error: "Failed to retrieve logs", details: err.message });
-    }
-}
 
 function respond(statusCode, bodyObj) {
     return { statusCode, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(bodyObj) };
