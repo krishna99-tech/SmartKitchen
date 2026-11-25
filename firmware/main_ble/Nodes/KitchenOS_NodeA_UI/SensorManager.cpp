@@ -241,29 +241,35 @@ void TaskSensor(void* pvParameters) {
               triggerAlert = true;
             }
           } else if (lastStableWeight[sIdx] < MIN_WEIGHT_THRESHOLD && actualWeight >= CONTAINER_MIN_WEIGHT) {
-            // Initial placement of a container onto a previously empty scale platform
-            // Establish baseline without firing false consumption or refill
+            // First fill after tare (container is already tared to 0.0g): log as refill once settled
             if (stableNow && (millis() - stableTimestamp[sIdx] > DEBOUNCE_TIME)) {
+              float refillDelta = actualWeight - lastStableWeight[sIdx];
+              UpdateMessage msg;
+              msg.sensorIndex = sIdx;
+              msg.weight = actualWeight;
+              msg.preLiftWeight = lastStableWeight[sIdx];
+              msg.delta = (refillDelta > 0.0f) ? refillDelta : actualWeight;
+              strncpy(msg.event, "lift_cycle", sizeof(msg.event) - 1);
+              msg.event[sizeof(msg.event) - 1] = '\0';
+              strncpy(msg.action, "refill", sizeof(msg.action) - 1);
+              msg.action[sizeof(msg.action) - 1] = '\0';
+              msg.isTare = false;
+              msg.isBootSync = false;
+              time_t now; time(&now); msg.timestamp = now;
+              msg.seq = nextSeq();
+              xQueueSend(eventQueue, &msg, pdMS_TO_TICKS(50));
+
               lastStableWeight[sIdx] = actualWeight;
               preLiftWeight[sIdx] = actualWeight;
               containerWasLifted[sIdx] = false;
               lastReportedWeight[sIdx] = actualWeight;
               lastReportedTime[sIdx] = millis();
-              Serial.printf("[SensorManager] Scale %d container PLACED on scale: %.1fg (baseline set)\n", sIdx, actualWeight);
-
-              UpdateMessage liveMsg;
-              liveMsg.sensorIndex = sIdx;
-              liveMsg.weight = actualWeight;
-              liveMsg.preLiftWeight = actualWeight;
-              liveMsg.delta = 0.0f;
-              strncpy(liveMsg.event, "live_weight", sizeof(liveMsg.event) - 1);
-              liveMsg.event[sizeof(liveMsg.event) - 1] = '\0';
-              liveMsg.action[0] = '\0';
-              liveMsg.isTare = false;
-              liveMsg.isBootSync = false;
-              time_t now; time(&now); liveMsg.timestamp = now;
-              liveMsg.seq = nextSeq();
-              xQueueSend(eventQueue, &liveMsg, 0);
+              lastActivityTime = millis();
+              stableTimestamp[sIdx] = millis();
+              Serial.printf("[SensorManager] Scale %d INITIAL REFILL: delta=%.1fg (total=%.1fg). Reported to Cloud Brain.\n",
+                            sIdx, msg.delta, actualWeight);
+            } else if (!stableNow) {
+              stableTimestamp[sIdx] = millis();
             }
           } else {
             // Container is resting on the platform.
@@ -414,11 +420,11 @@ void TaskSensor(void* pvParameters) {
       }
 
       // ── Continuous Live Weight Telemetry Stream to Mobile App ──
-      // Runs only on real weight change (>= 2.0g, throttled to 1Hz) — silent when stationary
+      // Runs only when settled (stableNow) on real weight change (>= 2.0g, 1Hz) — avoids mid-lift bounce
       bool weightChanged = (abs(actualWeight - lastReportedWeight[sIdx]) >= 2.0f);
       bool timeElapsed = (millis() - lastReportedTime[sIdx] >= 1000);
 
-      if (weightChanged && timeElapsed) {
+      if (stableNow && weightChanged && timeElapsed) {
         lastReportedWeight[sIdx] = actualWeight;
         lastReportedTime[sIdx] = millis();
 
