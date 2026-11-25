@@ -460,38 +460,51 @@ void drawWrappedText(const char* message, int startX, int startY, int maxWidth, 
 
 void drawInventoryAlert(const char* title, const char* message) {
   tft.fillScreen(COLOR_BG);
-  
+  drawHeader("HEALTH ALERT", NULL);
+
   // Replace any legacy "INVENTORY ALERT" with the proper "LIMIT EXCEEDED" page
   const char* finalTitle = (title && strlen(title) > 0 && strcmp(title, "INVENTORY ALERT") != 0) ? title : "LIMIT EXCEEDED";
-  uint16_t headerColor = COLOR_ERROR; // Critical Red for Limit Exceeded
-  
-  // Full-bleed Top Header in Red
-  tft.fillRect(0, 0, 320, 80, headerColor);
-  tft.drawLine(0, 80, 320, 80, ILI9341_WHITE);
-  tft.drawLine(0, 81, 320, 81, ILI9341_WHITE);
-  
-  // Exclamation warning icon
-  tft.fillCircle(160, 25, 12, ILI9341_WHITE);
-  tft.fillCircle(160, 25, 10, headerColor);
-  tft.fillRect(158, 18, 5, 10, ILI9341_WHITE);
-  tft.fillRect(158, 30, 5, 4, ILI9341_WHITE);
+  uint16_t cardBg     = tft.color565(16, 24, 36);
+  uint16_t cardBorder = tft.color565(160, 45, 55);
+  uint16_t insetBg    = tft.color565(28, 14, 18);
+
+  // Main Alert Card
+  tft.fillRoundRect(10, 44, 300, 170, 10, cardBg);
+  tft.drawRoundRect(10, 44, 300, 170, 10, cardBorder);
+  tft.fillRoundRect(11, 45, 298, 4, 2, COLOR_ERROR);
+
+  // Warning Triangle Icon (cx=160, cy=72)
+  tft.fillTriangle(160, 54, 138, 90, 182, 90, COLOR_ERROR);
+  tft.fillRect(159, 64, 3, 13, ILI9341_WHITE);
+  tft.fillRect(159, 80, 3, 4, ILI9341_WHITE);
 
   // Title: LIMIT EXCEEDED
   tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_WHITE);
   int16_t x1, y1; uint16_t w, h;
   tft.getTextBounds(finalTitle, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 65);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 114);
   tft.print(finalTitle);
-  
-  // Message: Limit Exceeded details
-  tft.setFont(&FreeSans12pt7b);
-  tft.setTextColor(COLOR_TEXT);
+
+  // Subtle divider
+  tft.drawFastHLine(22, 124, 276, tft.color565(65, 32, 38));
+
+  // Inset Message Box
+  tft.fillRoundRect(20, 134, 280, 68, 8, insetBg);
+  tft.drawRoundRect(20, 134, 280, 68, 8, tft.color565(100, 35, 42));
+
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(255, 210, 210));
   const char* finalMsg = (message && strlen(message) > 0) ? message : "Weekly limit exceeded!";
-  drawWrappedText(finalMsg, 20, 120, 280, 28);
-  
-  // Wi-Fi Symbol blends into the colored header
-  drawWiFiSymbol(isWifiConnected, 290, 20, headerColor);
+  drawWrappedText(finalMsg, 30, 158, 260, 22);
+
+  // Footer strip
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(255, 160, 160));
+  tft.setCursor(82, 225);
+  tft.print("Returning to dashboard...");
 }
 
 void drawAppAlert(const char* title, const char* message) {
