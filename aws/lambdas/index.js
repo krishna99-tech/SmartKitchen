@@ -826,9 +826,7 @@ async function handleIotEvent(event) {
             const currentWeeklyLimit = updatedInventory.weeklyLimit || 0;
             const justBreachedHealth = currentWeeklyLimit > 0 && previousConsumedWeek <= currentWeeklyLimit && updatedInventory.consumedThisWeek > currentWeeklyLimit;
 
-            if (!isUnattended) {
-                await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
-            }
+            await checkAndSendPushNotifications(deviceId, material, justBecameLowStock, justBreachedHealth, type, amount);
 
             if (resetWeek) {
                 await sendMqtt(`kitchen/${deviceId}/commands`, {
