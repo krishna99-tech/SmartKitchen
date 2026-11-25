@@ -526,17 +526,28 @@ void drawAppAlert(const char* title, const char* message) {
 void drawSystemAlert(const char* message) {
   tft.fillScreen(COLOR_BG); 
   
-  // Sleek, professional rounded card in dark slate
+  // Sleek, professional rounded card in dark slate with amber top accent bar
   uint16_t cardBg = tft.color565(18, 24, 34);
   uint16_t cardBorder = tft.color565(55, 75, 105);
+  uint16_t accentCol = tft.color565(245, 165, 45); // Amber Gold
+  uint16_t badgeBg = tft.color565(45, 32, 12);
   tft.fillRoundRect(12, 14, 296, 212, 14, cardBg);
   tft.drawRoundRect(12, 14, 296, 212, 14, cardBorder);
+  tft.fillRoundRect(13, 15, 294, 4, 2, accentCol);
   
-  // Reset / Restore Icon circle in amber/gold
-  uint16_t accentCol = tft.color565(245, 165, 45); // Amber Gold
-  tft.drawCircle(160, 44, 18, accentCol);
-  tft.drawCircle(160, 44, 17, accentCol);
-  tft.fillTriangle(174, 38, 181, 45, 174, 52, accentCol);
+  // Reset / Restore Icon: 270° open circular arrow + center exclamation
+  int icx = 160, icy = 46;
+  tft.fillCircle(icx, icy, 22, badgeBg);
+  tft.drawCircle(icx, icy, 22, tft.color565(110, 75, 20));
+  tft.drawCircle(icx, icy, 14, accentCol);
+  tft.drawCircle(icx, icy, 13, accentCol);
+  // Cut 90-degree gap in top-right quadrant so arc looks like a true reset arrow
+  tft.fillTriangle(icx, icy, icx + 16, icy - 16, icx + 16, icy + 2, badgeBg);
+  // Crisp arrowhead at top of gap
+  tft.fillTriangle(icx + 9, icy - 16, icx + 15, icy - 10, icx + 5, icy - 8, accentCol);
+  // Center '!' indicator
+  tft.fillRect(icx - 1, icy - 7, 3, 9, accentCol);
+  tft.fillRect(icx - 1, icy + 4, 3, 3, accentCol);
 
   // Title: FACTORY RESET
   tft.setFont(&FreeSansBold12pt7b);
@@ -544,7 +555,7 @@ void drawSystemAlert(const char* message) {
   const char* title = "FACTORY RESET";
   int16_t x1, y1; uint16_t w, h;
   tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 84);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 90);
   tft.print(title);
   
   // Description Line 1
@@ -558,15 +569,17 @@ void drawSystemAlert(const char* message) {
   // Description Line 2
   const char* desc2 = "Restoring original factory settings.";
   tft.getTextBounds(desc2, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 142);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 140);
   tft.print(desc2);
 
-  // Status Badge / Subtitle in Amber
+  // Status Pill Badge in Amber
+  tft.fillRoundRect(74, 156, 172, 24, 12, badgeBg);
+  tft.drawRoundRect(74, 156, 172, 24, 12, accentCol);
   tft.setFont(&FreeSansBold9pt7b);
   tft.setTextColor(accentCol);
   const char* sub = "Clearing Storage...";
   tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 176);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 173);
   tft.print(sub);
 
   // Bottom Restart Hint
@@ -749,27 +762,25 @@ void drawCloudSyncScreen(const char* statusText) {
   tft.drawRoundRect(14, 46, 292, 166, 10, cardBorder);
   tft.fillRoundRect(15, 47, 290, 4, 2, COLOR_ACCENT);
 
-  // Clean Vector Cloud Silhouette (no overlapping internal outlines)
-  int cx = 160;
-  int cy = 98;
-  tft.fillRoundRect(cx - 38, cy, 76, 26, 13, cloudFill);
-  tft.fillCircle(cx - 18, cy - 2, 17, cloudFill);
-  tft.fillCircle(cx + 4,  cy - 12, 22, cloudFill);
-  tft.fillCircle(cx + 22, cy + 1,  15, cloudFill);
+  // Clean Solid Cloud + Corner Sync Badge
+  int cx = 156;
+  int cy = 96;
+  tft.fillRoundRect(cx - 36, cy, 72, 24, 12, cloudFill);
+  tft.fillCircle(cx - 17, cy - 2, 16, cloudFill);
+  tft.fillCircle(cx + 3,  cy - 11, 21, cloudFill);
+  tft.fillCircle(cx + 21, cy + 1,  14, cloudFill);
 
-  // Inner cutout for sleek modern outline look
-  tft.fillRoundRect(cx - 33, cy + 4, 66, 18, 9, cloudInner);
-  tft.fillCircle(cx - 18, cy + 1, 13, cloudInner);
-  tft.fillCircle(cx + 4,  cy - 8, 18, cloudInner);
-  tft.fillCircle(cx + 22, cy + 3, 11, cloudInner);
-
-  // Up / Down Sync Arrows centered inside the cloud
-  // Up arrow (left)
-  tft.fillRect(cx - 9, cy - 2, 3, 12, COLOR_ACCENT);
-  tft.fillTriangle(cx - 8, cy - 7, cx - 13, cy - 1, cx - 3, cy - 1, COLOR_ACCENT);
-  // Down arrow (right)
-  tft.fillRect(cx + 6, cy - 5, 3, 12, ILI9341_WHITE);
-  tft.fillTriangle(cx + 7, cy + 12, cx + 2, cy + 6, cx + 12, cy + 6, ILI9341_WHITE);
+  // Corner Sync Badge overlapping bottom-right of cloud
+  int bx = cx + 24;
+  int by = cy + 15;
+  tft.fillCircle(bx, by, 14, cardBg);
+  tft.fillCircle(bx, by, 12, cloudInner);
+  tft.drawCircle(bx, by, 12, COLOR_ACCENT);
+  // Up / Down arrows inside corner badge
+  tft.fillRect(bx - 5, by - 2, 2, 7, COLOR_ACCENT);
+  tft.fillTriangle(bx - 4, by - 6, bx - 8, by - 1, bx, by - 1, COLOR_ACCENT);
+  tft.fillRect(bx + 3, by - 5, 2, 7, ILI9341_WHITE);
+  tft.fillTriangle(bx + 4, by + 6, bx, by + 1, bx + 8, by + 1, ILI9341_WHITE);
 
   // Status Title
   const char* msg = (statusText && strlen(statusText) > 0) ? statusText : "Syncing with Cloud...";
