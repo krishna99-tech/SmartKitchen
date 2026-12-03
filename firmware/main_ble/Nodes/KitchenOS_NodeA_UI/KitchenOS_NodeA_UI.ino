@@ -69,35 +69,12 @@ void setup() {
 
   delay(800);
   float bootWeights[NUM_SCALES];
-  // Discard initial power-on ADC conversions before sampling boot_sync baseline
+  // Discard initial power-on ADC conversions; TaskSensor will sample through median+EMA+stability window and send boot_sync
   multiScale.get_units(bootWeights, 2);
-  multiScale.get_units(bootWeights, 5);
   for (int i = 0; i < NUM_SCALES; i++) {
     if (i >= activeScaleCount) continue;
-    if (!isTared[i]) {
-      currentWeight[i] = 0.0f;
-      lastStableWeight[i] = 0.0f;
-      continue;
-    }
-    currentWeight[i] = bootWeights[i];
-    lastStableWeight[i] = bootWeights[i];
-
-    // Enqueue boot sync so AWS Cloud and Node B learn the real physical baseline
-    // on reboot without generating false consumption or activity log entries
-    UpdateMessage syncMsg;
-    syncMsg.sensorIndex = i;
-    syncMsg.weight = bootWeights[i];
-    syncMsg.preLiftWeight = bootWeights[i];
-    syncMsg.delta = 0.0f;
-    strncpy(syncMsg.event, "boot_sync", sizeof(syncMsg.event) - 1);
-    syncMsg.event[sizeof(syncMsg.event) - 1] = '\0';
-    syncMsg.action[0] = '\0';
-    time_t now; time(&now);
-    syncMsg.timestamp = now;
-    syncMsg.isTare = false;
-    syncMsg.isBootSync = true;
-    syncMsg.seq = nextSeq();
-    xQueueSend(eventQueue, &syncMsg, 0);
+    currentWeight[i] = 0.0f;
+    lastStableWeight[i] = 0.0f;
   }
   saveStateToEEPROM();
 

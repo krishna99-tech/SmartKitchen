@@ -22,6 +22,7 @@ static bool containerWasLifted[NUM_SCALES] = {false};
 static float emaWeight[NUM_SCALES] = {0};
 static bool emaInitialized[NUM_SCALES] = {false};
 static int historyFillCount[NUM_SCALES] = {0};
+static bool bootSyncSent[NUM_SCALES] = {false};
 
 void resetSensorState(int sIdx) {
   if (sIdx >= 0 && sIdx < NUM_SCALES) {
@@ -191,6 +192,25 @@ void TaskSensor(void* pvParameters) {
         }
         lastReportedWeight[sIdx] = actualWeight;
         lastReportedTime[sIdx] = millis();
+
+        if (!bootSyncSent[sIdx]) {
+          bootSyncSent[sIdx] = true;
+          UpdateMessage syncMsg;
+          syncMsg.sensorIndex = sIdx;
+          syncMsg.weight = actualWeight;
+          syncMsg.preLiftWeight = actualWeight;
+          syncMsg.delta = 0.0f;
+          strncpy(syncMsg.event, "boot_sync", sizeof(syncMsg.event) - 1);
+          syncMsg.event[sizeof(syncMsg.event) - 1] = '\0';
+          syncMsg.action[0] = '\0';
+          time_t now; time(&now);
+          syncMsg.timestamp = now;
+          syncMsg.isTare = false;
+          syncMsg.isBootSync = true;
+          syncMsg.seq = nextSeq();
+          xQueueSend(eventQueue, &syncMsg, 0);
+          Serial.printf("[SensorManager] Scale %d settled boot_sync baseline: %.1fg\n", sIdx, actualWeight);
+        }
         continue;
       }
 

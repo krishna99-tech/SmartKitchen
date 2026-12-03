@@ -10,6 +10,13 @@
 #include "NetworkManager.h" // Needed for MQTT publishing
 #include "BuzzerManager.h"
 
+static void publishPresenceState(bool occupied) {
+  char topic[64];
+  snprintf(topic, sizeof(topic), TOPIC_DATA, DEVICE_ID.c_str());
+  String payload = "{\"device\":\"" + DEVICE_ID + "\",\"event\":\"presence\",\"occupied\":" + (occupied ? "true" : "false") + "}";
+  enqueueMqttPublish(topic, payload.c_str());
+}
+
 void TaskButton(void* pvParameters) {
   pinMode(RESET_BTN_PIN, INPUT_PULLUP);
   pinMode(PIR_PIN, INPUT_PULLDOWN); // Internal pull-down for clean 0V baseline on AM312
@@ -99,6 +106,7 @@ void TaskButton(void* pvParameters) {
           if (isKitchenOccupied) {
             isKitchenOccupied = false;
             sendCommandToNodeA("presence", "empty", -1, "");
+            publishPresenceState(false);
           }
         }
       }
@@ -138,11 +146,7 @@ void TaskButton(void* pvParameters) {
         sendCommandToNodeA("presence", "occupied", -1, "");
 
         // Send "Occupied" Analytics to AWS
-        char topic[64];
-        snprintf(topic, sizeof(topic), TOPIC_DATA, DEVICE_ID.c_str());
-        String payload = "{\"device\":\"" + DEVICE_ID + "\",\"event\":\"presence\",\"occupied\":true}";
-        
-        enqueueMqttPublish(topic, payload.c_str());
+        publishPresenceState(true);
       } else if (motionRisingEdge && (millis() - lastWakeSentTime >= 85000UL)) {
         // Only send wake if >= 85s elapsed (near Node A's 90s sleep timeout) to avoid wake spam
         lastWakeSentTime = millis();
@@ -158,11 +162,7 @@ void TaskButton(void* pvParameters) {
         sendCommandToNodeA("presence", "empty", -1, "");
 
         // Send "Empty" Analytics to AWS
-        char topic[64];
-        snprintf(topic, sizeof(topic), TOPIC_DATA, DEVICE_ID.c_str());
-        String payload = "{\"device\":\"" + DEVICE_ID + "\",\"event\":\"presence\",\"occupied\":false}";
-        
-        enqueueMqttPublish(topic, payload.c_str());
+        publishPresenceState(false);
       }
     }
 
