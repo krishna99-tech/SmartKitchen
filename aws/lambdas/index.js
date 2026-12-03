@@ -102,38 +102,6 @@ async function handleAppSyncRequest(event) {
             return true;
         } else if (fieldName === 'triggerDeviceCommand') {
             await sendMqtt(`kitchen/${args.deviceId}/commands`, { action: args.action });
-
-            // SIMULATE tare event so UI updates immediately (useful for testing or if device is slow)
-            // Explicitly ignore tare_start and tare_cancel (these are OLED screen prompts only)
-            const isTarePrompt = args.action.startsWith('tare_start') || args.action.startsWith('tare_cancel');
-            if (!isTarePrompt) {
-                let sIdx = -1;
-                const match = args.action.match(/^tare_(\d+)$/);
-                if (match) {
-                    sIdx = parseInt(match[1]);
-                } else if (args.action === 'tare') {
-                    sIdx = 0;
-                }
-
-                if (!isNaN(sIdx) && sIdx >= 0) {
-                    try {
-                        const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId: args.deviceId } }));
-                        if (configResp.Item && configResp.Item.labels && configResp.Item.labels.length > sIdx) {
-                            const material = configResp.Item.labels[sIdx].name || configResp.Item.labels[sIdx].materialName || 'Unknown';
-                            await handleIotEvent({
-                                deviceId: args.deviceId,
-                                event: 'tare',
-                                weight: 0,
-                                material: material,
-                                sensorIndex: sIdx,
-                                timestamp: Date.now()
-                            });
-                        }
-                    } catch (e) {
-                        console.error("Error simulating tare event:", e);
-                    }
-                }
-            }
             return true;
         } else if (fieldName === 'publishInventoryUpdate') {
             // Just return the arguments to be broadcasted by the subscription
@@ -288,20 +256,30 @@ async function handleIotEvent(event) {
         // Intercept presence events from Node B
         if (event.event === 'presence' || event.event === 'presence_update' || event.type === 'presence') {
             const isOccupied = event.occupied !== undefined ? Boolean(event.occupied) : true;
-            
-            // Persist current presence state to Device Table for subsequent weight telemetry gating
+            let prevOccupied;
+
+            // Persist current presence state to Device Table and capture previous state for deduplication
             try {
-                await docClient.send(new UpdateCommand({
+                const devRes = await docClient.send(new UpdateCommand({
                     TableName: DEVICE_TABLE,
                     Key: { deviceId },
                     UpdateExpression: "SET isOccupied = :occ, lastPresenceAt = :ts",
                     ExpressionAttributeValues: {
                         ":occ": isOccupied,
                         ":ts": Date.now()
-                    }
+                    },
+                    ReturnValues: "UPDATED_OLD"
                 }));
+                if (devRes && devRes.Attributes && devRes.Attributes.isOccupied !== undefined) {
+                    prevOccupied = Boolean(devRes.Attributes.isOccupied);
+                }
             } catch (devErr) {
                 console.warn(`[Presence Error] Failed to update device presence state:`, devErr);
+            }
+
+            if (prevOccupied === isOccupied) {
+                console.log(`[Presence Dedup] Device ${deviceId} is already ${isOccupied ? 'occupied' : 'vacant'}; skipping duplicate Activity row.`);
+                return { statusCode: 200, body: "Duplicate presence state ignored" };
             }
 
             // Save to Activity Timeline with standard presence fields
@@ -432,6 +410,7 @@ async function handleIotEvent(event) {
             amount = 0;
             isConsumption = false;
             isSettleCorrection = false;
+            let skipWeightUpdate = false;
 
             const isExplicitConsumption = event.action === 'consumption' || event.type === 'consumption' || event.event === 'consumption';
             const isExplicitRefill = event.action === 'refill' || event.type === 'refill' || event.event === 'refill';
@@ -449,15 +428,66 @@ async function handleIotEvent(event) {
 
             if (isContainerLifted) {
                 console.log(`[Container Lifted] Physical removal detected on ${material}: incoming=${incomingWeight}g, baseline=${oldWeight}g. Not a consumption.`);
+                if (itemExists) {
+                    try {
+                        await docClient.send(new UpdateCommand({
+                            TableName: INVENTORY_TABLE,
+                            Key: { deviceId, material },
+                            UpdateExpression: "SET lastLiftedAt = :lla",
+                            ExpressionAttributeValues: { ":lla": Date.now() }
+                        }));
+                    } catch (liftErr) {
+                        console.warn(`[Container Lifted] Failed to record lastLiftedAt for ${material}:`, liftErr);
+                    }
+                }
                 updatedInventory = currentInv;
                 break;
             }
+
+            const lastLiftedAt = currentInv.lastLiftedAt || 0;
+            const hadRecentPhysicalLift = lastLiftedAt > 0 && (Date.now() - lastLiftedAt) < 5 * 60 * 1000;
+            const effectiveCap = configuredCapacity > 0 ? configuredCapacity : (currentInv.capacity || 1000);
+
+            // Hard ceiling guard: reject readings above 110% of container capacity
+            if (!isTare && incomingWeight > effectiveCap * 1.1) {
+                console.warn(`[Spike Guard] Reading ${incomingWeight}g on ${material} exceeds 110% capacity (${effectiveCap}g); ignoring.`);
+                type = null;
+                amount = 0;
+                isConsumption = false;
+                updatedInventory = currentInv;
+                break;
+            }
+
+            // Clear stale pending spike if incoming weight returned near baseline
+            const hasPendingSpike = (currentInv.pendingSpikeAt || 0) > 0 && (Date.now() - currentInv.pendingSpikeAt) <= 30000;
+            const spikeConfirmed = hasPendingSpike && Math.abs(incomingWeight - currentInv.pendingSpikeWeight) <= 5.0;
+            let clearPendingSpike = hasPendingSpike && !spikeConfirmed;
 
             if (isBootSync) {
                 // Explicit boot-sync event: the device just rebooted and is
                 // reporting its current state.
                 const syncDelta = Math.round((incomingWeight - oldWeight) * 10) / 10;
-                if (Math.abs(syncDelta) >= 5.0) {
+                const isImplausibleSpike = incomingWeight > effectiveCap * 1.1 || incomingWeight < -5.0;
+                if (isImplausibleSpike) {
+                    console.warn(`[BootSync Warning] Implausible offline shift of ${syncDelta}g on ${material} (old=${oldWeight}g, incoming=${incomingWeight}g); ignoring to prevent phantom inventory spike.`);
+                    skipWeightUpdate = true;
+                } else if (Math.abs(syncDelta) > 300.0 && !spikeConfirmed) {
+                    console.warn(`[Spike Guard] Holding >300g boot_sync jump (${oldWeight}g -> ${incomingWeight}g) on ${material} for 2nd reading confirmation.`);
+                    if (itemExists) {
+                        try {
+                            await docClient.send(new UpdateCommand({
+                                TableName: INVENTORY_TABLE,
+                                Key: { deviceId, material },
+                                UpdateExpression: "SET pendingSpikeWeight = :psw, pendingSpikeAt = :psa",
+                                ExpressionAttributeValues: { ":psw": incomingWeight, ":psa": Date.now() }
+                            }));
+                        } catch (psErr) {
+                            console.warn(`[Spike Guard] Failed to save pendingSpike for ${material}:`, psErr);
+                        }
+                    }
+                    updatedInventory = currentInv;
+                    break;
+                } else if (Math.abs(syncDelta) >= 5.0) {
                     const syncType = syncDelta > 0 ? 'refill' : 'consumption';
                     try {
                         await docClient.send(new PutCommand({
@@ -480,50 +510,104 @@ async function handleIotEvent(event) {
                     } catch (bsErr) {
                         console.error("[BootSync Error] Failed to log boot sync activity:", bsErr);
                     }
+                    if (spikeConfirmed) clearPendingSpike = true;
+                } else {
+                    skipWeightUpdate = true;
                 }
                 type = null;
                 amount = 0;
             } else if (isTare) {
-                type = 'tare';
-                amount = 0;
-            } else if (event.event === 'live_weight' || (event.event && event.event.startsWith('calib')) || event.event === 'calibration') {
-                // Continuous live weight telemetry stream & calibration sequences update the live currentWeight in inventory,
-                // but MUST NEVER generate activity events (consumption or refill) in KitchenOS_Activity.
+                if (currentInv.lastEventType === 'tare' && (Date.now() - (currentInv.lastEventAt || 0)) < 10000) {
+                    console.log(`[Cloud Brain: Dedup Tare] Tare already logged for ${material} within 10s; skipping duplicate Activity row.`);
+                    type = null;
+                    amount = 0;
+                    skipWeightUpdate = true;
+                } else {
+                    type = 'tare';
+                    amount = 0;
+                }
+                clearPendingSpike = true;
+            } else if (event.event === 'live_weight') {
+                // If a >300g pending spike was held, confirm it on matching live_weight
+                if (spikeConfirmed && Math.abs(incomingWeight - oldWeight) > 300.0) {
+                    const confDelta = Math.round((incomingWeight - oldWeight) * 10) / 10;
+                    type = confDelta > 0 ? 'refill' : 'consumption';
+                    isConsumption = confDelta < 0;
+                    amount = Math.abs(confDelta);
+                    clearPendingSpike = true;
+                    console.log(`[Spike Guard] Confirmed >300g ${type} of ${amount}g on ${material} via 2nd reading.`);
+                } else if (oldWeight <= 5.0 && incomingWeight >= 10.0 && incomingWeight <= effectiveCap * 1.1) {
+                    // Catch missed initial/post-tare refill if live_weight jumps from empty/tared (<= 5g) to >= 10g
+                    type = 'refill';
+                    isConsumption = false;
+                    amount = Math.round((incomingWeight - oldWeight) * 10) / 10;
+                    console.log(`[Cloud Brain: LiveWeight Refill] Detected post-tare/empty refill of ${amount}g on ${material} (${oldWeight}g -> ${incomingWeight}g).`);
+                } else {
+                    // Normal live_weight telemetry must NEVER overwrite Inventory.currentWeight or log activity
+                    type = null;
+                    amount = 0;
+                    isConsumption = false;
+                    skipWeightUpdate = true;
+                }
+            } else if ((event.event && event.event.startsWith('calib')) || event.event === 'calibration') {
+                // Calibration sequences must NEVER generate activity events or drift inventory weight
                 type = null;
                 amount = 0;
                 isConsumption = false;
+                skipWeightUpdate = true;
             } else {
                 // STRICT PHYSICAL EVENT CONTRACT & UNIVERSAL WEIGHT CLASSIFICATION:
-                // Hardware can send an explicit lift-and-return cycle (event === 'lift_cycle', action === 'consumption'|'refill', or delta reported).
-                // Or hardware can send settled weight updates where incomingWeight differs from oldWeight.
-                // The Cloud Brain alone enforces business thresholds (default minConsumption = 1.5g).
-                const minConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.5);
-                const minRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
+                // When no physical container lift was observed recently, enforce a symmetric 3.0g minimum
+                // to filter out stationary load-cell oscillation (±1.5g–1.8g).
+                const baseMinConsumption = sensorConfig.minConsumptionDelta !== undefined ? Number(sensorConfig.minConsumptionDelta) : (sensorConfig.minDelta !== undefined ? Number(sensorConfig.minDelta) : 1.5);
+                const baseMinRefill = sensorConfig.minRefillDelta !== undefined ? Number(sensorConfig.minRefillDelta) : 2.0;
+                const minConsumption = hadRecentPhysicalLift ? baseMinConsumption : Math.max(3.0, baseMinConsumption);
+                const minRefill = hadRecentPhysicalLift ? baseMinRefill : Math.max(3.0, baseMinRefill);
 
                 // Evaluate against the Cloud Brain's min consumption/refill thresholds
                 if (isExplicitRefill) {
-                    const rawRefill = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(incomingWeight - (event.preLiftWeight || oldWeight)) * 10) / 10;
-                    if (rawRefill >= minRefill) {
-                        type = 'refill';
-                        isConsumption = false;
-                        amount = rawRefill;
-                    } else {
-                        console.log(`[Cloud Brain: Sub-threshold Refill] Refill delta of ${rawRefill}g on ${material} below minRefill (${minRefill}g); absorbed without activity log.`);
+                    const recentRefill = currentInv.lastEventType === 'refill' && (Date.now() - (currentInv.lastEventAt || 0)) < 10000;
+                    if (recentRefill && Math.abs(incomingWeight - oldWeight) < minRefill) {
+                        console.log(`[Cloud Brain: Dedup Refill] Refill on ${material} already logged within 10s (old=${oldWeight}g -> incoming=${incomingWeight}g); skipping duplicate Activity row.`);
                         type = null;
                         isConsumption = false;
                         amount = 0;
+                        skipWeightUpdate = true;
+                    } else {
+                        const rawRefill = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs(incomingWeight - (event.preLiftWeight || oldWeight)) * 10) / 10;
+                        if (rawRefill >= minRefill) {
+                            type = 'refill';
+                            isConsumption = false;
+                            amount = rawRefill;
+                        } else {
+                            console.log(`[Cloud Brain: Sub-threshold Refill] Refill delta of ${rawRefill}g on ${material} below minRefill (${minRefill}g); absorbed without activity log.`);
+                            type = null;
+                            isConsumption = false;
+                            amount = 0;
+                            skipWeightUpdate = true;
+                        }
                     }
                 } else if (isExplicitConsumption) {
-                    const rawConsumption = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs((event.preLiftWeight || oldWeight) - incomingWeight) * 10) / 10;
-                    if (rawConsumption >= minConsumption) {
-                        type = 'consumption';
-                        isConsumption = true;
-                        amount = rawConsumption;
-                    } else {
-                        console.log(`[Cloud Brain: Sub-threshold Consumption] Consumption delta of ${rawConsumption}g on ${material} below minConsumption (${minConsumption}g); absorbed without activity log.`);
+                    const recentCons = currentInv.lastEventType === 'consumption' && (Date.now() - (currentInv.lastEventAt || 0)) < 10000;
+                    if (recentCons && Math.abs(oldWeight - incomingWeight) < minConsumption) {
+                        console.log(`[Cloud Brain: Dedup Consumption] Consumption on ${material} already logged within 10s (old=${oldWeight}g -> incoming=${incomingWeight}g); skipping duplicate Activity row.`);
                         type = null;
                         isConsumption = false;
                         amount = 0;
+                        skipWeightUpdate = true;
+                    } else {
+                        const rawConsumption = event.delta !== undefined ? Math.round(Math.abs(Number(event.delta)) * 10) / 10 : Math.round(Math.abs((event.preLiftWeight || oldWeight) - incomingWeight) * 10) / 10;
+                        if (rawConsumption >= minConsumption) {
+                            type = 'consumption';
+                            isConsumption = true;
+                            amount = rawConsumption;
+                        } else {
+                            console.log(`[Cloud Brain: Sub-threshold Consumption] Consumption delta of ${rawConsumption}g on ${material} below minConsumption (${minConsumption}g); absorbed without activity log.`);
+                            type = null;
+                            isConsumption = false;
+                            amount = 0;
+                            skipWeightUpdate = true;
+                        }
                     }
                 } else {
                     // Unannotated weight change:
@@ -547,6 +631,7 @@ async function handleIotEvent(event) {
                             type = null;
                             amount = 0;
                             isConsumption = false;
+                            skipWeightUpdate = true;
                         } else {
                             type = 'consumption';
                             isConsumption = true;
@@ -558,19 +643,46 @@ async function handleIotEvent(event) {
                         type = null;
                         amount = 0;
                         isConsumption = false;
+                        skipWeightUpdate = true;
                     }
                 }
             }
 
+            // --- 2-READING SPIKE CONFIRMATION FOR LARGE NORMAL-EVENT JUMPS (> 300g) ---
+            if ((type === 'refill' || type === 'consumption') && amount > 300.0) {
+                if (spikeConfirmed) {
+                    console.log(`[Spike Guard] Confirmed >300g ${type} of ${amount}g on ${material} via 2nd reading.`);
+                    clearPendingSpike = true;
+                } else {
+                    console.warn(`[Spike Guard] Holding >300g ${type} (${oldWeight}g -> ${incomingWeight}g) on ${material} for 2nd reading confirmation.`);
+                    if (itemExists) {
+                        try {
+                            await docClient.send(new UpdateCommand({
+                                TableName: INVENTORY_TABLE,
+                                Key: { deviceId, material },
+                                UpdateExpression: "SET pendingSpikeWeight = :psw, pendingSpikeAt = :psa",
+                                ExpressionAttributeValues: { ":psw": incomingWeight, ":psa": Date.now() }
+                            }));
+                        } catch (psErr) {
+                            console.warn(`[Spike Guard] Failed to save pendingSpike for ${material}:`, psErr);
+                        }
+                    }
+                    type = null;
+                    amount = 0;
+                    isConsumption = false;
+                    updatedInventory = currentInv;
+                    break;
+                }
+            }
+
             // --- RAPID REVERSAL & MECHANICAL BOUNCE FILTER ---
-            // Only apply ghost filter to small stationary jitter (<= 10g).
-            // Verified physical lift cycles (isLiftCycle) or genuine larger shifts represent real user actions and are never discarded.
+            // Apply ghost filter to small jitter (<= 10g) whenever no recent physical lift was observed.
             const lastEventTime = currentInv.lastEventAt || 0;
             const timeSinceLastEvent = Date.now() - lastEventTime;
             const lastAmount = currentInv.lastEventAmount || currentInv.lastConsumedAmount || 0;
             const lastType = currentInv.lastEventType || (currentInv.lastConsumedAmount ? 'consumption' : '');
 
-            const isRapidReversal = !isLiftCycle && type && lastType && timeSinceLastEvent < 45000 &&
+            const isRapidReversal = !hadRecentPhysicalLift && type && lastType && timeSinceLastEvent < 45000 &&
                                     amount <= 10.0 && lastAmount <= 10.0 &&
                                     Math.abs(amount - lastAmount) <= 3.0 &&
                                     ((lastType === 'refill' && type === 'consumption') ||
@@ -578,7 +690,7 @@ async function handleIotEvent(event) {
 
             // Mechanical settle bounce: e.g. platform vibration causes an initial delta
             // followed within 15 seconds by a partial settle rebound (<= 60% of original delta)
-            const isMechanicalBounce = !isLiftCycle && type && lastType && timeSinceLastEvent < 15000 &&
+            const isMechanicalBounce = !hadRecentPhysicalLift && type && lastType && timeSinceLastEvent < 15000 &&
                                        amount <= 10.0 && lastAmount <= 10.0 &&
                                        ((lastType === 'consumption' && type === 'refill' && amount <= lastAmount * 0.6) ||
                                         (lastType === 'refill' && type === 'consumption' && amount <= lastAmount * 0.6));
@@ -592,6 +704,7 @@ async function handleIotEvent(event) {
                 isSettleCorrection = true;
                 type = null;
                 isConsumption = false;
+                skipWeightUpdate = true;
             } else if (isMechanicalBounce) {
                 console.log(`[Ghost Filter] Mechanical settle bounce detected on ${material}: ${lastType} ${lastAmount}g followed by ${type} ${amount}g in ${Math.round(timeSinceLastEvent/1000)}s.`);
                 if (lastType === 'consumption' && type === 'refill') {
@@ -600,10 +713,12 @@ async function handleIotEvent(event) {
                     isSettleCorrection = true;
                     type = null;
                     isConsumption = false;
+                    skipWeightUpdate = true;
                 } else if (lastType === 'refill' && type === 'consumption') {
                     isSettleCorrection = true;
                     type = null;
                     isConsumption = false;
+                    skipWeightUpdate = true;
                 }
             }
 
@@ -666,8 +781,10 @@ async function handleIotEvent(event) {
             const shouldCountConsumption = isConsumption;
             const newConsumedToday = Math.round(((resetToday ? 0 : (currentInv.consumedToday || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
             const newConsumedThisWeek = Math.round(((resetWeek ? 0 : (currentInv.consumedThisWeek || 0)) + (shouldCountConsumption ? amount : 0)) * 10) / 10;
-            // Always persist the true live weight to DynamoDB
-            newCurrentWeight = Math.max(0, Math.round(incomingWeight * 10) / 10);
+            // Persist live weight only for real events (not live_weight/sub-threshold drift)
+            newCurrentWeight = skipWeightUpdate
+                ? Math.max(0, Math.round(oldWeight * 10) / 10)
+                : Math.max(0, Math.round(incomingWeight * 10) / 10);
 
             // Update permanent daily history map
             const dailyHistory = currentInv.dailyHistory || {};
@@ -708,9 +825,15 @@ async function handleIotEvent(event) {
                 extraExpValues[":lcat"] = 0;
             }
             if (type) {
-                extraUpdateExp += ", lastEventType = :let, lastEventAmount = :leam";
+                extraUpdateExp += ", lastEventType = :let, lastEventAmount = :leam, lastLiftedAt = :llaReset";
                 extraExpValues[":let"] = type;
                 extraExpValues[":leam"] = amount;
+                extraExpValues[":llaReset"] = 0;
+            }
+            if (clearPendingSpike || spikeConfirmed) {
+                extraUpdateExp += ", pendingSpikeWeight = :pswReset, pendingSpikeAt = :psaReset";
+                extraExpValues[":pswReset"] = 0;
+                extraExpValues[":psaReset"] = 0;
             }
             if (type || isBootSync) {
                 extraUpdateExp += ", lastEventAt = :lea";
