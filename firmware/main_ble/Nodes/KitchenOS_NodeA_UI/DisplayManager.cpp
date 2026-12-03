@@ -1,3 +1,15 @@
+// =============================================================================
+// DISPLAY SPECIFICATIONS & HARDWARE CONFIGURATION
+// Display Controller  : ILI9341 (SPI TFT LCD)
+// Physical Screen Size: 2.8" (or 2.4") Diagonal
+// Resolution          : 320 x 240 Pixels (Landscape)
+// Orientation         : Rotation 1 / 3 (Width = 320px, Height = 240px)
+// Coordinate Range    : X: [0 to 319], Y: [0 to 239]
+// Header Area         : (X: 2..318, Y: 2..40)   - H: 38px
+// Main Content Area   : (X: 0..319, Y: 42..218) - H: 176px
+// Footer Area         : (X: 2..318, Y: 220..238)- H: 18px
+// =============================================================================
+
 #include "DisplayManager.h"
 #include "State.h"
 #include "Config.h"
@@ -59,12 +71,19 @@ void setUIState(UIState s, unsigned long durationMs) {
   xSemaphoreTake(stateMutex, portMAX_DELAY);
   currentUIState = s;
   uiStateTimeout = (durationMs > 0) ? (millis() + durationMs) : 0;
+  lastActivityTime = millis();
+  if (!displayOn) {
+    displayOn = true;
+    forceRedraw = true;
+  }
   xSemaphoreGive(stateMutex);
 }
 
 // =============================================================================
 // Helper drawing functions
 // =============================================================================
+
+static int lastDrawnWifi = -1;
 
 void drawWiFiSymbol(bool connected, int x, int y, uint16_t bgColor) {
   uint16_t col = connected ? COLOR_SUCCESS : tft.color565(150, 150, 150);
@@ -117,6 +136,10 @@ void drawHeader(const char* title, const char* subtitle) {
   tft.setCursor(startX, 26);
   tft.print(title);
   (void)subtitle; // reserved for future use
+
+  // Draw Wi-Fi status symbol on the right (Green if connected, Red slash if disconnected)
+  drawWiFiSymbol(isWifiConnected, 290, 20, COLOR_HEADER);
+  lastDrawnWifi = (int)isWifiConnected;
 }
 
 void drawUsageCard(int x, int y, int w, int h,
@@ -158,15 +181,20 @@ void drawFooter(const char* timeStr, const char* dateStr) {
   tft.setTextSize(1);
   
   tft.setTextColor(ILI9341_WHITE);
-  tft.setCursor(10,  225); 
-  tft.print(timeStr); 
+  tft.setCursor(6, 225); 
+  if (strlen(timeStr) > 0 && strcmp(timeStr, "--:--") != 0) {
+    tft.print("Last:");
+    tft.print(timeStr);
+  } else {
+    tft.print("Last:--:--");
+  }
   
   tft.setTextColor(ILI9341_YELLOW);
-  tft.setCursor(75, 225); 
-  tft.print("Welcome to Smart Kitchen!");
+  tft.setCursor(85, 225); 
+  tft.print("Smart Kitchen Shelf");
   
   tft.setTextColor(ILI9341_WHITE);
-  tft.setCursor(250, 225); 
+  tft.setCursor(248, 225); 
   tft.print(dateStr);
 }
 
@@ -200,8 +228,6 @@ void drawCalibrating(int scaleIdx, const char* step) {
   int barX = (320 - barW) / 2, barY = 180;
   tft.fillRoundRect(barX, barY, barW, barH, 6, tft.color565(50, 50, 70));
   tft.fillRoundRect(barX, barY, barW / 3, barH, 6, COLOR_ACCENT);
-  
-  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawTarePrompt(int scaleIdx) {
@@ -239,8 +265,6 @@ void drawTarePrompt(int scaleIdx) {
   tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
   tft.setCursor(max(10, (320 - (int)w) / 2), 200);
   tft.print(sub);
-  
-  drawWiFiSymbol(isWifiConnected, 290, 20);
 }
 
 void drawCalibrationDone(int scaleIdx, float factor) {
@@ -256,7 +280,6 @@ void drawCalibrationDone(int scaleIdx, float factor) {
   tft.print(line);
   tft.drawLine(150, 180, 160, 192, COLOR_SUCCESS);
   tft.drawLine(160, 192, 180, 172, COLOR_SUCCESS);
-  drawWiFiSymbol(WiFi.status() == WL_CONNECTED, 290, 20);
 }
 
 void drawPairingMode() {
@@ -437,43 +460,51 @@ void drawWrappedText(const char* message, int startX, int startY, int maxWidth, 
 
 void drawInventoryAlert(const char* title, const char* message) {
   tft.fillScreen(COLOR_BG);
-  
-  // Determine if it's a warning (Orange) or critical limit exceeded (Red)
-  String t = String(title);
-  t.toUpperCase();
-  String m = String(message);
-  m.toUpperCase();
-  uint16_t headerColor = tft.color565(240, 100, 20); // Orange by default
-  if (t.indexOf("EXCEEDED") >= 0 || t.indexOf("LIMIT") >= 0 || m.indexOf("EXCEEDED") >= 0 || m.indexOf("LIMIT") >= 0) {
-    headerColor = COLOR_ERROR; // Bright Red
-  }
-  
-  // Full-bleed Top Header
-  tft.fillRect(0, 0, 320, 80, headerColor);
-  tft.drawLine(0, 80, 320, 80, ILI9341_WHITE);
-  tft.drawLine(0, 81, 320, 81, ILI9341_WHITE);
-  
-  // Exclamation icon (simple)
-  tft.fillCircle(160, 25, 12, ILI9341_WHITE);
-  tft.fillCircle(160, 25, 10, headerColor);
-  tft.fillRect(158, 18, 5, 10, ILI9341_WHITE);
-  tft.fillRect(158, 30, 5, 4, ILI9341_WHITE);
+  drawHeader("HEALTH ALERT", NULL);
 
-  // Title
+  // Replace any legacy "INVENTORY ALERT" with the proper "LIMIT EXCEEDED" page
+  const char* finalTitle = (title && strlen(title) > 0 && strcmp(title, "INVENTORY ALERT") != 0) ? title : "LIMIT EXCEEDED";
+  uint16_t cardBg     = tft.color565(16, 24, 36);
+  uint16_t cardBorder = tft.color565(160, 45, 55);
+  uint16_t insetBg    = tft.color565(28, 14, 18);
+
+  // Main Alert Card
+  tft.fillRoundRect(10, 44, 300, 170, 10, cardBg);
+  tft.drawRoundRect(10, 44, 300, 170, 10, cardBorder);
+  tft.fillRoundRect(11, 45, 298, 4, 2, COLOR_ERROR);
+
+  // Warning Triangle Icon (cx=160, cy=72)
+  tft.fillTriangle(160, 54, 138, 90, 182, 90, COLOR_ERROR);
+  tft.fillRect(159, 64, 3, 13, ILI9341_WHITE);
+  tft.fillRect(159, 80, 3, 4, ILI9341_WHITE);
+
+  // Title: LIMIT EXCEEDED
   tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_WHITE);
   int16_t x1, y1; uint16_t w, h;
-  tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 65);
-  tft.print(title);
-  
-  // Message
-  tft.setFont(&FreeSans12pt7b);
-  tft.setTextColor(COLOR_TEXT);
-  drawWrappedText(message, 20, 120, 280, 28);
-  
-  // Wi-Fi Symbol blends into the colored header
-  drawWiFiSymbol(isWifiConnected, 290, 20, headerColor);
+  tft.getTextBounds(finalTitle, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 114);
+  tft.print(finalTitle);
+
+  // Subtle divider
+  tft.drawFastHLine(22, 124, 276, tft.color565(65, 32, 38));
+
+  // Inset Message Box
+  tft.fillRoundRect(20, 134, 280, 68, 8, insetBg);
+  tft.drawRoundRect(20, 134, 280, 68, 8, tft.color565(100, 35, 42));
+
+  tft.setFont(&FreeSans9pt7b);
+  tft.setTextColor(tft.color565(255, 210, 210));
+  const char* finalMsg = (message && strlen(message) > 0) ? message : "Weekly limit exceeded!";
+  drawWrappedText(finalMsg, 30, 158, 260, 22);
+
+  // Footer strip
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(255, 160, 160));
+  tft.setCursor(82, 225);
+  tft.print("Returning to dashboard...");
 }
 
 void drawAppAlert(const char* title, const char* message) {
@@ -508,17 +539,28 @@ void drawAppAlert(const char* title, const char* message) {
 void drawSystemAlert(const char* message) {
   tft.fillScreen(COLOR_BG); 
   
-  // Sleek, professional rounded card in dark slate
+  // Sleek, professional rounded card in dark slate with amber top accent bar
   uint16_t cardBg = tft.color565(18, 24, 34);
   uint16_t cardBorder = tft.color565(55, 75, 105);
+  uint16_t accentCol = tft.color565(245, 165, 45); // Amber Gold
+  uint16_t badgeBg = tft.color565(45, 32, 12);
   tft.fillRoundRect(12, 14, 296, 212, 14, cardBg);
   tft.drawRoundRect(12, 14, 296, 212, 14, cardBorder);
+  tft.fillRoundRect(13, 15, 294, 4, 2, accentCol);
   
-  // Reset / Restore Icon circle in amber/gold
-  uint16_t accentCol = tft.color565(245, 165, 45); // Amber Gold
-  tft.drawCircle(160, 44, 18, accentCol);
-  tft.drawCircle(160, 44, 17, accentCol);
-  tft.fillTriangle(174, 38, 181, 45, 174, 52, accentCol);
+  // Reset / Restore Icon: 270° open circular arrow + center exclamation
+  int icx = 160, icy = 46;
+  tft.fillCircle(icx, icy, 22, badgeBg);
+  tft.drawCircle(icx, icy, 22, tft.color565(110, 75, 20));
+  tft.drawCircle(icx, icy, 14, accentCol);
+  tft.drawCircle(icx, icy, 13, accentCol);
+  // Cut 90-degree gap in top-right quadrant so arc looks like a true reset arrow
+  tft.fillTriangle(icx, icy, icx + 16, icy - 16, icx + 16, icy + 2, badgeBg);
+  // Crisp arrowhead at top of gap
+  tft.fillTriangle(icx + 9, icy - 16, icx + 15, icy - 10, icx + 5, icy - 8, accentCol);
+  // Center '!' indicator
+  tft.fillRect(icx - 1, icy - 7, 3, 9, accentCol);
+  tft.fillRect(icx - 1, icy + 4, 3, 3, accentCol);
 
   // Title: FACTORY RESET
   tft.setFont(&FreeSansBold12pt7b);
@@ -526,7 +568,7 @@ void drawSystemAlert(const char* message) {
   const char* title = "FACTORY RESET";
   int16_t x1, y1; uint16_t w, h;
   tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 84);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 90);
   tft.print(title);
   
   // Description Line 1
@@ -540,15 +582,17 @@ void drawSystemAlert(const char* message) {
   // Description Line 2
   const char* desc2 = "Restoring original factory settings.";
   tft.getTextBounds(desc2, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 142);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 140);
   tft.print(desc2);
 
-  // Status Badge / Subtitle in Amber
+  // Status Pill Badge in Amber
+  tft.fillRoundRect(74, 156, 172, 24, 12, badgeBg);
+  tft.drawRoundRect(74, 156, 172, 24, 12, accentCol);
   tft.setFont(&FreeSansBold9pt7b);
   tft.setTextColor(accentCol);
   const char* sub = "Clearing Storage...";
   tft.getTextBounds(sub, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(10, (320 - (int)w) / 2), 176);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 173);
   tft.print(sub);
 
   // Bottom Restart Hint
@@ -575,6 +619,7 @@ void drawDashboardGrid(char names[6][32], float weights[6],
     String nStr   = String(names[i]);
     String defStr = "Sensor " + String(i);
     String dName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(i + 1));
+    if (dName.length() > 10) dName = dName.substring(0, 9) + ".";
     drawUsageCard(cx[i], cy[i], 100, 84,
                   dName.c_str(), weights[i],
                   ACCENT_COLORS[i], CARD_COLORS[i]);
@@ -639,72 +684,193 @@ void drawWifiConnectedScreen(const char* ssid) {
 
 void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx) {
   tft.fillScreen(COLOR_BG);
-
-  char subHeader[24];
-  snprintf(subHeader, sizeof(subHeader), "Scale %d", scaleIdx + 1);
-  drawHeader("CONSUMPTION", subHeader);
+  drawHeader("CONSUMPTION", NULL);
 
   int16_t x1, y1; uint16_t w, h;
+  uint16_t slotCol    = ACCENT_COLORS[scaleIdx % 6];
+  uint16_t cardBg     = tft.color565(16, 24, 36);
+  uint16_t cardBorder = tft.color565(42, 56, 76);
+  uint16_t insetBg    = tft.color565(10, 15, 24);
 
-  // Center Content Card
-  uint16_t cardBg = tft.color565(18, 24, 34);
-  uint16_t cardBorder = tft.color565(45, 58, 78);
-  tft.fillRoundRect(14, 42, 292, 170, 12, cardBg);
-  tft.drawRoundRect(14, 42, 292, 170, 12, cardBorder);
+  // Main Hero Card
+  tft.fillRoundRect(10, 44, 300, 170, 10, cardBg);
+  tft.drawRoundRect(10, 44, 300, 170, 10, cardBorder);
+  // Top colored accent bar inside card
+  tft.fillRoundRect(11, 45, 298, 4, 2, slotCol);
 
-  // Accent pill / tag for Channel
-  uint16_t pillCol = ACCENT_COLORS[scaleIdx % 6];
-  tft.fillRoundRect(26, 52, 70, 20, 6, tft.color565(30, 40, 56));
-  tft.drawRoundRect(26, 52, 70, 20, 6, pillCol);
+  // Top Row: Slot Badge (left) + Material Name
+  tft.fillRoundRect(22, 55, 36, 22, 5, tft.color565(26, 36, 52));
+  tft.drawRoundRect(22, 55, 36, 22, 5, slotCol);
   tft.setFont();
   tft.setTextSize(1);
-  tft.setTextColor(pillCol);
-  tft.setCursor(32, 58);
-  tft.print("SLOT ");
-  tft.print(scaleIdx + 1);
+  tft.setTextColor(slotCol);
+  tft.setCursor(32, 62);
+  tft.printf("S%d", scaleIdx + 1);
 
-  // Material Name
+  String dispName = (mName && strlen(mName) > 0) ? String(mName) : ("Scale " + String(scaleIdx + 1));
+  if (dispName.length() > 16) dispName = dispName.substring(0, 15) + ".";
   tft.setFont(&FreeSansBold12pt7b);
   tft.setTextColor(ILI9341_WHITE);
-  tft.getTextBounds(mName, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 95);
-  tft.print(mName);
+  tft.setCursor(68, 73);
+  tft.print(dispName.c_str());
 
-  // Consumed Weight in large typography: "25.0 g"
+  // Subtle horizontal divider
+  tft.drawFastHLine(22, 84, 276, tft.color565(34, 46, 64));
+
+  // Hero Consumed Amount: "25.0 g"
   char valBuf[32];
   snprintf(valBuf, sizeof(valBuf), "%.1f g", consumedGrams);
   tft.setFont(&FreeSansBold24pt7b);
-  tft.setTextColor(COLOR_SUCCESS); // Fresh Green
+  tft.setTextColor(COLOR_SUCCESS);
   tft.getTextBounds(valBuf, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 145);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 129);
   tft.print(valBuf);
 
-  // "CONSUMED" Tagline
-  const char* tag = "CONSUMED";
-  tft.setFont(&FreeSans9pt7b);
-  tft.setTextColor(COLOR_ACCENT);
-  tft.getTextBounds(tag, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 170);
-  tft.print(tag);
+  // "CONSUMED" Pill Badge
+  tft.fillRoundRect(116, 139, 88, 18, 9, tft.color565(14, 52, 32));
+  tft.drawRoundRect(116, 139, 88, 18, 9, COLOR_SUCCESS);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(COLOR_SUCCESS);
+  tft.setCursor(136, 144);
+  tft.print("CONSUMED");
 
-  // Remaining weight inside container
-  char remBuf[48];
-  snprintf(remBuf, sizeof(remBuf), "Remaining: %.1fg", remainingGrams);
+  // Bottom Inset Strip: Remaining Weight
+  tft.fillRoundRect(20, 166, 280, 36, 8, insetBg);
+  tft.drawRoundRect(20, 166, 280, 36, 8, tft.color565(32, 44, 62));
+
   tft.setFont(&FreeSans9pt7b);
-  tft.setTextColor(tft.color565(160, 175, 195));
+  tft.setTextColor(tft.color565(150, 165, 185));
+  tft.setCursor(32, 189);
+  tft.print("Remaining");
+
+  char remBuf[24];
+  snprintf(remBuf, sizeof(remBuf), "%.1f g", max(0.0f, remainingGrams));
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
   tft.getTextBounds(remBuf, 0, 0, &x1, &y1, &w, &h);
-  tft.setCursor(max(20, (320 - (int)w) / 2), 198);
+  tft.setCursor(288 - (int)w, 191);
   tft.print(remBuf);
 
-  // Bottom Status / Timer strip
+  // Footer strip
   tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
   tft.setFont();
   tft.setTextSize(1);
   tft.setTextColor(ILI9341_YELLOW);
   tft.setCursor(65, 225);
   tft.print("Returning to dashboard in 3s...");
+}
 
-  drawWiFiSymbol(isWifiConnected, 290, 20);
+void drawCloudSyncScreen(const char* statusText) {
+  tft.fillScreen(COLOR_BG);
+  drawHeader("CLOUD SYNC", NULL);
+
+  uint16_t cardBg     = tft.color565(16, 24, 36);
+  uint16_t cardBorder = tft.color565(42, 56, 76);
+  uint16_t cloudFill  = tft.color565(38, 125, 225);
+  uint16_t cloudInner = tft.color565(22, 42, 72);
+
+  // Centered Card
+  tft.fillRoundRect(14, 46, 292, 166, 10, cardBg);
+  tft.drawRoundRect(14, 46, 292, 166, 10, cardBorder);
+  tft.fillRoundRect(15, 47, 290, 4, 2, COLOR_ACCENT);
+
+  // Clean Solid Cloud + Corner Sync Badge
+  int cx = 156;
+  int cy = 96;
+  tft.fillRoundRect(cx - 36, cy, 72, 24, 12, cloudFill);
+  tft.fillCircle(cx - 17, cy - 2, 16, cloudFill);
+  tft.fillCircle(cx + 3,  cy - 11, 21, cloudFill);
+  tft.fillCircle(cx + 21, cy + 1,  14, cloudFill);
+
+  // Corner Sync Badge overlapping bottom-right of cloud
+  int bx = cx + 24;
+  int by = cy + 15;
+  tft.fillCircle(bx, by, 14, cardBg);
+  tft.fillCircle(bx, by, 12, cloudInner);
+  tft.drawCircle(bx, by, 12, COLOR_ACCENT);
+  // Up / Down arrows inside corner badge
+  tft.fillRect(bx - 5, by - 2, 2, 7, COLOR_ACCENT);
+  tft.fillTriangle(bx - 4, by - 6, bx - 8, by - 1, bx, by - 1, COLOR_ACCENT);
+  tft.fillRect(bx + 3, by - 5, 2, 7, ILI9341_WHITE);
+  tft.fillTriangle(bx + 4, by + 6, bx, by + 1, bx + 8, by + 1, ILI9341_WHITE);
+
+  // Status Title
+  const char* msg = (statusText && strlen(statusText) > 0) ? statusText : "Syncing with Cloud...";
+  int16_t x1, y1; uint16_t w, h;
+  tft.setFont(&FreeSansBold12pt7b);
+  tft.setTextColor(ILI9341_WHITE);
+  tft.getTextBounds(msg, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(20, (320 - (int)w) / 2), 154);
+  tft.print(msg);
+
+  // Subtitle
+  const char* sub = "Updating containers & profile";
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(150, 170, 195));
+  tft.setCursor(max(20, (320 - (int)(strlen(sub) * 6)) / 2), 170);
+  tft.print(sub);
+
+  // Clean 3-dot sync indicator
+  tft.fillCircle(cx - 14, 194, 3, tft.color565(60, 90, 130));
+  tft.fillCircle(cx,      194, 4, COLOR_ACCENT);
+  tft.fillCircle(cx + 14, 194, 3, tft.color565(60, 90, 130));
+
+  // Bottom footer with device ID
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(140, 165, 195));
+  char devBuf[64];
+  snprintf(devBuf, sizeof(devBuf), "Device: %s", DEVICE_ID.c_str());
+  tft.setCursor(max(8, (320 - (int)(strlen(devBuf) * 6)) / 2), 225);
+  tft.print(devBuf);
+}
+
+void drawBootLoadingScreen(const char* statusText) {
+  tft.fillScreen(COLOR_BG);
+
+  drawHeader("SMART KITCHEN", NULL);
+
+  int cx = 160;
+  int cy = 95;
+
+  // Modern Animated/Glowing Loading Rings
+  uint16_t primary = COLOR_ACCENT;
+  uint16_t secondary = tft.color565(40, 110, 200);
+  tft.drawCircle(cx, cy, 32, secondary);
+  tft.drawCircle(cx, cy, 31, secondary);
+  tft.drawCircle(cx, cy, 26, primary);
+  tft.drawCircle(cx, cy, 25, primary);
+
+  // Center pulse dot
+  tft.fillCircle(cx, cy, 8, primary);
+
+  // Status message in clear bold font
+  tft.setFont(&FreeSansBold9pt7b);
+  tft.setTextColor(COLOR_TEXT);
+  const char* msg = (statusText && strlen(statusText) > 0) ? statusText : "Starting KitchenOS...";
+  int16_t x1, y1; uint16_t w, h;
+  tft.getTextBounds(msg, 0, 0, &x1, &y1, &w, &h);
+  tft.setCursor(max(10, (320 - (int)w) / 2), 175);
+  tft.print(msg);
+
+  // Subtitle
+  tft.setFont();
+  tft.setTextSize(1);
+  tft.setTextColor(tft.color565(140, 170, 210));
+  const char* sub = "Initializing hardware, please wait...";
+  tft.setCursor(max(10, (320 - (int)(strlen(sub) * 6)) / 2), 198);
+  tft.print(sub);
+
+  // Bottom footer with device ID
+  tft.fillRoundRect(2, 220, 316, 18, 5, COLOR_FOOTER);
+  tft.setCursor(10, 225);
+  tft.setTextColor(tft.color565(120, 150, 180));
+  char devBuf[64];
+  snprintf(devBuf, sizeof(devBuf), "Device: %s", DEVICE_ID.c_str());
+  tft.print(devBuf);
 }
 
 void queueAlert(const char* title, const char* message, unsigned long durationMs, bool soundBuzzer) {
@@ -717,7 +883,12 @@ void queueAlert(const char* title, const char* message, unsigned long durationMs
   item.soundBuzzer = soundBuzzer;
 
   if (soundBuzzer) {
-    Serial2.println("{\"type\":\"trigger_buzzer\"}");
+    if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+      Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+      xSemaphoreGive(commsMutex);
+    } else {
+      Serial2.println("{\"type\":\"trigger_buzzer\",\"tone\":1}");
+    }
   }
 
   if (alertQueue != NULL) {
@@ -729,13 +900,19 @@ void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float re
   if (scaleIdx < 0 || scaleIdx >= NUM_SCALES || deltaGrams <= 0.0f) return;
   ConsumptionEvent ev;
   ev.scaleIdx = scaleIdx;
-  strncpy(ev.materialName, (name && strlen(name) > 0) ? name : "Material", sizeof(ev.materialName) - 1);
+  String nStr = (name && strlen(name) > 0) ? String(name) : "";
+  String defStr = "Sensor " + String(scaleIdx);
+  String dName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(scaleIdx + 1));
+  strncpy(ev.materialName, dName.c_str(), sizeof(ev.materialName) - 1);
   ev.materialName[sizeof(ev.materialName) - 1] = '\0';
   ev.deltaGrams = deltaGrams;
   ev.remainingGrams = remainingGrams;
   ev.timestampMs = millis();
 
   if (consumptionQueue != NULL) {
+    // Flush any stale/duplicate consumption events so only the latest valid event is queued
+    ConsumptionEvent dummy;
+    while (xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {}
     xQueueSend(consumptionQueue, &ev, 0); // Non-blocking send
   }
 }
@@ -762,6 +939,7 @@ void TaskDisplay(void* pvParameters) {
 
   // ── "Last drawn" state — used to detect changes and skip redundant redraws ──
   static UIState     lastUI      = (UIState)-1;   // -1 → force first draw
+  static UIState     lastDrawnUI = (UIState)-1;
   static wl_status_t lastWifi    = (wl_status_t)255;
   static float       oldWeights[6] = {-1,-1,-1,-1,-1,-1};
   static char        oldTime[10]   = "";
@@ -775,6 +953,8 @@ void TaskDisplay(void* pvParameters) {
     xSemaphoreTake(stateMutex, portMAX_DELAY);
 
     bool paired = isPaired;
+    bool wifiConn = isWifiConnected;
+    bool localForceRedraw = forceRedraw;
 
     // Per-slot: material name + last-consumed grams for the dashboard grid
     char  names[NUM_SCALES][32];
@@ -830,33 +1010,17 @@ void TaskDisplay(void* pvParameters) {
       lastUI = (UIState)-1;
     }
 
-    // Keep display awake continuously while kitchen is occupied
-    if (isHumanPresent) {
-      lastActivityTime = millis();
-    }
-
-    // Inactivity sleep: only sleep when paired, display is on, NO human present, and timer has expired (60s)
-    if (paired && displayOn && !isHumanPresent && (millis() - lastActivityTime > 60000UL)) {
+    // Inactivity sleep logic:
+    // If kitchen empty (!isHumanPresent): sleep after 30 seconds of inactivity
+    // If kitchen occupied (isHumanPresent): sleep after 90 seconds of zero scale touch (failsafe against stuck PIR)
+    unsigned long inactivityTimeout = isHumanPresent ? 90000UL : 30000UL;
+    if (paired && tared && displayOn && (millis() - lastActivityTime > inactivityTimeout)) {
       displayOn = false;
+      lastUI = (UIState)-1;  // Force full redraw on next wake
       tft.fillScreen(ILI9341_BLACK);
-      
-      tft.startWrite();
-      tft.endWrite();
-      
       xSemaphoreGive(displayMutex);
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;  // skip drawing after blanking
-    }
-    
-    // Wake up immediately when motion occurs, container lifted, or load cell interaction occurs
-    if (paired && !displayOn && (isHumanPresent || (millis() - lastActivityTime <= 60000UL))) {
-      displayOn = true;
-      
-      tft.startWrite();
-      tft.endWrite();
-      
-      vTaskDelay(pdMS_TO_TICKS(120)); // Required 120ms delay to wake up hardware
-      lastUI = (UIState)-1;   // force full redraw on wake
     }
 
     if (!displayOn) {
@@ -869,7 +1033,7 @@ void TaskDisplay(void* pvParameters) {
     // Priority Dispatcher: Check Queues (Alerts have highest priority)
     // ═══════════════════════════════════════════════════════════════════════
     AlertItem nextAlert;
-    if (ui != UI_INVENTORY_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_APP_ALERT) {
+    if (ui != UI_INVENTORY_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_APP_ALERT && ui != UI_CONSUMPTION) {
       if (alertQueue != NULL && xQueueReceive(alertQueue, &nextAlert, 0) == pdPASS) {
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         strncpy(cloudAlertTitle, nextAlert.title, sizeof(cloudAlertTitle) - 1);
@@ -887,10 +1051,16 @@ void TaskDisplay(void* pvParameters) {
       }
     }
 
-    // When in UI_NORMAL (and paired & tared), check consumptionQueue
-    if (ui == UI_NORMAL && paired && tared) {
+    // When in UI_NORMAL or UI_CONSUMPTION (and paired & tared), check consumptionQueue
+    if ((ui == UI_NORMAL || ui == UI_CONSUMPTION) && paired && tared) {
       ConsumptionEvent cEvt;
       if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &cEvt, 0) == pdPASS) {
+        // Flush any trailing duplicates so only the latest preview event is shown
+        ConsumptionEvent dummy;
+        while (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {
+          cEvt = dummy;
+        }
+
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         currentConsumptionDisplay = cEvt;
         currentUIState = UI_CONSUMPTION;
@@ -899,6 +1069,7 @@ void TaskDisplay(void* pvParameters) {
         lastActivityTime = millis();
         forceRedraw = true;
         xSemaphoreGive(stateMutex);
+        lastDrawnUI = UI_NORMAL; // Ensure drawConsumptionScreen() redraws even if already in UI_CONSUMPTION
         ui = UI_CONSUMPTION;
         uiTimeout = uiStateTimeout;
       }
@@ -907,26 +1078,20 @@ void TaskDisplay(void* pvParameters) {
     // Revert or chain timed states when timer expires
     if (uiTimeout > 0 && millis() > uiTimeout) {
       if (ui == UI_CONSUMPTION) {
-        // Check if another consumption event is queued
-        ConsumptionEvent nextEvt;
-        if (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &nextEvt, 0) == pdPASS) {
-          xSemaphoreTake(stateMutex, portMAX_DELAY);
-          currentConsumptionDisplay = nextEvt;
-          uiStateTimeout = millis() + 3000UL;
-          lastActivityTime = millis();
-          forceRedraw = true;
-          xSemaphoreGive(stateMutex);
-          uiTimeout = uiStateTimeout;
-        } else {
-          // No more consumption events: smoothly return to normal main screen
-          xSemaphoreTake(stateMutex, portMAX_DELAY);
-          currentUIState = UI_NORMAL;
-          uiStateTimeout = 0;
-          forceRedraw = true;
-          xSemaphoreGive(stateMutex);
-          ui = UI_NORMAL;
-          uiTimeout = 0;
+        // Ensure queue is empty, then return directly to normal main screen
+        ConsumptionEvent dummy;
+        while (consumptionQueue != NULL && xQueueReceive(consumptionQueue, &dummy, 0) == pdPASS) {}
+
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        currentUIState = UI_NORMAL;
+        uiStateTimeout = 0;
+        forceRedraw = true;
+        for (int i = 0; i < NUM_SCALES; i++) {
+          weights[i] = lastConsumedWeights[i];
         }
+        xSemaphoreGive(stateMutex);
+        ui = UI_NORMAL;
+        uiTimeout = 0;
       } else if (ui == UI_INVENTORY_ALERT || ui == UI_APP_ALERT) {
         // Check if another alert is queued
         AlertItem queuedAlert;
@@ -954,6 +1119,9 @@ void TaskDisplay(void* pvParameters) {
         currentUIState = UI_NORMAL;
         uiStateTimeout = 0;
         forceRedraw = true;
+        for (int i = 0; i < NUM_SCALES; i++) {
+          weights[i] = lastConsumedWeights[i];
+        }
         xSemaphoreGive(stateMutex);
         ui = UI_NORMAL;
         uiTimeout = 0;
@@ -963,6 +1131,9 @@ void TaskDisplay(void* pvParameters) {
         currentUIState = UI_NORMAL;
         uiStateTimeout = 0;
         forceRedraw = true;
+        for (int i = 0; i < NUM_SCALES; i++) {
+          weights[i] = lastConsumedWeights[i];
+        }
         xSemaphoreGive(stateMutex);
         ui = UI_NORMAL;
         uiTimeout = 0;
@@ -970,7 +1141,7 @@ void TaskDisplay(void* pvParameters) {
     }
 
     // ── Change detection ──
-    bool uiChanged = (ui != lastUI) || taredChanged || forceRedraw;
+    bool uiChanged = (ui != lastUI) || taredChanged || localForceRedraw;
     if (forceRedraw) {
       xSemaphoreTake(stateMutex, portMAX_DELAY);
       forceRedraw = false;
@@ -986,7 +1157,17 @@ void TaskDisplay(void* pvParameters) {
     // ═══════════════════════════════════════════════════════════════════════
     // STEP 3 — Route to the correct screen
     // ═══════════════════════════════════════════════════════════════════════
-    if (ui == UI_PAIR_CONFIRM) {
+    if (ui == UI_BOOT_LOADING) {
+      if (uiChanged) {
+        char statusCopy[64];
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        strncpy(statusCopy, bootLoadingStatus, sizeof(statusCopy) - 1);
+        statusCopy[sizeof(statusCopy) - 1] = '\0';
+        xSemaphoreGive(stateMutex);
+        drawBootLoadingScreen(statusCopy);
+      }
+
+    } else if (ui == UI_PAIR_CONFIRM) {
       // List every configured sensor name so the user can verify pairing
       if (uiChanged) drawPairingConfirm(names, enabledScales);
 
@@ -1015,7 +1196,8 @@ void TaskDisplay(void* pvParameters) {
       if (uiChanged) drawCalibrationDone(calibratingScaleIndex, calibration_factors[calibratingScaleIndex]);
 
     } else if (ui == UI_CONSUMPTION) {
-      if (uiChanged) {
+      if (lastDrawnUI != UI_CONSUMPTION) {
+        lastDrawnUI = UI_CONSUMPTION;
         ConsumptionEvent disp;
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         disp = currentConsumptionDisplay;
@@ -1024,6 +1206,7 @@ void TaskDisplay(void* pvParameters) {
       }
 
     } else if (ui == UI_WIFI_CONFIRMED) {
+      lastDrawnUI = ui;
       if (uiChanged) {
         char sName[34];
         xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -1033,14 +1216,17 @@ void TaskDisplay(void* pvParameters) {
         drawWifiConnectedScreen(sName);
       }
 
+    } else if (ui == UI_CLOUD_SYNC) {
+      if (uiChanged) {
+        drawCloudSyncScreen("Syncing with Cloud...");
+      }
+
     } else {
       // UI_NORMAL — pick the appropriate normal screen
+      lastDrawnUI = ui;
       if (!paired) {
         if (uiChanged) drawPairingMode();
-
       } else if (!tared) {
-        // At least one sensor still needs taring
-        // Redraw when tare status changes (not just on UI state change)
         if (uiChanged || taredChanged) {
           tft.fillScreen(COLOR_BG);
           drawHeader("WAITING TARE", NULL);
@@ -1048,16 +1234,13 @@ void TaskDisplay(void* pvParameters) {
           tft.setTextColor(COLOR_ACCENT);
           tft.setCursor(10, 66);
           tft.print("Tare via App:");
-
-          // List which sensors still need taring
           tft.setFont(&FreeSans9pt7b);
           int yPos = 90;
           for (int i = 0; i < NUM_SCALES; i++) {
             if (i >= enabledScales) continue;
             String nStr = String(names[i]);
             String defStr = "Sensor " + String(i);
-            bool isCustom = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0);
-            String displayName = isCustom ? nStr : ("Scale " + String(i + 1));
+            String displayName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(i + 1));
             if (!localTared[i]) {
               tft.setCursor(20, yPos);
               tft.setTextColor(COLOR_ACCENT);
@@ -1067,14 +1250,12 @@ void TaskDisplay(void* pvParameters) {
               yPos += 21;
             }
           }
-
           tft.setFont();
           tft.setTextSize(1);
           tft.setTextColor(tft.color565(140, 200, 140));
           tft.setCursor(20, 224);
           tft.print("Open the app and tare each sensor");
         }
-
       } else {
         // Main dashboard — only redraw when data changed
         bool dataChanged = (strcmp(timeStr, oldTime) != 0);
@@ -1097,11 +1278,14 @@ void TaskDisplay(void* pvParameters) {
       }
     }
 
-    // ── Wi-Fi icon (only redrawn when status changes) ──
-    static bool lastWifiState = false;
-    if (isWifiConnected != lastWifiState || uiChanged) {
-      lastWifiState = isWifiConnected;
-      drawWiFiSymbol(isWifiConnected, 290, 20);
+    // ── Wi-Fi icon (redrawn whenever status changes or on redraw, across all screens with a header) ──
+    bool screenHasHeader = (ui != UI_BLE_PROVISION && ui != UI_INVENTORY_ALERT && 
+                            ui != UI_APP_ALERT && ui != UI_SYSTEM_ALERT && ui != UI_CONSUMPTION);
+    // Re-read isWifiConnected fresh to avoid stale snapshot when CommsManager updated it mid-loop
+    bool freshWifiConn = isWifiConnected;
+    if (screenHasHeader && ((int)freshWifiConn != lastDrawnWifi || uiChanged || localForceRedraw)) {
+      lastDrawnWifi = (int)freshWifiConn;
+      drawWiFiSymbol(freshWifiConn, 290, 20, COLOR_HEADER);
     }
 
     xSemaphoreGive(displayMutex);

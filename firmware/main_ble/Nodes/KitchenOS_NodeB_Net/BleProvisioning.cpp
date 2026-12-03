@@ -5,9 +5,10 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include "CommsManager.h"
+#include "BuzzerManager.h"
 
 // ---- Config ----------------------------------------------------------------
-#define BUTTON_PIN        27      // active-low, wire button to GND this is for only for to updated the wifi creditionals
+#define BUTTON_PIN        26      // active-low, wire button to GND this is for only for to updated the wifi creditionals
 #define HOLD_MS           3000   // hold time to enter provisioning (ms)
 #define WIFI_TEST_TIMEOUT 15000  // ms to wait before declaring new-creds failure
 
@@ -53,14 +54,6 @@ void commitCredentials(const String &ssid, const String &pass) {
   provPrefs.putString("ssid", ssid);
   provPrefs.putString("pass", pass);
   provPrefs.end();
-}
-
-bool loadSavedCredentials(String &ssid, String &pass) {
-  provPrefs.begin("wifi", true);
-  ssid = provPrefs.getString("ssid", "");
-  pass = provPrefs.getString("pass", "");
-  provPrefs.end();
-  return ssid.length() > 0;
 }
 
 // ---- GATT write callbacks --------------------------------------------------
@@ -110,8 +103,9 @@ void handleProvisioningTasks() {
     String payload = "{\"ssid\":\"" + pendingSSID + "\"}";
     sendCommandToNodeA("ui", "wifi_connected", -1, payload);
 
-    // 3. Notify the app SUCCESS over BLE.
+    // 3. Notify the app SUCCESS over BLE & play confirmation chime.
     notifyStatus("SUCCESS");
+    startTone(TONE_CONFIRM);
     Serial.printf("[BLE-Prov] Credentials saved for '%s'. Displaying confirmation screen on Node A...\n", pendingSSID.c_str());
     
     // 4. Give Node A display & BLE stack time to show confirmation (4000ms) and flush to phone before restarting.

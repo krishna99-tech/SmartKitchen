@@ -6,64 +6,61 @@
 #include <ArduinoJson.h>
 
 void loadConfigFromSPIFFS() {
-  if (!SPIFFS.begin(true)) {
-    strcpy(materialName, "Sensor");
-    isPaired = false;
-    return;
-  }
+  // SPIFFS stores only display-only state: lastConsumedWeights, lastDay, lastTime.
+  // Config data (isPaired, activeScaleCount, materialNames) lives exclusively in EEPROM.
+  if (!SPIFFS.begin(true)) return;
   File file = SPIFFS.open("/config.json", "r");
-  if (!file) {
-    strcpy(materialName, "Sensor");
-    isPaired = false;
-    return;
-  }
+  if (!file) return;
+
   StaticJsonDocument<1024> doc;
   DeserializationError error = deserializeJson(doc, file);
   file.close();
-  if (!error) {
-    strcpy(materialName, doc["name"] | "Sensor");
-    isPaired = doc["paired"] | false;
-    activeScaleCount = doc["scaleCount"] | NUM_SCALES; // Load dynamic scale count, default to NUM_SCALES
+  if (error) return;
 
-    for (int i = 0; i < NUM_SCALES; i++) {
-      String kName   = "d" + String(i) + "_name";
-      String kWeight = "d" + String(i) + "_w";
-      String defName = "Sensor " + String(i);
-      String parsedName = doc[kName] | defName;
-      strcpy(materialNames[i], parsedName.c_str());
-      lastConsumedWeights[i] = doc[kWeight] | 0.0f;
+  // Read display timestamps
+  const char* parsedDay = doc["lastDay"] | "--";
+  const char* parsedTime = doc["lastTime"] | "--:--";
+  strncpy(oledLastConsumedDay, parsedDay, sizeof(oledLastConsumedDay) - 1);
+  oledLastConsumedDay[sizeof(oledLastConsumedDay) - 1] = '\0';
+  strncpy(oledLastConsumedTime, parsedTime, sizeof(oledLastConsumedTime) - 1);
+  oledLastConsumedTime[sizeof(oledLastConsumedTime) - 1] = '\0';
+
+  // Read lastConsumedWeights - new flat array format, with fallback to old materials[] format
+  if (doc.containsKey("lastWeights") && doc["lastWeights"].is<JsonArray>()) {
+    JsonArray wArr = doc["lastWeights"].as<JsonArray>();
+    for (size_t i = 0; i < wArr.size() && i < NUM_SCALES; i++) {
+      lastConsumedWeights[i] = wArr[i].as<float>();
     }
-    
-    String parsedDay = doc["lastDay"] | "--";
-    String parsedTime = doc["lastTime"] | "--:--";
-    strcpy(oledLastConsumedDay, parsedDay.c_str());
-    strcpy(oledLastConsumedTime, parsedTime.c_str());
-  } else {
-    strcpy(materialName, "Sensor");
-    isPaired = false;
+  } else if (doc.containsKey("materials") && doc["materials"].is<JsonArray>()) {
+    // Migration: read from old format that stored weights inside materials array
+    JsonArray matArr = doc["materials"].as<JsonArray>();
+    for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+      int sIdx = matArr[i]["sensorIndex"] | (int)i;
+      if (sIdx >= 0 && sIdx < NUM_SCALES) {
+        lastConsumedWeights[sIdx] = matArr[i]["lastWeight"] | 0.0f;
+      }
+    }
   }
 }
 
 void saveConfigToSPIFFS() {
+  // SPIFFS stores only display-only state. Config data lives exclusively in EEPROM.
+  if (!SPIFFS.begin(true)) return;
   File file = SPIFFS.open("/config.json", "w");
   if (!file) return;
-  StaticJsonDocument<1024> doc;
-  doc["name"]   = materialName;
-  doc["paired"] = isPaired;
-  doc["scaleCount"] = activeScaleCount;
-  // Limits removed from ESP32 storage — backend owns them
 
-  for (int i = 0; i < NUM_SCALES; i++) {
-    String kName = "d" + String(i) + "_name";
-    String kWeight = "d" + String(i) + "_w";
-    doc[kName] = materialNames[i];
-    doc[kWeight] = lastConsumedWeights[i];
-  }
+  StaticJsonDocument<512> doc;
   doc["lastDay"] = oledLastConsumedDay;
   doc["lastTime"] = oledLastConsumedTime;
-    
+
+  JsonArray wArr = doc.createNestedArray("lastWeights");
+  for (int i = 0; i < NUM_SCALES; i++) {
+    wArr.add(lastConsumedWeights[i]);
+  }
+
   serializeJson(doc, file);
   file.close();
+  Serial.println("[STORAGE] Node A display state persisted to SPIFFS.");
 }
 
 void loadStateFromEEPROM() {
@@ -72,37 +69,49 @@ void loadStateFromEEPROM() {
   uint8_t version = 0;
   EEPROM.get(ADDR_EEPROM_VERSION, version);
 
-  if (version != 0x02 && version != 0x03 && version != 0x04) {
-    // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
+  if (version != 0x02 && version != 0x03 && version != 0x04 && version != CURRENT_EEPROM_VERSION) {
+    // Layout changed or corrupted: reset state to safe defaults
+    isPaired = false;
+    activeScaleCount = 0;
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
       tareOffset[i] = 0;
       lastStableWeight[i] = 0.0;
+      materialNames[i][0] = '\0';
     }
     seqCounter = 0;
     
-    // Save new layout and mark as version 4.
-    version = 0x04;
+    // Save new layout and mark as current version.
+    version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
-    Serial.println("[STORAGE] EEPROM layout upgraded/reset. Tare forced.");
+    Serial.println("[STORAGE] EEPROM layout upgraded/reset. Device unconfigured (unpaired).");
     return;
   }
 
+  EEPROM.get(ADDR_IS_PAIRED, isPaired);
   EEPROM.get(ADDR_IS_TARED, isTared);
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.get(ADDR_SEQ_COUNTER, seqCounter);
-  if (version == 0x04) {
+  if (version >= 0x04) {
     EEPROM.get(ADDR_CAL_FACTORS, calibration_factors);
     for (int i = 0; i < NUM_SCALES; i++) {
       if (!isfinite(calibration_factors[i]) || calibration_factors[i] <= 0.0f) {
         calibration_factors[i] = DEFAULT_CALIBRATION_FACTOR;
       }
     }
+  }
+  if (version >= CURRENT_EEPROM_VERSION) {
+    uint8_t sc = 0;
+    EEPROM.get(ADDR_ACTIVE_SCALE_COUNT, sc);
+    activeScaleCount = (sc >= 1 && sc <= NUM_SCALES) ? sc : 2;
+    EEPROM.get(ADDR_MATERIAL_NAMES, materialNames);
+    strncpy(materialName, materialNames[0], 31);
+    materialName[31] = '\0';
   } else {
-    // Legacy versions did not store factors properly or had overlapping memory. Retain tare state and upgrade safely.
-    version = 0x04;
+    // Upgraded from v4: migrate to v5
+    version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
   }
@@ -113,11 +122,17 @@ void loadStateFromEEPROM() {
 }
 
 void saveStateToEEPROM() {
+  uint8_t sc = (uint8_t)activeScaleCount;
+  uint8_t version = CURRENT_EEPROM_VERSION;
+  EEPROM.put(ADDR_IS_PAIRED, isPaired);
   EEPROM.put(ADDR_IS_TARED, isTared);
+  EEPROM.put(ADDR_ACTIVE_SCALE_COUNT, sc);
   EEPROM.put(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.put(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.put(ADDR_SEQ_COUNTER, seqCounter);
   EEPROM.put(ADDR_CAL_FACTORS, calibration_factors);
+  EEPROM.put(ADDR_MATERIAL_NAMES, materialNames);
+  EEPROM.put(ADDR_EEPROM_VERSION, version);
   EEPROM.commit();
 }
 
@@ -133,36 +148,13 @@ void factoryReset() {
     EEPROM.write(i, 0);
   }
   EEPROM.commit();
-}
-
-bool hasPermanentCerts() {
-  return SPIFFS.exists("/device_cert.pem") && SPIFFS.exists("/device_key.pem");
-}
-
-void savePermanentCerts(const String& cert, const String& key) {
-  File certFile = SPIFFS.open("/device_cert.pem", FILE_WRITE);
-  if (certFile) {
-    certFile.print(cert);
-    certFile.close();
-  }
-  
-  File keyFile = SPIFFS.open("/device_key.pem", FILE_WRITE);
-  if (keyFile) {
-    keyFile.print(key);
-    keyFile.close();
-  }
-}
-
-void loadPermanentCerts(String& cert, String& key) {
-  File certFile = SPIFFS.open("/device_cert.pem", FILE_READ);
-  if (certFile) {
-    cert = certFile.readString();
-    certFile.close();
-  }
-  
-  File keyFile = SPIFFS.open("/device_key.pem", FILE_READ);
-  if (keyFile) {
-    key = keyFile.readString();
-    keyFile.close();
+  isPaired = false;
+  activeScaleCount = 0;
+  materialName[0] = '\0';
+  for (int i = 0; i < NUM_SCALES; i++) {
+    isTared[i] = false;
+    tareOffset[i] = 0;
+    lastStableWeight[i] = 0.0f;
+    materialNames[i][0] = '\0';
   }
 }

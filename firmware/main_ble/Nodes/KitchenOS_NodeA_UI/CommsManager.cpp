@@ -16,7 +16,6 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   status["device"] = DEVICE_ID.c_str();
   status["event"] = eventName;
   status["sensorIndex"] = scaleIdx; // 0-based
-  status["channel"] = scaleIdx + 1; // 1-based (Channel 1..6)
   if (scaleIdx >= 0 && scaleIdx < NUM_SCALES && strlen(materialNames[scaleIdx]) > 0) {
     status["material"] = materialNames[scaleIdx];
   }
@@ -28,59 +27,48 @@ static void publishCalibrationStatus(const char* eventName, int scaleIdx, float 
   
   String output;
   serializeJson(doc, output);
-  Serial2.println(output);
+  if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    Serial2.println(output);
+    xSemaphoreGive(commsMutex);
+  } else {
+    Serial2.println(output);
+  }
   Serial.println("[CommsA] Sent calibration status to Node B: " + output);
 }
 
-// Flexible parser to resolve scale index (0..activeScaleCount-1)
-// Supports:
-//  - JSON fields: "channel": 1..6 (1-based), "scale": 1..6, "sensorIndex": 0..5 (0-based)
-//  - Material name match: "target": "Salt" or "material": "Salt"
-//  - String formats: "scale_1", "_ch1", "d0", "_0"
+// Standardized parser to resolve 0-based sensorIndex (0..activeCount-1)
+// Primary: JSON "sensorIndex"
+// Secondary: Action string suffix with 0-based index (e.g., "tare_0", "calib_start_0", "calib_confirm_0_500.0")
+// Fallback: Material name match
 static int resolveScaleIndex(const JsonDocument& doc, const String& action, int activeCount) {
-  // 1. JSON 1-based channel / scale
-  if (doc.containsKey("channel")) {
-    int ch = doc["channel"].as<int>();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  if (doc.containsKey("scale")) {
-    int ch = doc["scale"].as<int>();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  // 2. JSON 0-based sensorIndex / slot
+  // 1. Primary: JSON "sensorIndex"
   if (doc.containsKey("sensorIndex")) {
     int idx = doc["sensorIndex"].as<int>();
     if (idx >= 0 && idx < activeCount) return idx;
   }
-  if (doc.containsKey("slot")) {
-    int idx = doc["slot"].as<int>();
-    if (idx >= 1 && idx <= activeCount) return idx - 1;
+  // 2. Action string parsing with 0-based index suffix
+  int lastUnderscore = action.lastIndexOf('_');
+  if (lastUnderscore >= 0) {
+    // If format is calib_confirm_<sensorIndex>_<grams>, parse the index between the underscores
+    const int calibConfirmPrefixLen = 14; // length of "calib_confirm_"
+    if (action.startsWith("calib_confirm_")) {
+      int secondUnderscore = action.indexOf('_', calibConfirmPrefixLen);
+      if (secondUnderscore > calibConfirmPrefixLen) {
+        int idx = action.substring(calibConfirmPrefixLen, secondUnderscore).toInt();
+        if (idx >= 0 && idx < activeCount) return idx;
+      }
+    }
+    int idx = action.substring(lastUnderscore + 1).toInt();
     if (idx >= 0 && idx < activeCount) return idx;
   }
-  // 3. Name-based match
-  if (doc.containsKey("target") || doc.containsKey("material")) {
-    String tgt = doc["target"] | doc["material"] | "";
+  // 3. Fallback: match by material name
+  if (doc.containsKey("material")) {
+    String tgt = doc["material"].as<String>();
     for (int i = 0; i < activeCount; i++) {
       if (strlen(materialNames[i]) > 0 && tgt.equalsIgnoreCase(materialNames[i])) {
         return i;
       }
     }
-  }
-  // 4. String format matching
-  if (action.indexOf("scale_") >= 0) {
-    int pos = action.indexOf("scale_") + 6;
-    int ch = action.substring(pos).toInt();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  if (action.indexOf("_ch") >= 0) {
-    int pos = action.indexOf("_ch") + 3;
-    int ch = action.substring(pos).toInt();
-    if (ch >= 1 && ch <= activeCount) return ch - 1;
-  }
-  if (action.indexOf("_d") >= 0) {
-    int pos = action.indexOf("_d") + 2;
-    int idx = action.substring(pos).toInt();
-    if (idx >= 0 && idx < activeCount) return idx;
   }
   return -1;
 }
@@ -111,7 +99,12 @@ static void sendMqttStatus(const char* statusStr) {
   
   String output;
   serializeJson(doc, output);
-  Serial2.println(output);
+  if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    Serial2.println(output);
+    xSemaphoreGive(commsMutex);
+  } else {
+    Serial2.println(output);
+  }
 }
 
 void TaskCommsA(void *pvParameters) {
@@ -130,17 +123,40 @@ void TaskCommsA(void *pvParameters) {
   Serial.println("[CommsA] Sent request_sync to Gateway");
 
   UpdateMessage msg;
-  static char incomingBuffer[1024];
+  static char incomingBuffer[2048];
   size_t incomingIdx = 0;
+  static bool overflowDrop = false;
+  static unsigned long lastSyncRetryTime = 0;
 
   while (true) {
+    // Retry request_sync every 2s until gateway responds and provides DEVICE_ID
+    if (DEVICE_ID == "Syncing..." && (millis() - lastSyncRetryTime > 2000)) {
+      lastSyncRetryTime = millis();
+      StaticJsonDocument<128> retryDoc;
+      retryDoc["type"] = "request_sync";
+      String retryOut;
+      serializeJson(retryDoc, retryOut);
+      if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        Serial2.println(retryOut);
+        xSemaphoreGive(commsMutex);
+      } else {
+        Serial2.println(retryOut);
+      }
+      Serial.println("[CommsA] Retrying request_sync to Gateway...");
+    }
+
     // 1. Check for incoming commands from Node B (Network/Buttons)
     while (Serial2.available()) {
       char c = Serial2.read();
       if (c == '\n') {
+        if (overflowDrop) {
+          overflowDrop = false;
+          incomingIdx = 0;
+          continue; // Safely discard the overflown line and reset for next packet
+        }
         incomingBuffer[incomingIdx] = '\0';
         // Process complete JSON message
-        StaticJsonDocument<1024> doc;
+        StaticJsonDocument<2048> doc;
         DeserializationError error = deserializeJson(doc, incomingBuffer);
         incomingIdx = 0; // Reset buffer
         if (!error) {
@@ -148,13 +164,17 @@ void TaskCommsA(void *pvParameters) {
           
           if (cmd == "set_id") {
             String newId = doc["id"].as<String>();
-            if (DEVICE_ID != newId) {
-              xSemaphoreTake(stateMutex, portMAX_DELAY);
-              DEVICE_ID = newId;
-              forceRedraw = true;
-              xSemaphoreGive(stateMutex);
-              Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
+            xSemaphoreTake(stateMutex, portMAX_DELAY);
+            bool idChanged = (DEVICE_ID != newId);
+            DEVICE_ID = newId;
+            if (currentUIState == UI_BOOT_LOADING) {
+              strncpy(bootLoadingStatus, "Connecting to Cloud...", sizeof(bootLoadingStatus) - 1);
             }
+            if (idChanged) {
+              forceRedraw = true;
+            }
+            xSemaphoreGive(stateMutex);
+            Serial.println("[CommsA] Synced DEVICE_ID from Gateway: " + DEVICE_ID);
           }
           else if (cmd == "factory_reset") {
             Serial.println("[CommsA] Factory Reset received from Gateway!");
@@ -172,28 +192,39 @@ void TaskCommsA(void *pvParameters) {
             ESP.restart();
           }
           else if (cmd == "tare") {
-            int sensorId = doc["sensor"] | 0;
+            int sensorId = doc.containsKey("sensorIndex") ? doc["sensorIndex"].as<int>() : (doc.containsKey("sensor") ? doc["sensor"].as<int>() : 0);
             if (sensorId >= 0 && sensorId < activeScaleCount) {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               multiScale.tare(sensorId, 20);
               tareOffset[sensorId] = multiScale.get_offset(sensorId);
               currentWeight[sensorId] = 0.0;
               lastStableWeight[sensorId] = 0.0;
+              lastConsumedWeights[sensorId] = 0.0f;
               for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sensorId][i] = 0.0;
               historyIndex[sensorId] = 0;
               isTared[sensorId] = true;
+              resetSensorState(sensorId);
               saveStateToEEPROM();
+              saveConfigToSPIFFS();
 
               UpdateMessage upMsg;
               upMsg.sensorIndex  = sensorId;
               upMsg.weight       = 0.0;
+              upMsg.preLiftWeight = 0.0;
+              upMsg.delta        = 0.0;
+              strncpy(upMsg.event, "tare", sizeof(upMsg.event) - 1);
+              upMsg.event[sizeof(upMsg.event) - 1] = '\0';
+              upMsg.action[0]    = '\0';
               time_t now; time(&now);
               upMsg.timestamp    = now;
               upMsg.isTare       = true;
               upMsg.isBootSync   = false;
               upMsg.seq          = nextSeq();
-              xQueueSend(eventQueue, &upMsg, portMAX_DELAY);
               xSemaphoreGive(stateMutex);
+
+              if (xQueueSend(eventQueue, &upMsg, pdMS_TO_TICKS(100)) != pdTRUE) {
+                Serial.println("[CommsA] Warning: eventQueue full on tare cmd, dropped oldest event.");
+              }
 
               setUIState(UI_TARE_COMPLETE, 5000);
               sendMqttStatus("tared");
@@ -206,8 +237,10 @@ void TaskCommsA(void *pvParameters) {
               xSemaphoreTake(stateMutex, portMAX_DELAY);
               isHumanPresent = true;
               lastActivityTime = millis();
-              displayOn = true;
-              forceRedraw = true;
+              if (!displayOn) {
+                displayOn = true;
+                forceRedraw = true;
+              }
               xSemaphoreGive(stateMutex);
               if (pirPresenceSem != NULL) {
                 xSemaphoreGive(pirPresenceSem);
@@ -225,13 +258,31 @@ void TaskCommsA(void *pvParameters) {
             }
           }
           else if (cmd == "ui") {
-            lastActivityTime = millis(); // Wake up display on incoming command
             String action = doc["action"].as<String>();
             Serial.printf("[CommsA] Received UI command: %s\n", action.c_str());
-            if (action == "show_provisioning") {
+            if (action == "wake") {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              lastActivityTime = millis();
+              if (!displayOn) {
+                displayOn = true;
+                forceRedraw = true;
+              }
+              xSemaphoreGive(stateMutex);
+            } else if (action == "show_provisioning") {
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              lastActivityTime = millis();
+              displayOn = true;
+              xSemaphoreGive(stateMutex);
               setUIState(UI_BLE_PROVISION);
             } else if (action == "hide_provisioning") {
-              setUIState(UI_NORMAL);
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              bool showCloudSync = (isPaired && !isCloudSynced && currentUIState != UI_NORMAL);
+              xSemaphoreGive(stateMutex);
+              if (showCloudSync) {
+                setUIState(UI_CLOUD_SYNC, 6000); // 6-second failsafe until config/sync arrives
+              } else {
+                setUIState(UI_NORMAL);
+              }
             } else if (action == "wifi_connected") {
               String idStr = doc["id"].as<String>();
               StaticJsonDocument<256> innerDoc;
@@ -245,21 +296,39 @@ void TaskCommsA(void *pvParameters) {
               }
               isWifiConnected = true;
               forceRedraw = true;
+              lastActivityTime = millis();
+              displayOn = true;
               xSemaphoreGive(stateMutex);
               setUIState(UI_WIFI_CONFIRMED, 4000); // 4-second confirmation screen!
             } else if (action == "wifi_status") {
-              String idStr = doc["id"].as<String>();
-              StaticJsonDocument<256> innerDoc;
-              if (!deserializeJson(innerDoc, idStr)) {
-                xSemaphoreTake(stateMutex, portMAX_DELAY);
-                isWifiConnected = innerDoc["connected"].as<bool>();
-                if (innerDoc.containsKey("ssid")) {
-                  String s = innerDoc["ssid"] | "";
-                  if (s.length() > 0) s.toCharArray(provisionedSSID, sizeof(provisionedSSID));
+              bool conn = false;
+              String ssidVal = "";
+              if (doc.containsKey("connected")) {
+                conn = doc["connected"].as<bool>();
+                if (doc.containsKey("ssid")) ssidVal = doc["ssid"].as<String>();
+              } else if (doc.containsKey("id")) {
+                if (doc["id"].is<JsonObject>()) {
+                  JsonObject obj = doc["id"].as<JsonObject>();
+                  conn = obj["connected"].as<bool>();
+                  if (obj.containsKey("ssid")) ssidVal = obj["ssid"].as<String>();
+                } else {
+                  String idStr = doc["id"].as<String>();
+                  StaticJsonDocument<256> innerDoc;
+                  if (!deserializeJson(innerDoc, idStr)) {
+                    conn = innerDoc["connected"].as<bool>();
+                    if (innerDoc.containsKey("ssid")) ssidVal = innerDoc["ssid"] | "";
+                  }
                 }
-                forceRedraw = true;
-                xSemaphoreGive(stateMutex);
               }
+              xSemaphoreTake(stateMutex, portMAX_DELAY);
+              isWifiConnected = conn;
+              if (ssidVal.length() > 0) {
+                ssidVal.toCharArray(provisionedSSID, sizeof(provisionedSSID));
+              }
+              // Do NOT set forceRedraw = true here: TaskDisplay detects isWifiConnected != lastDrawnWifi
+              // and redraws only the Wi-Fi icon without full-screen fillScreen flicker.
+              xSemaphoreGive(stateMutex);
+              Serial.printf("[CommsA] Wi-Fi Status updated: %s (SSID: %s)\n", conn ? "CONNECTED" : "DISCONNECTED", provisionedSSID);
             } else if (action == "UI_EVENT") {
               String idStr = doc["id"].as<String>();
               StaticJsonDocument<256> innerDoc;
@@ -268,15 +337,16 @@ void TaskCommsA(void *pvParameters) {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 msg.toCharArray(cloudAlertMessage, 128);
                 strcpy(cloudAlertTitle, "ATTENTION");
+                lastActivityTime = millis();
+                displayOn = true;
                 xSemaphoreGive(stateMutex);
                 setUIState(UI_APP_ALERT, 10000);
               }
             }
           }
           else if (cmd == "mqtt_action") {
-            lastActivityTime = millis(); // Wake up display on incoming command
             String message = doc["id"].as<String>();
-            StaticJsonDocument<1024> mqttDoc;
+            StaticJsonDocument<1536> mqttDoc;
             if (!deserializeJson(mqttDoc, message)) {
               String action = mqttDoc["action"] | "";
               
@@ -287,7 +357,7 @@ void TaskCommsA(void *pvParameters) {
                   xSemaphoreTake(stateMutex, portMAX_DELAY);
                   taringScaleIndex = sIdx;
                   xSemaphoreGive(stateMutex);
-                  setUIState(UI_TARE_PROMPT, 0); // show prompt indefinitely until Tare is pressed
+                  setUIState(UI_TARE_PROMPT, 15000); // 15-second failsafe timeout to prevent frozen prompt
                 }
               } else if (action == "tare_cancel") {
                 setUIState(UI_NORMAL, 0);
@@ -383,7 +453,7 @@ void TaskCommsA(void *pvParameters) {
                   }
                   xSemaphoreGive(stateMutex);
                   if (abs(newFactor) > 0.01f) {
-                    setUIState(UI_CALIBRATION_DONE, 0);
+                    setUIState(UI_CALIBRATION_DONE, 4000); // 4-second timeout to smoothly revert to dashboard
                     publishCalibrationStatus("calibration_complete", sIdx, newFactor);
                   } else {
                     publishCalibrationStatus("calibration_error", sIdx);
@@ -401,6 +471,7 @@ void TaskCommsA(void *pvParameters) {
                       // Mid-month re-calibration: container was already tared previously.
                       // Restore the known container tare offset so existing food inventory is preserved.
                       isTared[sIdx] = true;
+                resetSensorState(sIdx);
                       tareOffset[sIdx] = preCalibTareOffset[sIdx];
                       multiScale.set_offset(sIdx, preCalibTareOffset[sIdx]);
                       multiScale.get_units(readings, 10);
@@ -418,6 +489,7 @@ void TaskCommsA(void *pvParameters) {
                     historyIndex[sIdx] = 0;
                     calibrationActive[sIdx] = false;
                     calibratingScaleIndex = -1;
+                    resetSensorState(sIdx);
                     saveStateToEEPROM();
                     saveConfigToSPIFFS();
                     finished = true;
@@ -437,6 +509,7 @@ void TaskCommsA(void *pvParameters) {
                       multiScale.set_offset(i, preCalibTareOffset[i]);
                     }
                     calibrationActive[i] = false;
+                    resetSensorState(i);
                   }
                 }
                 calibratingScaleIndex = -1;
@@ -446,67 +519,146 @@ void TaskCommsA(void *pvParameters) {
               else if (action == "config_update") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
                 isPaired = true;
-                int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
-                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
-                  activeScaleCount = parsedCount;
-                }
-                for (int i = 0; i < NUM_SCALES; i++) {
-                  String keyName = "d" + String(i) + "_name";
-                  if (mqttDoc.containsKey(keyName)) {
-                    String sn = mqttDoc[keyName];
-                    sn.toCharArray(materialNames[i], 32);
+                int parsedCount = mqttDoc["scaleCount"] | 0;
+
+                // Standardized "materials" array with sensorIndex
+                if (mqttDoc.containsKey("materials") && mqttDoc["materials"].is<JsonArray>()) {
+                  JsonArray matArr = mqttDoc["materials"].as<JsonArray>();
+                  if (parsedCount <= 0) parsedCount = matArr.size();
+                  for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+                    int sIdx = i;
+                    String val = "";
+                    if (matArr[i].is<JsonObject>()) {
+                      JsonObject obj = matArr[i].as<JsonObject>();
+                      sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
+                      val = obj["name"] | obj["material"] | "";
+                      if (sIdx >= 0 && sIdx < NUM_SCALES) {
+                        if (obj.containsKey("lastConsumed")) {
+                          lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
+                        } else if (obj.containsKey("lastWeight")) {
+                          lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                        }
+                        if (obj.containsKey("minConsumption")) {
+                          float mc = obj["minConsumption"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        } else if (obj.containsKey("minConsumptionDelta")) {
+                          float mc = obj["minConsumptionDelta"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        }
+                      }
+                    } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
+                      val = matArr[i].as<String>();
+                    }
+                    if (sIdx >= 0 && sIdx < NUM_SCALES && val.length() > 0) {
+                      val.toCharArray(materialNames[sIdx], 32);
+                      if (sIdx == 0) val.toCharArray(materialName, 32);
+                    }
                   }
                 }
-                if (mqttDoc.containsKey("d0_name")) {
-                  String name = mqttDoc["d0_name"];
-                  name.toCharArray(materialName, 32);
+
+                if (mqttDoc.containsKey("lastDay")) {
+                  const char* ld = mqttDoc["lastDay"];
+                  strncpy(oledLastConsumedDay, ld, sizeof(oledLastConsumedDay) - 1);
+                  oledLastConsumedDay[sizeof(oledLastConsumedDay) - 1] = '\0';
+                }
+                if (mqttDoc.containsKey("lastTime")) {
+                  const char* lt = mqttDoc["lastTime"];
+                  strncpy(oledLastConsumedTime, lt, sizeof(oledLastConsumedTime) - 1);
+                  oledLastConsumedTime[sizeof(oledLastConsumedTime) - 1] = '\0';
+                }
+
+                int prevCount = activeScaleCount;
+                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
+                  activeScaleCount = parsedCount;
+                  int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
+                  multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
+                  for (int i = 0; i < activeScaleCount; i++) {
+                    multiScale.set_scale(i, calibration_factors[i]);
+                    if (isTared[i] && tareOffset[i] != 0) {
+                      multiScale.set_offset(i, (long)tareOffset[i]);
+                    }
+                  }
                 }
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
-                forceRedraw = true;
+                isCloudSynced = true;
+                if (activeScaleCount != prevCount) {
+                  forceRedraw = true;
+                }
                 xSemaphoreGive(stateMutex);
                 setUIState(UI_NORMAL, 0);
                 Serial.println("[CommsA] Config updated: isPaired=true, switched to UI_NORMAL");
               }
               else if (action == "pair_confirm") {
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
-                int parsedCount = mqttDoc["scaleCount"] | mqttDoc["sensorCount"] | mqttDoc["dataCount"] | 0;
-                if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
-                  activeScaleCount = parsedCount;
-                } else {
-                  int count = 0;
-                  for (int i = 0; i < NUM_SCALES; i++) {
-                    if (mqttDoc.containsKey("d" + String(i) + "_name")) count++;
+                bool alreadyPaired = isPaired;
+                int parsedCount = mqttDoc["scaleCount"] | 0;
+
+                // Standardized "materials" array with sensorIndex
+                if (mqttDoc.containsKey("materials") && mqttDoc["materials"].is<JsonArray>()) {
+                  JsonArray matArr = mqttDoc["materials"].as<JsonArray>();
+                  if (parsedCount <= 0) parsedCount = matArr.size();
+                  for (size_t i = 0; i < matArr.size() && i < NUM_SCALES; i++) {
+                    int sIdx = i;
+                    String val = "";
+                    if (matArr[i].is<JsonObject>()) {
+                      JsonObject obj = matArr[i].as<JsonObject>();
+                      sIdx = obj.containsKey("sensorIndex") ? obj["sensorIndex"].as<int>() : (int)i;
+                      val = obj["name"] | obj["material"] | "";
+                      if (sIdx >= 0 && sIdx < NUM_SCALES) {
+                        if (obj.containsKey("lastConsumed")) {
+                          lastConsumedWeights[sIdx] = obj["lastConsumed"].as<float>();
+                        } else if (obj.containsKey("lastWeight")) {
+                          lastConsumedWeights[sIdx] = obj["lastWeight"].as<float>();
+                        }
+                        if (obj.containsKey("minConsumption")) {
+                          float mc = obj["minConsumption"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        } else if (obj.containsKey("minConsumptionDelta")) {
+                          float mc = obj["minConsumptionDelta"].as<float>();
+                          if (mc > 0.0f) minConsumptionThresholds[sIdx] = mc;
+                        }
+                      }
+                    } else if (matArr[i].is<const char*>() || matArr[i].is<String>()) {
+                      val = matArr[i].as<String>();
+                    }
+                    if (sIdx >= 0 && sIdx < NUM_SCALES && val.length() > 0) {
+                      val.toCharArray(materialNames[sIdx], 32);
+                      if (sIdx == 0) val.toCharArray(materialName, 32);
+                    }
                   }
-                  activeScaleCount = count > 0 ? count : 1;
                 }
+
+                activeScaleCount = (parsedCount > 0 && parsedCount <= NUM_SCALES) ? parsedCount : 1;
                 
                 int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
                 multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
-                String name = mqttDoc["d0_name"] | "Sensor";
-                name.toCharArray(materialName, 32);
-
-                for (int i = 0; i < NUM_SCALES; i++) {
-                  String keyName = "d" + String(i) + "_name";
-                  String sn = mqttDoc[keyName] | String("Sensor " + String(i));
-                  sn.toCharArray(materialNames[i], 32);
+                for (int i = 0; i < activeScaleCount; i++) {
+                  multiScale.set_scale(i, calibration_factors[i]);
+                  if (isTared[i] && tareOffset[i] != 0) {
+                    multiScale.set_offset(i, (long)tareOffset[i]);
+                  }
                 }
+
                 for (int i = activeScaleCount; i < NUM_SCALES; i++) isTared[i] = false;
                 
                 isPaired = true;
+                isCloudSynced = true;
                 lastActivityTime = millis();
                 saveConfigToSPIFFS();
                 saveStateToEEPROM();
                 xSemaphoreGive(stateMutex);
                 
-                setUIState(UI_PAIR_CONFIRM, 5000);
+                // Only hijack screen if this is an actual new pairing from the mobile app
+                if (!alreadyPaired) {
+                  setUIState(UI_PAIR_CONFIRM, 5000);
+                } else {
+                  setUIState(UI_NORMAL, 0);
+                }
                 sendMqttStatus("paired");
               }
               else if (action.startsWith("tare_") || action == "tare") {
                 int sIdx = resolveScaleIndex(mqttDoc, action, activeScaleCount);
-                if (sIdx < 0 && action.startsWith("tare_d") && action.length() > 6) {
-                  sIdx = action.substring(6).toInt();
-                }
                 if (sIdx < 0 || sIdx >= activeScaleCount) sIdx = 0;
 
                 xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -516,9 +668,11 @@ void TaskCommsA(void *pvParameters) {
 
                 currentWeight[sIdx] = 0.0;
                 lastStableWeight[sIdx] = 0.0;
+                lastConsumedWeights[sIdx] = 0.0f;
                 for (int i = 0; i < STABILITY_SAMPLES; i++) weightHistory[sIdx][i] = 0.0;
                 historyIndex[sIdx] = 0;
                 isTared[sIdx] = true;
+                resetSensorState(sIdx);
 
                 String mName = materialNames[sIdx];
                 if (mName == "" || mName == "Sensor " + String(sIdx) || mName == "Sensor") {
@@ -527,17 +681,26 @@ void TaskCommsA(void *pvParameters) {
                 mName.toCharArray(lastTaredMaterial, 32);
 
                 saveStateToEEPROM();
+                saveConfigToSPIFFS();
 
                 UpdateMessage upMsg;
                 upMsg.sensorIndex  = sIdx;
                 upMsg.weight       = 0.0;
+                upMsg.preLiftWeight = 0.0;
+                upMsg.delta        = 0.0;
+                strncpy(upMsg.event, "tare", sizeof(upMsg.event) - 1);
+                upMsg.event[sizeof(upMsg.event) - 1] = '\0';
+                upMsg.action[0]    = '\0';
                 time_t now; time(&now);
                 upMsg.timestamp    = now;
                 upMsg.isTare       = true;
                 upMsg.isBootSync   = false;
                 upMsg.seq          = nextSeq();
-                xQueueSend(eventQueue, &upMsg, portMAX_DELAY);
                 xSemaphoreGive(stateMutex);
+
+                if (xQueueSend(eventQueue, &upMsg, pdMS_TO_TICKS(100)) != pdTRUE) {
+                  Serial.println("[CommsA] Warning: eventQueue full on tare action, dropped oldest event.");
+                }
 
                 setUIState(UI_TARE_COMPLETE, 5000);
                 sendMqttStatus("tared");
@@ -556,7 +719,7 @@ void TaskCommsA(void *pvParameters) {
                     hasSensorAlert[sIdx] = true;
                     altMsg.toCharArray(sensorAlertMessage[sIdx], 128);
                     altMsg.toCharArray(cloudAlertMessage, 128);
-                    snprintf(cloudAlertTitle, sizeof(cloudAlertTitle), "Alert for %s", materialNames[sIdx]);
+                    strcpy(cloudAlertTitle, "LIMIT EXCEEDED");
                     showGlobal = true;
                   }
                 } else if (altMsg == "clear") {
@@ -572,10 +735,9 @@ void TaskCommsA(void *pvParameters) {
                 }
                 xSemaphoreGive(stateMutex);
 
-                if (showGlobal) {
-                  queueAlert(cloudAlertTitle, cloudAlertMessage, 10000, true);
-                } else if (altMsg == "clear" && (currentUIState == UI_INVENTORY_ALERT || currentUIState == UI_APP_ALERT)) {
-                  setUIState(UI_NORMAL, 0);
+                if (showGlobal && altMsg.length() > 0 && altMsg != "clear") {
+                  queueAlert(cloudAlertTitle, cloudAlertMessage, 6000, false);
+                  Serial.println("[CommsA] Health alert received; queued display alert (Node B handles buzzer).");
                 }
               }
               else if (action == "sync") {
@@ -598,13 +760,18 @@ void TaskCommsA(void *pvParameters) {
 
                 int resolvedIdx = -1;
                 for (int i = 0; i < NUM_SCALES; ++i) {
-                  if (strlen(materialNames[i]) > 0 && strcmp(materialNames[i], matName.c_str()) == 0) {
+                  if (strlen(materialNames[i]) > 0 && strcasecmp(materialNames[i], matName.c_str()) == 0) {
                     resolvedIdx = i; break;
                   }
                 }
                 int sIdx = mqttDoc["sensorIndex"] | -1;
-                if (resolvedIdx >= 0) lastConsumedWeights[resolvedIdx] = incomingConsumed;
-                else if (sIdx >= 0 && sIdx < NUM_SCALES) lastConsumedWeights[sIdx] = incomingConsumed;
+                int targetIdx = (resolvedIdx >= 0) ? resolvedIdx : ((sIdx >= 0 && sIdx < NUM_SCALES) ? sIdx : -1);
+
+                if (targetIdx >= 0) {
+                  if (incomingConsumed > 0.0f || lastConsumedWeights[targetIdx] <= 0.0f) {
+                    lastConsumedWeights[targetIdx] = incomingConsumed;
+                  }
+                }
 
                 day.toCharArray(oledLastConsumedDay, 10);
                 timeStr.toCharArray(oledLastConsumedTime, 10);
@@ -612,19 +779,52 @@ void TaskCommsA(void *pvParameters) {
                 const JsonVariant& labels = mqttDoc["labels"];
                 if (!labels.isNull() && labels.is<JsonArray>() && labels.size() > 0) {
                   isPaired = true;
-                  lastActivityTime = millis();
+                  // Background update: do not reset lastActivityTime to allow normal sleep
                 }
-                forceRedraw = true;
+
+                // Check if this update corresponds to a verified new consumption event from the Cloud
+                bool triggerPreview = false;
+                bool isNewConsumption = mqttDoc["isNewConsumption"] | false;
+                float consumedDelta = mqttDoc["consumedDelta"] | 0.0f;
+                float currentRemaining = (targetIdx >= 0) ? currentWeight[targetIdx] : 0.0f;
+
+                if (targetIdx >= 0 && isNewConsumption && consumedDelta > 0.0f) {
+                  // Only pop preview from cloud if Node A didn't already show it locally
+                  bool alreadyShownLocally = awaitingConsumptionConfirm[targetIdx];
+                  awaitingConsumptionConfirm[targetIdx] = false;
+                  if (!alreadyShownLocally) {
+                    triggerPreview = true;
+                  }
+                  saveConfigToSPIFFS();
+                  Serial.printf("[CommsA] Cloud confirmed verified consumption for scale %d: %.1fg (localShown=%d)\n",
+                                targetIdx, consumedDelta, alreadyShownLocally ? 1 : 0);
+                } else if (targetIdx >= 0) {
+                  awaitingConsumptionConfirm[targetIdx] = false;
+                }
+
+                // Do NOT set forceRedraw = true here! 
+                // Any updated weights/times will trigger a smooth partial redraw in TaskDisplay without fillScreen blinking.
                 xSemaphoreGive(stateMutex);
+
+                // Trigger dedicated preview screen strictly for external verified consumption events
+                if (triggerPreview && targetIdx >= 0) {
+                  const char* displayName = (matName.length() > 0) ? matName.c_str() : materialNames[targetIdx];
+                  queueConsumption(targetIdx, displayName, consumedDelta, currentRemaining);
+                  Serial.printf("[CommsA] External cloud consumption confirmed for scale %d: %.1fg consumed, %.1fg remaining\n",
+                                targetIdx, consumedDelta, currentRemaining);
+                }
               }
             }
           }
         }
       } else if (c != '\r') {
-        if (incomingIdx < sizeof(incomingBuffer) - 1) {
-          incomingBuffer[incomingIdx++] = c;
-        } else {
-          incomingIdx = 0; // Overflow guard
+        if (!overflowDrop) {
+          if (incomingIdx < sizeof(incomingBuffer) - 1) {
+            incomingBuffer[incomingIdx++] = c;
+          } else {
+            overflowDrop = true; // Mark overflow to drop the rest of this damaged line cleanly
+            incomingIdx = 0;
+          }
         }
       }
     }
@@ -635,14 +835,24 @@ void TaskCommsA(void *pvParameters) {
       doc["type"] = "sensor_update";
       doc["sensorIndex"] = msg.sensorIndex;
       doc["weight"] = msg.weight;
+      doc["preLiftWeight"] = msg.preLiftWeight;
+      doc["delta"] = msg.delta;
+      doc["event"] = msg.event;
+      doc["action"] = msg.action;
       doc["name"] = materialNames[msg.sensorIndex];
       doc["isTare"] = msg.isTare;
       doc["isBootSync"] = msg.isBootSync;
       doc["timestamp"] = msg.timestamp;
+      doc["seq"] = msg.seq;
       
       String output;
       serializeJson(doc, output);
-      Serial2.println(output);
+      if (commsMutex != NULL && xSemaphoreTake(commsMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        Serial2.println(output);
+        xSemaphoreGive(commsMutex);
+      } else {
+        Serial2.println(output);
+      }
       Serial.println("[CommsA] Sent weight update to Node B: " + output);
     }
   }

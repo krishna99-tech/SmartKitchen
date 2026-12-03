@@ -6,12 +6,12 @@
 #include "BleProvisioning.h"
 #include "ButtonManager.h"
 #include "CommsManager.h"
+#include "BuzzerManager.h"
 
 void setup() {
   Serial.begin(115200);
-  pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(BUZZER_PIN, LOW);
-  pinMode(PIR_PIN, INPUT); // Initialize PIR Sensor
+  buzzerInit();
+  pinMode(PIR_PIN, INPUT_PULLDOWN); // Initialize AM312 PIR Sensor with pull-down
   Serial.println("KitchenOS Node B (Network & Gateway) Booting...");
 
   // Generate reliable unique DEVICE_ID from hardware MAC
@@ -24,15 +24,16 @@ void setup() {
   // Initialize FreeRTOS Primitives
   stateMutex = xSemaphoreCreateMutex();
   commsMutex = xSemaphoreCreateMutex();
-  eventQueue = xQueueCreate(10, sizeof(UpdateMessage));
+  eventQueue = xQueueCreate(25, sizeof(UpdateMessage));
 
   // Initialize Serial2 for Inter-ESP Comms BEFORE any tasks start
   Serial2.begin(115200, SERIAL_8N1, 16, 17);
   Serial.println("[CommsB] Serial2 started on pins 16(RX) & 17(TX)");
 
-  // Init EEPROM/SPIFFS
-  loadConfigFromSPIFFS();
+  // Init storage. EEPROM is authoritative for config + hardware state.
+  // SPIFFS is only used for AWS cert storage on Node B.
   loadStateFromEEPROM();
+  loadConfigFromSPIFFS();
 
   // Setup BLE provisioning Button (Reads GPIO)
   setupProvisioning();
@@ -51,5 +52,8 @@ void loop() {
     handleProvisioningTasks();
   }
   
-  delay(10);
+  // Non-blocking PWM Buzzer pattern sequencer
+  buzzerUpdate();
+  
+  delay(5);
 }

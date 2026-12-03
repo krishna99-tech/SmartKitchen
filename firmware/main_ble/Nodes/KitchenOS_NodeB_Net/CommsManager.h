@@ -6,6 +6,6 @@
 void TaskCommsB(void *pvParameters);
 
 // Utility to send commands to Node A
-void sendCommandToNodeA(String cmd, String action = "", int sensorId = -1, String id = "");
+void sendCommandToNodeA(const String& cmd, const String& action = "", int sensorId = -1, const String& id = "");
 
 #endif

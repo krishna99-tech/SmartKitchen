@@ -7,6 +7,8 @@ MultiHX711::MultiHX711() {
         DOUT[i] = -1;
         SCALE[i] = 1.0f;
         OFFSET[i] = 0;
+        LAST_VALID_RAW[i] = 0;
+        HAS_VALID_RAW[i] = false;
     }
 }
 
@@ -21,7 +23,7 @@ void MultiHX711::begin(int* dtPins, int count, int sck) {
 
     for (int i = 0; i < _count; i++) {
         DOUT[i] = dtPins[i];
-        pinMode(DOUT[i], INPUT);
+        pinMode(DOUT[i], INPUT);  // HX711 DOUT is an active push-pull output; pull-up not needed
     }
 }
 
@@ -55,7 +57,8 @@ bool MultiHX711::wait_ready_timeout(unsigned long timeout, unsigned long delay_m
     unsigned long start = millis();
     while (millis() - start < timeout) {
         if (is_ready()) return true;
-        delay(delay_ms);
+        if (delay_ms > 0) delay(delay_ms);
+        else delayMicroseconds(250);
     }
     return false;
 }
@@ -72,22 +75,29 @@ bool MultiHX711::wait_channel_ready_timeout(int index, unsigned long timeout, un
 }
 
 void MultiHX711::read_raw(long* out) {
-    for (int i = 0; i < MAX_SCALES; i++) out[i] = 0;
+    for (int i = 0; i < MAX_SCALES; i++) {
+        out[i] = HAS_VALID_RAW[i] ? LAST_VALID_RAW[i] : OFFSET[i];
+    }
 
-    // Use a timeout so that unplugged load cells don't freeze the entire system
-    if (!wait_ready_timeout(250, 0)) {
+    // Wait up to 120ms for at least one HX711 channel to pull DOUT LOW
+    if (!wait_ready_timeout(120, 0)) {
         return;
     }
 
-    // Give remaining active channels a short sync window (up to 5ms) to finish conversion together
+    // Wait up to 105ms (full 10Hz conversion period) for remaining active channels so no channel is clocked while DOUT is HIGH
     unsigned long syncStart = millis();
-    while (millis() - syncStart < 5) {
+    while (millis() - syncStart < 105) {
         bool allReady = true;
         for (int i = 0; i < _count; i++) {
             if (digitalRead(DOUT[i]) == HIGH) { allReady = false; break; }
         }
         if (allReady) break;
-        delayMicroseconds(100);
+        delayMicroseconds(200);
+    }
+
+    bool chReady[MAX_SCALES] = {false};
+    for (int i = 0; i < _count; i++) {
+        chReady[i] = (digitalRead(DOUT[i]) == LOW);
     }
 
     long counts[MAX_SCALES] = {0};
@@ -115,10 +125,16 @@ void MultiHX711::read_raw(long* out) {
 
     interrupts();
 
-    // Sign-extend 24-bit two's complement values to 32-bit
+    // Sign-extend 24-bit two's complement values and reject unready or saturated rail reads
     for (int i = 0; i < _count; i++) {
+        if (!chReady[i] || counts[i] == 0xFFFFFF || counts[i] == 0x7FFFFF || counts[i] == 0x800000) {
+            out[i] = HAS_VALID_RAW[i] ? LAST_VALID_RAW[i] : OFFSET[i];
+            continue;
+        }
         if (counts[i] & 0x800000) counts[i] |= 0xFF000000;
         out[i] = counts[i];
+        LAST_VALID_RAW[i] = counts[i];
+        HAS_VALID_RAW[i] = true;
     }
 }
 
@@ -155,8 +171,10 @@ void MultiHX711::tare(int index, int times) {
     long sum = 0;
     int valid = 0;
     long raw[MAX_SCALES];
-    for (int t = 0; t < times; t++) {
-        if (wait_channel_ready_timeout(index, 300, 2)) {
+    // Cap times to at most 5 with 120ms timeout to avoid task starvation
+    int actualTimes = (times > 5) ? 5 : ((times < 1) ? 1 : times);
+    for (int t = 0; t < actualTimes; t++) {
+        if (wait_channel_ready_timeout(index, 120, 1)) {
             read_raw(raw);
             sum += raw[index];
             valid++;

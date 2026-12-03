@@ -2,20 +2,17 @@
 #define STATE_H
 
 #include <Arduino.h>
-#include <WiFiClientSecure.h>
-#include <PubSubClient.h>
 #include "Config.h"
 #include "MultiHX711.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
 
-extern WiFiClientSecure wifiClient;
-extern PubSubClient mqttClient;
 extern MultiHX711 multiScale;
 extern Adafruit_ILI9341 tft;
 
 extern SemaphoreHandle_t stateMutex;
 extern SemaphoreHandle_t displayMutex;
+extern SemaphoreHandle_t commsMutex;
 extern SemaphoreHandle_t pirPresenceSem;
 extern bool isHumanPresent;
 extern QueueHandle_t eventQueue;
@@ -23,6 +20,10 @@ extern QueueHandle_t eventQueue;
 struct UpdateMessage {
   uint8_t sensorIndex;
   float weight;
+  float preLiftWeight;
+  float delta;
+  char event[16];   // "lift_cycle", "tare", "boot_sync"
+  char action[16];  // "consumption", "refill", ""
   time_t timestamp;
   bool isTare;
   bool isBootSync;
@@ -42,6 +43,7 @@ extern uint32_t seqCounter;
 
 extern float oledLastConsumedWeight;
 extern float lastConsumedWeights[NUM_SCALES];
+extern float minConsumptionThresholds[NUM_SCALES];
 extern char oledLastConsumedDay[10];
 extern char oledLastConsumedTime[10];
 
@@ -73,22 +75,27 @@ struct AlertItem {
 extern QueueHandle_t consumptionQueue;
 extern QueueHandle_t alertQueue;
 extern ConsumptionEvent currentConsumptionDisplay;
+extern bool awaitingConsumptionConfirm[NUM_SCALES];
+extern unsigned long consumptionConfirmTimestamp[NUM_SCALES];
 
-enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION, 
+enum UIState { UI_BOOT_LOADING, UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION, 
     UI_INVENTORY_ALERT, UI_APP_ALERT, UI_SYSTEM_ALERT,
     UI_CALIBRATING,
     UI_CALIBRATION_DONE,
     UI_TARE_PROMPT,
     UI_CONSUMPTION,
-    UI_WIFI_CONFIRMED };
+    UI_WIFI_CONFIRMED,
+    UI_CLOUD_SYNC };
 extern UIState currentUIState;
+extern bool isCloudSynced;
 extern unsigned long uiStateTimeout;
 extern char provisionedSSID[34];
+extern char bootLoadingStatus[64];
+extern bool bootSyncCompleted;
 
 extern volatile bool displayOn;
 extern volatile bool isWifiConnected;
 extern volatile bool forceRedraw;
-extern float lastWeight;
 extern unsigned long lastActivityTime;
 extern float calibration_factors[NUM_SCALES]; // per‑scale factors
 extern int calibratingScaleIndex; // -1 = none, otherwise 0..NUM_SCALES‑1

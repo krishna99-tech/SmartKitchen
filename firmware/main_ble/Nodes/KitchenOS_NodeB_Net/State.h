@@ -10,13 +10,16 @@ extern WiFiClientSecure wifiClient;
 extern PubSubClient mqttClient;
 
 extern SemaphoreHandle_t stateMutex;
-extern SemaphoreHandle_t displayMutex;
 extern SemaphoreHandle_t commsMutex;
 extern QueueHandle_t eventQueue;
 
 struct UpdateMessage {
   uint8_t sensorIndex;
   float weight;
+  float preLiftWeight;
+  float delta;
+  char event[16];   // "lift_cycle", "tare", "boot_sync"
+  char action[16];  // "consumption", "refill", ""
   time_t timestamp;
   bool isTare;
   bool isBootSync;
@@ -24,7 +27,7 @@ struct UpdateMessage {
 };
 
 extern char materialName[32];
-extern char materialNames[6][32]; 
+extern char materialNames[NUM_SCALES][32]; 
 // dailyLimit / dailyLimits removed — limits live in the backend only.
 extern float currentWeight[NUM_SCALES];
 extern float lastStableWeight[NUM_SCALES];
@@ -35,30 +38,7 @@ extern int activeScaleCount;
 extern uint32_t seqCounter;
 extern volatile bool isKitchenOccupied;
 
-extern float oledLastConsumedWeight;
-extern float lastConsumedWeights[6];
-extern char oledLastConsumedDay[10];
-extern char oledLastConsumedTime[10];
-
-extern float weightHistory[NUM_SCALES][8];
-extern int historyIndex[NUM_SCALES];
-extern bool scaleIsStable[NUM_SCALES];
-
-extern char lastTaredMaterial[32];
-extern char cloudAlertMessage[128];
-
-enum UIState { UI_NORMAL, UI_PAIR_CONFIRM, UI_TARE_COMPLETE, UI_EVENT, UI_BLE_PROVISION,    UI_CLOUD_ALERT,
-    UI_CALIBRATING,
-    UI_CALIBRATION_DONE };
-extern UIState currentUIState;
-extern unsigned long uiStateTimeout;
-
-extern bool displayOn;
-extern float lastWeight;
-extern unsigned long lastActivityTime;
-extern float calibration_factors[NUM_SCALES]; // per‑scale factors
-extern int calibratingScaleIndex; // -1 = none, otherwise 0..NUM_SCALES‑1
-extern long calibration_raw_zero[NUM_SCALES]; // temporary zero reading during calibration
-extern bool calibrationActive[NUM_SCALES];
+extern float lastConsumedWeights[NUM_SCALES];
+extern float calibration_factors[NUM_SCALES]; // per-scale factors
 
 #endif

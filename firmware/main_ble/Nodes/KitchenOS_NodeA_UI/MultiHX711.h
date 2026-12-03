@@ -12,6 +12,8 @@ private:
     int _count;
     float SCALE[MAX_SCALES];
     long OFFSET[MAX_SCALES];
+    long LAST_VALID_RAW[MAX_SCALES];
+    bool HAS_VALID_RAW[MAX_SCALES];
 
 public:
     MultiHX711();

@@ -1,3 +1,11 @@
+// =============================================================================
+// DISPLAY SPECIFICATIONS & HARDWARE CONFIGURATION
+// Display Controller  : ILI9341 (SPI TFT LCD)
+// Physical Screen Size: 2.8" (or 2.4") Diagonal
+// Resolution          : 320 x 240 Pixels (Landscape)
+// Coordinate Range    : X: [0 to 319], Y: [0 to 239]
+// =============================================================================
+
 #ifndef DISPLAYMANAGER_H
 #define DISPLAYMANAGER_H
 #include "State.h"
@@ -39,6 +47,7 @@ struct UiCommand {
 bool enqueueUiCommand(const UiCommand &cmd);
 
 void drawLogoFullScreen();
+void drawBootLoadingScreen(const char* statusText = nullptr);
 void drawPairingMode();
 void drawPairingConfirm(char allNames[6][32]);
 void drawTareComplete(const char* mName);
@@ -50,6 +59,7 @@ void drawAppAlert(const char* title, const char* message);
 void drawSystemAlert(const char* message);
 void drawWifiConnectedScreen(const char* ssid);
 void drawConsumptionScreen(const char* mName, float consumedGrams, float remainingGrams, int scaleIdx);
+void drawCloudSyncScreen(const char* statusText = nullptr);
 void queueAlert(const char* title, const char* message, unsigned long durationMs = 6000, bool soundBuzzer = true);
 void queueConsumption(int scaleIdx, const char* name, float deltaGrams, float remainingGrams);
 void TaskDisplay(void* pvParameters);

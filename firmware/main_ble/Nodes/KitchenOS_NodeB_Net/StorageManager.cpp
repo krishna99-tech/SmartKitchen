@@ -6,55 +6,14 @@
 #include <ArduinoJson.h>
 
 void loadConfigFromSPIFFS() {
-  if (!SPIFFS.begin(true)) {
-    strcpy(materialName, "Sensor");
-    isPaired = false;
-    return;
-  }
-  File file = SPIFFS.open("/config.json", "r");
-  if (!file) {
-    strcpy(materialName, "Sensor");
-    isPaired = false;
-    return;
-  }
-  StaticJsonDocument<1024> doc;
-  DeserializationError error = deserializeJson(doc, file);
-  file.close();
-  if (!error) {
-    strcpy(materialName, doc["name"] | "Sensor");
-    isPaired = doc["paired"] | false;
-    activeScaleCount = doc["scaleCount"] | NUM_SCALES; // Match dynamic loading with Node A
-
-    for (int i = 0; i < NUM_SCALES; i++) {
-      String kName   = "d" + String(i) + "_name";
-      String defName = "Sensor " + String(i);
-      String parsedName = doc[kName] | defName;
-      strcpy(materialNames[i], parsedName.c_str());
-      // dailyLimits[i] removed — limits are backend-only
-    }
-  } else {
-    strcpy(materialName, "Sensor");
-    isPaired = false;
-  }
+  // Mount SPIFFS (needed for AWS cert operations later).
+  // Config data (isPaired, activeScaleCount, materialNames) lives exclusively in EEPROM.
+  SPIFFS.begin(true);
 }
 
 void saveConfigToSPIFFS() {
-  File file = SPIFFS.open("/config.json", "w");
-  if (!file) return;
-  StaticJsonDocument<1024> doc;
-  doc["name"]   = materialName;
-  doc["paired"] = isPaired;
-  doc["scaleCount"] = activeScaleCount;
-  // Limits removed from ESP32 storage — backend owns them
-
-  for (int i = 0; i < NUM_SCALES; i++) {
-    String kName = "d" + String(i) + "_name";
-    doc[kName] = materialNames[i];
-    // dailyLimits[i] removed
-  }
-    
-  serializeJson(doc, file);
-  file.close();
+  // Config data lives exclusively in EEPROM. No config.json write needed on Node B.
+  // SPIFFS is only used for AWS cert storage (managed by savePermanentCerts/loadPermanentCerts).
 }
 
 void loadStateFromEEPROM() {
@@ -63,37 +22,49 @@ void loadStateFromEEPROM() {
   uint8_t version = 0;
   EEPROM.get(ADDR_EEPROM_VERSION, version);
 
-  if (version != 0x02 && version != 0x03 && version != 0x04) {
-    // Layout changed or corrupted: wipe state to prevent dangerous hardware behavior
+  if (version != 0x02 && version != 0x03 && version != 0x04 && version != CURRENT_EEPROM_VERSION) {
+    // Layout changed or corrupted: reset state to safe defaults
+    isPaired = false;
+    activeScaleCount = 0;
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
       tareOffset[i] = 0;
       lastStableWeight[i] = 0.0;
+      materialNames[i][0] = '\0';
     }
     seqCounter = 0;
     
-    // Save new layout and mark as version 4.
-    version = 0x04;
+    // Save new layout and mark as current version.
+    version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
-    Serial.println("[STORAGE] EEPROM layout upgraded/reset. Tare forced.");
+    Serial.println("[STORAGE] EEPROM layout upgraded/reset. Default 0 scales initialized (unpaired).");
     return;
   }
 
+  EEPROM.get(ADDR_IS_PAIRED, isPaired);
   EEPROM.get(ADDR_IS_TARED, isTared);
   EEPROM.get(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.get(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.get(ADDR_SEQ_COUNTER, seqCounter);
-  if (version == 0x04) {
+  if (version >= 0x04) {
     EEPROM.get(ADDR_CAL_FACTORS, calibration_factors);
     for (int i = 0; i < NUM_SCALES; i++) {
       if (!isfinite(calibration_factors[i]) || calibration_factors[i] <= 0.0f) {
         calibration_factors[i] = DEFAULT_CALIBRATION_FACTOR;
       }
     }
+  }
+  if (version >= CURRENT_EEPROM_VERSION) {
+    uint8_t sc = 0;
+    EEPROM.get(ADDR_ACTIVE_SCALE_COUNT, sc);
+    activeScaleCount = (sc >= 1 && sc <= NUM_SCALES) ? sc : 2;
+    EEPROM.get(ADDR_MATERIAL_NAMES, materialNames);
+    strncpy(materialName, materialNames[0], 31);
+    materialName[31] = '\0';
   } else {
-    // Legacy versions did not store factors properly or had overlapping memory. Retain tare state and upgrade safely.
-    version = 0x04;
+    // Upgraded from v4: migrate to v5
+    version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
   }
@@ -104,11 +75,17 @@ void loadStateFromEEPROM() {
 }
 
 void saveStateToEEPROM() {
+  uint8_t sc = (uint8_t)activeScaleCount;
+  uint8_t version = CURRENT_EEPROM_VERSION;
+  EEPROM.put(ADDR_IS_PAIRED, isPaired);
   EEPROM.put(ADDR_IS_TARED, isTared);
+  EEPROM.put(ADDR_ACTIVE_SCALE_COUNT, sc);
   EEPROM.put(ADDR_TARE_OFFSET, tareOffset);
   EEPROM.put(ADDR_LAST_STABLE_WEIGHT, lastStableWeight);
   EEPROM.put(ADDR_SEQ_COUNTER, seqCounter);
   EEPROM.put(ADDR_CAL_FACTORS, calibration_factors);
+  EEPROM.put(ADDR_MATERIAL_NAMES, materialNames);
+  EEPROM.put(ADDR_EEPROM_VERSION, version);
   EEPROM.commit();
 }
 
