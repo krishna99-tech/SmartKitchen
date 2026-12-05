@@ -1,6 +1,7 @@
 #include "Config.h"
+#include "secrets.h"
 
-const char* AWS_IOT_ENDPOINT = "YOUR_AWS_IOT_ENDPOINT.iot.REGION.amazonaws.com";
+const char* AWS_IOT_ENDPOINT = SECRET_AWS_IOT_ENDPOINT;
 String DEVICE_ID = ""; // Will be dynamically populated on boot 
 
 const char* TOPIC_DATA = "kitchen/%s/data";
@@ -32,10 +33,6 @@ rqXRfboQnoZsG4q5WTP468SQvvG5
 
 const char* PROVISIONING_TEMPLATE_NAME = "KitchenOSProvisioningTemplate";
 
-const char* CLAIM_CERT = R"EOF(-----BEGIN CERTIFICATE-----
-REDACTED_DEVICE_OR_CLAIM_CERT
------END CERTIFICATE-----)EOF";
+const char* CLAIM_CERT = SECRET_CLAIM_CERT;
 
-const char* CLAIM_KEY = R"EOF(-----BEGIN RSA PRIVATE KEY-----
-REDACTED_PRIVATE_KEY
------END RSA PRIVATE KEY-----)EOF";
+const char* CLAIM_KEY = SECRET_CLAIM_KEY;

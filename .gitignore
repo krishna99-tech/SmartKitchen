@@ -10,3 +10,9 @@ esp32codes/main_ble/KitchenOS_main.bin
 node_modules/
 flutterapp/
 android/
+
+# Secrets & IoT Certificates
+*.pem
+*.crt
+*.key
+**/secrets.h
