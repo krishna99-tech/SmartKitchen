@@ -7,3 +7,9 @@ wifible/
 esp32codes/main_ble/KitchenOS_main.zip
 esp32codes/main_ble/KitchenOS_main.bin
 node_modules/
+
+# Secrets & IoT Certificates
+*.pem
+*.crt
+*.key
+**/secrets.h
