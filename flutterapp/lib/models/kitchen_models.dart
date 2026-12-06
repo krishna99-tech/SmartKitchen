@@ -149,7 +149,6 @@ class KLiveReading {
   final String? status;
   final int? sensorIndex;
   final double? calibrationFactor;
-  final bool? occupied;
 
   const KLiveReading({
     required this.deviceId,
@@ -162,7 +161,6 @@ class KLiveReading {
     this.status,
     this.sensorIndex,
     this.calibrationFactor,
-    this.occupied,
   });
 
   bool get hasData => weights.any((w) => w != null && w >= 0);
@@ -184,7 +182,6 @@ class KLiveReading {
                 (j['channel'] != null ? (j['channel'] as num).toInt() - 1 : null))
             ?.toInt(),
         calibrationFactor: (j['factor'] as num?)?.toDouble(),
-        occupied: j['occupied'] as bool?,
       );
 }
 
@@ -358,13 +355,12 @@ enum HealthLevel { good, warning, exceeded, noLimit }
 
 /// One event (consumption or refill) in the activity feed
 class KEvent {
-  final String type; // 'consumption' | 'refill' | 'alert' | 'presence'
+  final String type; // 'consumption' | 'refill' | 'alert' | 'tare'
   final String material;
   final double amountGrams;
   final DateTime happenedAt;
   final String title;
   final String detail;
-  final bool occupied;
   final double calories;
   final double sodiumMg;
   final double sugarGrams;
@@ -377,7 +373,6 @@ class KEvent {
     required this.happenedAt,
     this.title = '',
     this.detail = '',
-    this.occupied = false,
     this.calories = 0,
     this.sodiumMg = 0,
     this.sugarGrams = 0,
@@ -387,13 +382,7 @@ class KEvent {
   bool get isConsumption => type == 'consumption';
   bool get isRefill => type == 'refill';
   bool get isAlert => type == 'alert';
-  bool get isPresence => type == 'presence';
   bool get isTare => type == 'tare';
-  bool get isOccupied => occupied || 
-      title.contains('Occupied') || 
-      title.contains('Entered') || 
-      detail.toLowerCase().contains('entered') || 
-      detail.toLowerCase().contains('occupied');
 
   factory KEvent.fromJson(Map<String, dynamic> j) {
     DateTime dt;
@@ -420,14 +409,6 @@ class KEvent {
     final titleLower = (j['title']?.toString() ?? '').toLowerCase();
     final detailLower = (j['description']?.toString() ?? j['detail']?.toString() ?? '').toLowerCase();
 
-    final isPresenceEvent = (j['type']?.toString() == 'presence') ||
-        (j['type']?.toString() == 'presence_update') ||
-        (j['isPresence'] == true) ||
-        (j['material']?.toString() == 'System') ||
-        titleLower.contains('occupied') ||
-        titleLower.contains('entered') ||
-        titleLower.contains('left');
-
     final isTareEvent = (j['type']?.toString() == 'tare') ||
         (j['isTare'] == true) ||
         titleLower.contains('zero') ||
@@ -438,8 +419,6 @@ class KEvent {
     String eventType;
     if (isTareEvent) {
       eventType = 'tare';
-    } else if (isPresenceEvent) {
-      eventType = 'presence';
     } else if (j['isRefill'] == true || j['type']?.toString() == 'refill') {
       eventType = 'refill';
     } else if (j['isConsumption'] == true || j['type']?.toString() == 'consumption') {
@@ -448,20 +427,13 @@ class KEvent {
       eventType = j['type']?.toString() ?? 'info';
     }
 
-    final bool occupiedState = (j['occupied'] == true) ||
-        (j['isOccupied'] == true) ||
-        (j['title']?.toString().contains('Entered') ?? false) ||
-        (j['title']?.toString().contains('Occupied') ?? false) ||
-        (j['description']?.toString().toLowerCase().contains('entered') ?? false);
-
     return KEvent(
       type: eventType,
-      material: j['material']?.toString() ?? (isPresenceEvent ? 'Kitchen Area' : ''),
+      material: j['material']?.toString() ?? '',
       amountGrams: (j['amountGrams'] ?? j['amount'] as num?)?.toDouble() ?? 0,
       happenedAt: dt,
       title: j['title']?.toString() ?? '',
       detail: j['description']?.toString() ?? j['detail']?.toString() ?? '',
-      occupied: occupiedState,
       calories: (j['calories'] as num?)?.toDouble() ?? 0,
       sodiumMg: (j['sodiumMg'] as num?)?.toDouble() ?? 0,
       sugarGrams: (j['sugarGrams'] as num?)?.toDouble() ?? 0,

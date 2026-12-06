@@ -944,6 +944,7 @@ void TaskDisplay(void* pvParameters) {
   static float       oldWeights[6] = {-1,-1,-1,-1,-1,-1};
   static char        oldTime[10]   = "";
   static bool        oldTared[NUM_SCALES] = {false};
+  static bool        oldCalibrated[NUM_SCALES] = {false};
 
   while (true) {
 
@@ -973,14 +974,16 @@ void TaskDisplay(void* pvParameters) {
     strncpy(timeStr, oledLastConsumedTime, 9);
     timeStr[9] = '\0';
 
-    // True only when ALL active sensors have been tared at least once
+    // True only when ALL active sensors have been calibrated and tared
     bool tared = true;
     bool localTared[NUM_SCALES];
+    bool localCalibrated[NUM_SCALES];
     int enabledScales = activeScaleCount;
     for (int i = 0; i < NUM_SCALES; i++) {
       localTared[i] = isTared[i];
+      localCalibrated[i] = isCalibrated[i];
       if (i >= enabledScales) continue;
-      if (!isTared[i]) { 
+      if (!isTared[i] || !isCalibrated[i]) { 
         tared = false; 
       }
     }
@@ -990,13 +993,16 @@ void TaskDisplay(void* pvParameters) {
 
     xSemaphoreGive(stateMutex);   // ← release BEFORE any drawing
 
-    // Detect if any tare status changed since last draw
+    // Detect if any tare or calibration status changed since last draw
     bool taredChanged = false;
     for (int i = 0; i < NUM_SCALES; i++) {
-      if (localTared[i] != oldTared[i]) { taredChanged = true; break; }
+      if (localTared[i] != oldTared[i] || localCalibrated[i] != oldCalibrated[i]) { taredChanged = true; break; }
     }
     if (taredChanged) {
-      for (int i = 0; i < NUM_SCALES; i++) oldTared[i] = localTared[i];
+      for (int i = 0; i < NUM_SCALES; i++) {
+        oldTared[i] = localTared[i];
+        oldCalibrated[i] = localCalibrated[i];
+      }
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1010,10 +1016,8 @@ void TaskDisplay(void* pvParameters) {
       lastUI = (UIState)-1;
     }
 
-    // Inactivity sleep logic:
-    // If kitchen empty (!isHumanPresent): sleep after 30 seconds of inactivity
-    // If kitchen occupied (isHumanPresent): sleep after 90 seconds of zero scale touch (failsafe against stuck PIR)
-    unsigned long inactivityTimeout = isHumanPresent ? 90000UL : 30000UL;
+    // Inactivity sleep logic: sleep after 90 seconds of inactivity
+    unsigned long inactivityTimeout = 90000UL;
     if (paired && tared && displayOn && (millis() - lastActivityTime > inactivityTimeout)) {
       displayOn = false;
       lastUI = (UIState)-1;  // Force full redraw on next wake
@@ -1229,11 +1233,11 @@ void TaskDisplay(void* pvParameters) {
       } else if (!tared) {
         if (uiChanged || taredChanged) {
           tft.fillScreen(COLOR_BG);
-          drawHeader("WAITING TARE", NULL);
+          drawHeader("SETUP SCALES", NULL);
           tft.setFont(&FreeSans12pt7b);
           tft.setTextColor(COLOR_ACCENT);
           tft.setCursor(10, 66);
-          tft.print("Tare via App:");
+          tft.print("Pending Setup:");
           tft.setFont(&FreeSans9pt7b);
           int yPos = 90;
           for (int i = 0; i < NUM_SCALES; i++) {
@@ -1241,12 +1245,14 @@ void TaskDisplay(void* pvParameters) {
             String nStr = String(names[i]);
             String defStr = "Sensor " + String(i);
             String displayName = (nStr != defStr && nStr != "Sensor" && nStr.length() > 0) ? nStr : ("Scale " + String(i + 1));
-            if (!localTared[i]) {
+            if (!localCalibrated[i] || !localTared[i]) {
               tft.setCursor(20, yPos);
               tft.setTextColor(COLOR_ACCENT);
               tft.print("S"); tft.print(i + 1); tft.print(": ");
               tft.setTextColor(COLOR_ERROR);
               tft.print(displayName);
+              tft.setTextColor(COLOR_TEXT);
+              tft.print(!localCalibrated[i] ? (!localTared[i] ? " (Calib+Tare)" : " (Calib)") : " (Tare)");
               yPos += 21;
             }
           }
@@ -1254,7 +1260,7 @@ void TaskDisplay(void* pvParameters) {
           tft.setTextSize(1);
           tft.setTextColor(tft.color565(140, 200, 140));
           tft.setCursor(20, 224);
-          tft.print("Open the app and tare each sensor");
+          tft.print("Calibrate & tare each pending sensor in app");
         }
       } else {
         // Main dashboard — only redraw when data changed

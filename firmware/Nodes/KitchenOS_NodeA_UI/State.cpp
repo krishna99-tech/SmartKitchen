@@ -8,8 +8,6 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
 SemaphoreHandle_t stateMutex;
 SemaphoreHandle_t displayMutex;
 SemaphoreHandle_t commsMutex = NULL;
-SemaphoreHandle_t pirPresenceSem = NULL;
-bool isHumanPresent = false;
 QueueHandle_t eventQueue;
 
 char materialName[32] = "Sensor";
@@ -20,6 +18,7 @@ float lastStableWeight[NUM_SCALES] = {0.0};
 long tareOffset[NUM_SCALES] = {0};
 bool isPaired = false;
 bool isTared[NUM_SCALES] = {false};
+bool isCalibrated[NUM_SCALES] = {false};
 int activeScaleCount = 0; // Dynamic scale count: 0 = unconfigured / unpaired; set during pairing
 uint32_t seqCounter = 0;
 

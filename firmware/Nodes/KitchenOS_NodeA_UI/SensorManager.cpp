@@ -94,8 +94,8 @@ void TaskSensor(void* pvParameters) {
     for (int sIdx = 0; sIdx < NUM_SCALES; sIdx++) {
       if (sIdx >= enabledScales) continue;
       if (calibrating[sIdx]) continue;
-      if (!isTared[sIdx]) {
-        // Untared scale: Keep local weight at 0.0 and DO NOT track inventory or stream live_weight
+      if (!isTared[sIdx] || !isCalibrated[sIdx]) {
+        // Uncalibrated or untared scale: keep local weight at 0.0 and do not track inventory
         currentWeight[sIdx] = 0.0f;
         continue;
       }

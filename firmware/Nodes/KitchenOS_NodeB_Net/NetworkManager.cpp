@@ -275,7 +275,6 @@ void TaskNetwork(void* pvParameters) {
           pub["name"]        = nameBuf;   // <<< send name so backend can always resolve
           pub["weight"]      = msg.weight;
           pub["seq"]         = msg.seq;
-          pub["occupied"]    = isKitchenOccupied;
 
           time_t ntpNow = time(nullptr);
           if (ntpNow >= 1600000000) {

@@ -674,7 +674,6 @@ class KApiClient {
             if (data.containsKey('values') || 
                 data.containsKey('currentWeightGrams') || 
                 data.containsKey('m0') || 
-                data['type'] == 'presence' || 
                 data['type'] == 'hardware_status' || 
                 (data['type']?.toString().startsWith('calibration_') ?? false)) {
               // Map the backend event payload to KLiveReading format
@@ -705,7 +704,6 @@ class KApiClient {
                 sensorIndex: (data['sensorIndex'] as num?)?.toInt() ??
                     ((data['channel'] as num?) != null ? (data['channel'] as num).toInt() - 1 : null),
                 calibrationFactor: (data['factor'] as num?)?.toDouble(),
-                occupied: data['occupied'] as bool?,
               ));
               
               // Trigger store refresh for real events AND boot sync inventory updates

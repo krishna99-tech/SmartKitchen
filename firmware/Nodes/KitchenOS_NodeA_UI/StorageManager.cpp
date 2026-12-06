@@ -69,12 +69,13 @@ void loadStateFromEEPROM() {
   uint8_t version = 0;
   EEPROM.get(ADDR_EEPROM_VERSION, version);
 
-  if (version != 0x02 && version != 0x03 && version != 0x04 && version != CURRENT_EEPROM_VERSION) {
+  if (version != 0x02 && version != 0x03 && version != 0x04 && version != 0x05 && version != CURRENT_EEPROM_VERSION) {
     // Layout changed or corrupted: reset state to safe defaults
     isPaired = false;
     activeScaleCount = 0;
     for (int i = 0; i < NUM_SCALES; i++) {
       isTared[i] = false;
+      isCalibrated[i] = false;
       tareOffset[i] = 0;
       lastStableWeight[i] = 0.0;
       materialNames[i][0] = '\0';
@@ -102,15 +103,21 @@ void loadStateFromEEPROM() {
       }
     }
   }
-  if (version >= CURRENT_EEPROM_VERSION) {
+  if (version >= 0x05) {
     uint8_t sc = 0;
     EEPROM.get(ADDR_ACTIVE_SCALE_COUNT, sc);
     activeScaleCount = (sc >= 1 && sc <= NUM_SCALES) ? sc : 2;
     EEPROM.get(ADDR_MATERIAL_NAMES, materialNames);
     strncpy(materialName, materialNames[0], 31);
     materialName[31] = '\0';
+  }
+  if (version >= CURRENT_EEPROM_VERSION) {
+    EEPROM.get(ADDR_IS_CALIBRATED, isCalibrated);
   } else {
-    // Upgraded from v4: migrate to v5
+    // Upgraded from v4/v5: preserve already-tared slots as calibrated, migrate to v6
+    for (int i = 0; i < NUM_SCALES; i++) {
+      isCalibrated[i] = isTared[i];
+    }
     version = CURRENT_EEPROM_VERSION;
     EEPROM.put(ADDR_EEPROM_VERSION, version);
     saveStateToEEPROM();
@@ -132,6 +139,7 @@ void saveStateToEEPROM() {
   EEPROM.put(ADDR_SEQ_COUNTER, seqCounter);
   EEPROM.put(ADDR_CAL_FACTORS, calibration_factors);
   EEPROM.put(ADDR_MATERIAL_NAMES, materialNames);
+  EEPROM.put(ADDR_IS_CALIBRATED, isCalibrated);
   EEPROM.put(ADDR_EEPROM_VERSION, version);
   EEPROM.commit();
 }
@@ -153,6 +161,7 @@ void factoryReset() {
   materialName[0] = '\0';
   for (int i = 0; i < NUM_SCALES; i++) {
     isTared[i] = false;
+    isCalibrated[i] = false;
     tareOffset[i] = 0;
     lastStableWeight[i] = 0.0f;
     materialNames[i][0] = '\0';

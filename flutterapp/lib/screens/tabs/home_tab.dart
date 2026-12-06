@@ -445,45 +445,6 @@ class _HomeTabState extends State<HomeTab> {
             ])
           else
             const SizedBox.shrink(),
-          
-          if (device != null)
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-              decoration: BoxDecoration(
-                color: (store.isKitchenOccupied ? kFigmaSage : kFigmaCharcoalSoft).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20.r),
-                border: Border.all(
-                  color: (store.isKitchenOccupied ? kFigmaSage : kFigmaCharcoalSoft).withValues(alpha: 0.3),
-                  width: 1.w,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6.w,
-                    height: 6.w,
-                    decoration: BoxDecoration(
-                      color: store.isKitchenOccupied ? kFigmaSage : kFigmaCharcoalSoft,
-                      shape: BoxShape.circle,
-                      boxShadow: store.isKitchenOccupied
-                          ? [BoxShadow(color: kFigmaSage.withValues(alpha: 0.6), blurRadius: 4, spreadRadius: 1)]
-                          : null,
-                    ),
-                  ),
-                  SizedBox(width: 6.w),
-                  Text(
-                    store.isKitchenOccupied ? 'KITCHEN OCCUPIED' : 'KITCHEN VACANT',
-                    style: GoogleFonts.workSans(
-                      fontSize: 10.sp,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                      color: store.isKitchenOccupied ? kFigmaSage : (Theme.of(context).brightness == Brightness.dark ? kFigmaCream2 : kFigmaCharcoal),
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     ));

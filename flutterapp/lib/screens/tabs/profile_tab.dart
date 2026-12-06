@@ -10,6 +10,7 @@ import '../wifi_provision_screen.dart';
 import '../premium_subscription_screen.dart';
 import '../personal_info_screen.dart';
 import '../calibration_screen.dart';
+import '../device_setup_screen.dart';
 import '../tare_sync_screen.dart';
 import '../reports_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -810,6 +811,30 @@ class _ProfileTabState extends State<ProfileTab> {
               ),
             ),
           ).animate().fade(delay: 100.ms).slideY(begin: 0.1),
+
+          Divider(height: 24.h, color: isDark ? kFigmaDarkLine : kFigmaLine),
+          // -- 2b. Configure Scales & Materials Row --------------------
+          FigmaSettingsRow(
+            icon: Icons.add_box_outlined,
+            iconColor: kFigmaTerracotta,
+            title: 'Configure Scales & Materials',
+            subtitle: 'Add or edit active scale slots, capacities & limits',
+            trailing: Icon(Icons.chevron_right_rounded,
+                color: isDark ? kFigmaCream2 : kFigmaCharcoalSoft),
+            onTap: store.activeDevice != null
+                ? () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DeviceSetupScreen(device: store.activeDevice!),
+                      ),
+                    );
+                  }
+                : () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Please pair a device first.')),
+                    );
+                  },
+          ).animate().fade(delay: 150.ms).slideY(begin: 0.1),
 
           Divider(height: 24.h, color: isDark ? kFigmaDarkLine : kFigmaLine),
           // -- 3. Slots Tare Sync Row ----------------------------------

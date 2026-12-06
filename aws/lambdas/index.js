@@ -252,64 +252,6 @@ async function handleIotEvent(event) {
             return { statusCode: 200, body: "Calibration event broadcasted" };
         }
 
-
-        // Intercept presence events from Node B
-        if (event.event === 'presence' || event.event === 'presence_update' || event.type === 'presence') {
-            const isOccupied = event.occupied !== undefined ? Boolean(event.occupied) : true;
-            let prevOccupied;
-
-            // Persist current presence state to Device Table and capture previous state for deduplication
-            try {
-                const devRes = await docClient.send(new UpdateCommand({
-                    TableName: DEVICE_TABLE,
-                    Key: { deviceId },
-                    UpdateExpression: "SET isOccupied = :occ, lastPresenceAt = :ts",
-                    ExpressionAttributeValues: {
-                        ":occ": isOccupied,
-                        ":ts": Date.now()
-                    },
-                    ReturnValues: "UPDATED_OLD"
-                }));
-                if (devRes && devRes.Attributes && devRes.Attributes.isOccupied !== undefined) {
-                    prevOccupied = Boolean(devRes.Attributes.isOccupied);
-                }
-            } catch (devErr) {
-                console.warn(`[Presence Error] Failed to update device presence state:`, devErr);
-            }
-
-            if (prevOccupied === isOccupied) {
-                console.log(`[Presence Dedup] Device ${deviceId} is already ${isOccupied ? 'occupied' : 'vacant'}; skipping duplicate Activity row.`);
-                return { statusCode: 200, body: "Duplicate presence state ignored" };
-            }
-
-            // Save to Activity Timeline with standard presence fields
-            await docClient.send(new PutCommand({
-                TableName: ACTIVITY_TABLE,
-                Item: {
-                    deviceId,
-                    timestamp: Date.now(),
-                    type: 'presence',
-                    material: 'Kitchen Area',
-                    amount: 0,
-                    title: isOccupied ? "User Entered" : "User Left",
-                    description: isOccupied ? "Motion detected in the kitchen." : "No motion for 1 minute.",
-                    occupied: isOccupied,
-                    isPresence: true
-                }
-            }));
-            
-            // Broadcast via WebSockets for instant app UI updates
-            await broadcastWebSocketMessage(deviceId, {
-                deviceId,
-                type: 'presence',
-                occupied: isOccupied,
-                isPresence: true,
-                timestamp: Date.now()
-            });
-            
-            return { statusCode: 200, body: "Presence event logged" };
-        }
-
         const incomingWeight = event.weight;
 
         if (!deviceId || incomingWeight === undefined) {
@@ -376,8 +318,6 @@ async function handleIotEvent(event) {
         let stockPercentValue = 0;
         let resetToday = false;
         let resetWeek = false;
-        let isHumanPresent = event.occupied !== undefined ? Boolean(event.occupied) : true;
-        let isUnattended = false;
 
         while (retries < MAX_RETRIES) {
             // 2. Fetch current inventory state
@@ -499,8 +439,6 @@ async function handleIotEvent(event) {
                                 material,
                                 amount: Math.abs(syncDelta),
                                 remainingWeight: Math.round(incomingWeight * 10) / 10,
-                                occupied: true,
-                                isUnattended: false,
                                 isBootSync: true,
                                 title: `Hardware Sync (${material})`,
                                 description: `Appliance boot sync reconciled an offline weight shift of ${syncDelta > 0 ? '+' : ''}${syncDelta}g.`
@@ -722,22 +660,6 @@ async function handleIotEvent(event) {
                 }
             }
 
-            // --- UNATTENDED PRESENCE GATE (Both Consumption & Refill) ---
-            // Determine human presence from event payload, device record, or fallback
-            if (event.occupied !== undefined) {
-                isHumanPresent = Boolean(event.occupied);
-            } else if (deviceData.isOccupied !== undefined) {
-                isHumanPresent = Boolean(deviceData.isOccupied);
-            } else {
-                isHumanPresent = true; // Fallback only if no PIR presence telemetry configured
-            }
-
-            // Flag unattended shifts for analytics, but do NOT discard valid consumption/refill
-            isUnattended = !isTare && !isHumanPresent;
-            if (isUnattended && Boolean(type)) {
-                console.log(`[Unattended Event] Shift of ${amount}g on ${material} (${type}) detected without active PIR presence.`);
-            }
-
             const now = new Date();
             const tzOffset = 5.5 * 60 * 60 * 1000;
             const nowIST = new Date(now.getTime() + tzOffset);
@@ -931,10 +853,8 @@ async function handleIotEvent(event) {
                         material,
                         amount: Math.round(Math.abs(amount) * 10) / 10,
                         remainingWeight: Math.round(((updatedInventory && updatedInventory.currentWeight !== undefined) ? updatedInventory.currentWeight : newCurrentWeight) * 10) / 10,
-                        occupied: isHumanPresent,
-                        isUnattended: isUnattended,
-                        title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? (isUnattended ? `Unattended Shift (${material})` : `Used ${material}`) : `Refilled ${material}`),
-                        description: type === 'tare' ? `The container was zeroed (Tared).` : `${Math.round(Math.abs(amount) * 10) / 10}g was ${isConsumption ? (isUnattended ? 'shifted without human presence.' : 'consumed.') : 'added.'}`
+                        title: type === 'tare' ? `Scale Zeroed` : (isConsumption ? `Used ${material}` : `Refilled ${material}`),
+                        description: type === 'tare' ? `The container was zeroed (Tared).` : `${Math.round(Math.abs(amount) * 10) / 10}g was ${isConsumption ? 'consumed.' : 'added.'}`
                     }
                 }));
                 console.log(`[Activity] Successfully logged ${type} of ${amount}g for ${material} on ${deviceId} to ${ACTIVITY_TABLE}`);
@@ -982,8 +902,6 @@ async function handleIotEvent(event) {
             material,
             amountGrams: amount || 0,
             currentWeightGrams: updatedInventory.currentWeight,
-            occupied: isHumanPresent,
-            isUnattended: isUnattended,
             timestamp: (type && typeof finalTs !== 'undefined') ? finalTs : Date.now()
         };
         await broadcastWebSocketMessage(deviceId, wsPayload);

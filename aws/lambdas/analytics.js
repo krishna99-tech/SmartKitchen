@@ -116,30 +116,28 @@ async function getHealthMetrics(deviceId, range, dateStr, userId, { docClient, r
 
 async function getActivityTimeline(deviceId, { docClient, respond, ACTIVITY_TABLE }) {
     const res = await docClient.send(new QueryCommand({ TableName: ACTIVITY_TABLE, KeyConditionExpression: "deviceId = :d", ExpressionAttributeValues: { ":d": deviceId }, ScanIndexForward: false, Limit: 500 }));
-    return respond(200, (res.Items || []).map(i => {
-        const nutrition = getNutrition(i.material, i.amount || 0);
-        const isPresence = i.type === 'presence' || i.isPresence === true;
-        const isOccupied = i.occupied !== undefined ? Boolean(i.occupied) : (i.title?.includes('Entered') || i.title?.includes('Occupied'));
-        const isTare = i.type === 'tare' || i.event === 'tare' || (i.title?.toLowerCase().includes('zero') ?? false) || (i.title?.toLowerCase().includes('tare') ?? false);
-        return {
-            id: `${i.deviceId}_${i.timestamp}`, 
-            happenedAt: new Date(i.timestamp).toISOString(),
-            type: isPresence ? 'presence' : (isTare ? 'tare' : (i.type || 'consumption')),
-            isConsumption: !isTare && i.type === 'consumption', 
-            isRefill: !isTare && i.type === 'refill',
-            isPresence: isPresence,
-            isTare: isTare,
-            occupied: isOccupied,
-            amountGrams: i.amount || 0, 
-            material: i.material || (isPresence ? 'Kitchen Area' : ''), 
-            title: i.title, 
-            description: i.description,
-            calories: nutrition.calories,
-            sodiumMg: nutrition.sodiumMg,
-            sugarGrams: nutrition.sugarGrams,
-            fatGrams: nutrition.fatGrams
-        };
-    }));
+    return respond(200, (res.Items || [])
+        .filter(i => i.type !== 'presence' && i.isPresence !== true)
+        .map(i => {
+            const nutrition = getNutrition(i.material, i.amount || 0);
+            const isTare = i.type === 'tare' || i.event === 'tare' || (i.title?.toLowerCase().includes('zero') ?? false) || (i.title?.toLowerCase().includes('tare') ?? false);
+            return {
+                id: `${i.deviceId}_${i.timestamp}`, 
+                happenedAt: new Date(i.timestamp).toISOString(),
+                type: isTare ? 'tare' : (i.type || 'consumption'),
+                isConsumption: !isTare && i.type === 'consumption', 
+                isRefill: !isTare && i.type === 'refill',
+                isTare: isTare,
+                amountGrams: i.amount || 0, 
+                material: i.material || '', 
+                title: i.title, 
+                description: i.description,
+                calories: nutrition.calories,
+                sodiumMg: nutrition.sodiumMg,
+                sugarGrams: nutrition.sugarGrams,
+                fatGrams: nutrition.fatGrams
+            };
+        }));
 }
 
 async function getPredictions(deviceId, { docClient, respond, INVENTORY_TABLE }) {

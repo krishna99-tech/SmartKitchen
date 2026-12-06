@@ -36,7 +36,6 @@ extern bool isPaired;
 extern bool isTared[NUM_SCALES];
 extern int activeScaleCount;
 extern uint32_t seqCounter;
-extern volatile bool isKitchenOccupied;
 
 extern float lastConsumedWeights[NUM_SCALES];
 extern float calibration_factors[NUM_SCALES]; // per-scale factors

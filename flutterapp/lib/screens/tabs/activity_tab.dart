@@ -38,10 +38,7 @@ class _ActivityTabState extends State<ActivityTab> {
     List<String> allMaterials = [];
     
     if (store.activityAsync case AsyncData(value: final events)) {
-      allMaterials = events.where((e) => !e.isPresence && e.material.isNotEmpty).map((e) => e.material).toSet().toList();
-      if (events.any((e) => e.isPresence)) {
-        allMaterials.insert(0, 'Presence');
-      }
+      allMaterials = events.where((e) => e.material.isNotEmpty).map((e) => e.material).toSet().toList();
       if (store.inventoryAsync case AsyncData(value: final inv)) {
         for (final m in inv) {
           if (!allMaterials.contains(m.name)) {
@@ -52,9 +49,7 @@ class _ActivityTabState extends State<ActivityTab> {
 
       List<KEvent> filtered = _filterMaterial == null
           ? events
-          : _filterMaterial == 'Presence'
-              ? events.where((e) => e.isPresence).toList()
-              : events.where((e) => e.material == _filterMaterial).toList();
+          : events.where((e) => e.material == _filterMaterial).toList();
           
       final now = DateTime.now();
       final todayStart = DateTime(now.year, now.month, now.day);
@@ -127,15 +122,13 @@ class _ActivityTabState extends State<ActivityTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _filterMaterial == 'Presence'
-                              ? 'Recent hardware occupancy and sensor events'
-                              : 'Recent material consumption and refills',
+                          'Recent material consumption and refills',
                           style: TextStyle(
                             fontSize: 13.sp,
                             color: Theme.of(context).textTheme.bodySmall?.color,
                           ),
                         ),
-                        if (consumed != null && refilled != null && _filterMaterial != 'Presence') ...[
+                        if (consumed != null && refilled != null) ...[
                           SizedBox(height: 14.h),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -289,7 +282,6 @@ class _ActivityTabState extends State<ActivityTab> {
                                     padding: EdgeInsets.only(left: 6.w),
                                     child: _InlineFilterChip(
                                       label: m,
-                                      icon: m == 'Presence' ? Icons.motion_photos_on_rounded : null,
                                       isSelected: _filterMaterial == m,
                                       onTap: () => setState(() => _filterMaterial = (_filterMaterial == m ? null : m)),
                                     ),
@@ -360,26 +352,9 @@ class _ActivityTabState extends State<ActivityTab> {
         // Apply material filter
         List<KEvent> filtered = _filterMaterial == null
             ? events.toList()
-            : _filterMaterial == 'Presence'
-                ? events.where((e) => e.isPresence).toList()
-                : events.where((e) => e.material == _filterMaterial).toList();
+            : events.where((e) => e.material == _filterMaterial).toList();
 
-        // Compute session groupings (newest to oldest)
         final sessionFlags = <KEvent, bool>{};
-        bool currentlyInSession = false;
-        for (final e in filtered) {
-          if (e.isPresence) {
-            final isOccupied = e.isOccupied;
-            if (!isOccupied) {
-              currentlyInSession = true; // Going backwards in time: 'Left' means we are entering a session
-            } else {
-              currentlyInSession = false; // 'Entered' means we are leaving the session
-            }
-            sessionFlags[e] = true; // highlight the boundary itself
-          } else {
-            sessionFlags[e] = currentlyInSession;
-          }
-        }
 
         // Apply time range filter
         final now = DateTime.now();
@@ -481,64 +456,14 @@ class _ActivityTabState extends State<ActivityTab> {
 
   List<Widget> _buildDayTimeline(List<KEvent> dayEvents, Map<KEvent, bool> sessionFlags) {
     final widgets = <Widget>[];
-    final consumedPresenceEvents = <KEvent>{};
 
     for (int i = 0; i < dayEvents.length; i++) {
       final e = dayEvents[i];
-
-      if (consumedPresenceEvents.contains(e)) {
-        continue; // Already paired as the start boundary of a completed session
-      }
-
-      if (e.isPresence) {
-        if (!e.isOccupied) {
-          // Vacated / Exit event (since dayEvents is newest-to-oldest, this is session end)
-          // Look ahead for corresponding entry event (which is older in time, at j > i)
-          KEvent? entryEvent;
-          int itemCount = 0;
-          for (int j = i + 1; j < dayEvents.length; j++) {
-            final older = dayEvents[j];
-            if (older.isPresence) {
-              if (older.isOccupied) {
-                entryEvent = older;
-                consumedPresenceEvents.add(older);
-              }
-              break; // Reached session start boundary
-            } else {
-              itemCount++;
-            }
-          }
-
-          widgets.add(KitchenSessionTile(
-            startTime: entryEvent?.happenedAt ?? e.happenedAt,
-            endTime: e.happenedAt,
-            isOngoing: false,
-            itemCount: itemCount,
-          ));
-        } else {
-          // Entry event that was not paired with an exit event above -> Live ongoing session!
-          int itemCount = 0;
-          for (int j = 0; j < i; j++) {
-            final newer = dayEvents[j];
-            if (!newer.isPresence) {
-              itemCount++;
-            }
-          }
-
-          widgets.add(KitchenSessionTile(
-            startTime: e.happenedAt,
-            isOngoing: true,
-            itemCount: itemCount,
-          ));
-        }
-      } else {
-        // Normal consumption / refill / alert event
-        widgets.add(EventTile(
-          event: e,
-          colorIndex: i,
-          inSession: sessionFlags[e] ?? false,
-        ));
-      }
+      widgets.add(EventTile(
+        event: e,
+        colorIndex: i,
+        inSession: sessionFlags[e] ?? false,
+      ));
     }
 
     return widgets;

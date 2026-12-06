@@ -10,7 +10,12 @@ import 'calibration_screen.dart';
 
 class TareSyncScreen extends StatefulWidget {
   final KDevice device;
-  const TareSyncScreen({super.key, required this.device});
+  final int? previouslyConfiguredCount;
+  const TareSyncScreen({
+    super.key,
+    required this.device,
+    this.previouslyConfiguredCount,
+  });
 
   @override
   State<TareSyncScreen> createState() => _TareSyncScreenState();
@@ -427,7 +432,9 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             FigmaSecondaryButton(
-              text: 'Calibrate Scale Load Cell',
+              text: widget.previouslyConfiguredCount != null
+                  ? 'Step 1: Calibrate New Load Cells'
+                  : 'Calibrate Scale Load Cell',
               onPressed: _syncingIndex != null
                   ? () {}
                   : () {
@@ -472,6 +479,14 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
     required VoidCallback onTare,
   }) {
     final isSyncing = _syncingIndex == sensorIndex;
+    final prevCount = widget.previouslyConfiguredCount;
+    final isExistingSlot = prevCount != null && sensorIndex < prevCount;
+    final isNewSlot = prevCount != null && sensorIndex >= prevCount;
+    final subtitleText = isExistingSlot
+        ? 'Already active — skip if container is full'
+        : (isNewSlot
+            ? 'New slot — calibrate first, then tare empty container'
+            : 'Ready for zero point tare');
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -509,17 +524,60 @@ class _TareSyncScreenState extends State<TareSyncScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  materialName,
-                  style: GoogleFonts.fraunces(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? kFigmaWhite : kFigmaCharcoal,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        materialName,
+                        style: GoogleFonts.fraunces(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? kFigmaWhite : kFigmaCharcoal,
+                        ),
+                      ),
+                    ),
+                    if (isNewSlot) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: kFigmaTerracotta.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'NEW',
+                          style: GoogleFonts.workSans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: kFigmaTerracotta,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ] else if (isExistingSlot) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: kFigmaSage.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'ACTIVE',
+                          style: GoogleFonts.workSans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: kFigmaSage,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Ready for zero point tare',
+                  subtitleText,
                   style: GoogleFonts.workSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

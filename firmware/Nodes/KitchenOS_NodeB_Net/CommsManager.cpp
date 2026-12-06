@@ -152,8 +152,6 @@ void TaskCommsB(void *pvParameters) {
                 Serial2.println(outStr);
               }
             }
-            vTaskDelay(pdMS_TO_TICKS(50));
-            sendCommandToNodeA("presence", isKitchenOccupied ? "occupied" : "empty", -1, "");
           }
         }
       } else if (c != '\r') {

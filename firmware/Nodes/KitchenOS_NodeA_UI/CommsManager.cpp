@@ -231,32 +231,6 @@ void TaskCommsA(void *pvParameters) {
               Serial.printf("[CommsA] Executed tare for sensor %d (Offset: %ld)\n", sensorId, tareOffset[sensorId]);
             }
           }
-          else if (cmd == "presence") {
-            String action = doc["action"].as<String>();
-            if (action == "occupied") {
-              xSemaphoreTake(stateMutex, portMAX_DELAY);
-              isHumanPresent = true;
-              lastActivityTime = millis();
-              if (!displayOn) {
-                displayOn = true;
-                forceRedraw = true;
-              }
-              xSemaphoreGive(stateMutex);
-              if (pirPresenceSem != NULL) {
-                xSemaphoreGive(pirPresenceSem);
-              }
-              Serial.println("[CommsA] Presence: OCCUPIED (Display ON)");
-            } else if (action == "empty") {
-              xSemaphoreTake(stateMutex, portMAX_DELAY);
-              isHumanPresent = false;
-              lastActivityTime = millis(); // Start vacancy countdown timer
-              xSemaphoreGive(stateMutex);
-              if (pirPresenceSem != NULL) {
-                xSemaphoreTake(pirPresenceSem, 0); // Clear token
-              }
-              Serial.println("[CommsA] Presence: EMPTY (Vacancy sleep timer started)");
-            }
-          }
           else if (cmd == "ui") {
             String action = doc["action"].as<String>();
             Serial.printf("[CommsA] Received UI command: %s\n", action.c_str());
@@ -438,6 +412,7 @@ void TaskCommsA(void *pvParameters) {
                         // Sanity check: valid load cell factor must be positive and within reasonable physical limits (10 to 10000)
                         if (isfinite(newFactor) && newFactor >= 10.0f && newFactor <= 10000.0f) {
                           calibration_factors[sIdx] = newFactor;
+                          isCalibrated[sIdx] = true;
                           multiScale.set_scale(sIdx, newFactor);
                           saveStateToEEPROM();
                           Serial.printf("[CommsA] Calibrated scale %d (Ch %d): factor=%.2f (delta=%.1f raw=%ld offset=%ld)\n",
@@ -570,6 +545,17 @@ void TaskCommsA(void *pvParameters) {
                 int prevCount = activeScaleCount;
                 if (parsedCount > 0 && parsedCount <= NUM_SCALES) {
                   activeScaleCount = parsedCount;
+                  if (parsedCount > prevCount && prevCount >= 0) {
+                    // Newly added scale slots must wait for both calibration and tare
+                    for (int i = prevCount; i < parsedCount; i++) {
+                      isTared[i] = false;
+                      isCalibrated[i] = false;
+                      tareOffset[i] = 0;
+                      currentWeight[i] = 0.0f;
+                      lastStableWeight[i] = 0.0f;
+                      lastConsumedWeights[i] = 0.0f;
+                    }
+                  }
                   int dtPins[NUM_SCALES] = { LOADCELL_DT1_PIN, LOADCELL_DT2_PIN, LOADCELL_DT3_PIN, LOADCELL_DT4_PIN, LOADCELL_DT5_PIN, LOADCELL_DT6_PIN };
                   multiScale.begin(dtPins, activeScaleCount, LOADCELL_SCK_PIN);
                   for (int i = 0; i < activeScaleCount; i++) {
@@ -640,7 +626,10 @@ void TaskCommsA(void *pvParameters) {
                   }
                 }
 
-                for (int i = activeScaleCount; i < NUM_SCALES; i++) isTared[i] = false;
+                for (int i = activeScaleCount; i < NUM_SCALES; i++) {
+                  isTared[i] = false;
+                  isCalibrated[i] = false;
+                }
                 
                 isPaired = true;
                 isCloudSynced = true;

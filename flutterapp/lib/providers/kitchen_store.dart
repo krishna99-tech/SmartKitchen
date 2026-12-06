@@ -126,9 +126,6 @@ class KitchenStore extends ChangeNotifier {
   bool _isHardwareOnline = false;
   bool get isHardwareOnline => _isHardwareOnline;
 
-  bool _isKitchenOccupied = false;
-  bool get isKitchenOccupied => _isKitchenOccupied;
-
   // ── Inventory (materials) ─────────────────────────────────────────────────
   Async<List<KMaterialStock>> _inventory = const AsyncIdle();
   Async<List<KMaterialStock>> get inventoryAsync => _inventory;
@@ -177,9 +174,6 @@ class KitchenStore extends ChangeNotifier {
       if (!_isHardwareOnline && reading.deviceId.isNotEmpty) {
         _isHardwareOnline = true;
       }
-      if (reading.occupied != null) {
-        _isKitchenOccupied = reading.occupied!;
-      }
       notifyListeners();
       
       // Mutate inventory locally for all events (even small updates) to avoid polling
@@ -189,14 +183,12 @@ class KitchenStore extends ChangeNotifier {
             final currentWeight = reading.currentWeightGrams ?? (reading.weights.isNotEmpty ? reading.weights.first : item.currentGrams) ?? item.currentGrams;
             final amount = (reading.amount ?? 0).abs();
             final isConsumption = reading.type == 'consumption';
-            final isUnattended = reading.occupied == false;
             
-            // Only add to consumed metrics if not an unattended shift
-            final usedToday = (isConsumption && !isUnattended) ? item.usedTodayGrams + amount : item.usedTodayGrams;
-            final usedWeek = (isConsumption && !isUnattended) ? item.usedThisWeekGrams + amount : item.usedThisWeekGrams;
+            final usedToday = isConsumption ? item.usedTodayGrams + amount : item.usedTodayGrams;
+            final usedWeek = isConsumption ? item.usedThisWeekGrams + amount : item.usedThisWeekGrams;
             
             final newlyBreached = item.weeklyLimitGrams > 0 && !item.weeklyLimitBreached && usedWeek > item.weeklyLimitGrams;
-            if (newlyBreached && isConsumption && !isUnattended) {
+            if (newlyBreached && isConsumption) {
               _notify('${item.name} weekly health limit exceeded!', 'warning', title: '⚠️ Health Alert', showPush: true);
             }
             
@@ -240,19 +232,15 @@ class KitchenStore extends ChangeNotifier {
       }
 
 
-      if (reading.type == 'consumption' || reading.type == 'refill' || reading.type == 'tare' || reading.type == 'presence' || reading.type == 'presence_update') {
+      if (reading.type == 'consumption' || reading.type == 'refill' || reading.type == 'tare') {
         final action = reading.type == 'tare' ? 'Zeroed' : 
-                       (reading.type == 'presence' || reading.type == 'presence_update' ? 'Motion Detected' : 
-                       (reading.type == 'consumption' ? 'Used' : 'Refilled'));
-        final material = reading.material ?? (reading.type == 'presence' || reading.type == 'presence_update' ? 'Kitchen Area' : 'Unknown Material');
+                       (reading.type == 'consumption' ? 'Used' : 'Refilled');
+        final material = reading.material ?? 'Unknown Material';
         final amount = reading.amount?.toInt() ?? 0;
         
-        final isOccupied = reading.occupied ?? true;
-        final title = reading.type == 'tare' ? 'Device Zeroed' : 
-                      (reading.type == 'presence' || reading.type == 'presence_update' ? (isOccupied ? 'User Entered' : 'User Left') : '$action $material');
+        final title = reading.type == 'tare' ? 'Device Zeroed' : '$action $material';
         final body = reading.type == 'tare' ? 'The device was zeroed (Tared).' : 
-                     (reading.type == 'presence' || reading.type == 'presence_update' ? (isOccupied ? 'Someone entered the kitchen.' : 'No motion detected.') : 
-                     '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}');
+                     '$amount grams ${reading.type == 'consumption' ? 'consumed' : 'added'}';
         
         // Add to internal notifications feed but do NOT show system push (prevents double push with FCM)
         _notify(body, 'info', title: title, showPush: false);
@@ -260,13 +248,12 @@ class KitchenStore extends ChangeNotifier {
         // Mutate activity locally
         if (_activity case AsyncData(value: final list)) {
           final newEvent = KEvent(
-            type: (reading.type == 'presence_update') ? 'presence' : reading.type!,
+            type: reading.type!,
             material: material,
             amountGrams: reading.amount ?? 0,
             happenedAt: DateTime.now(),
             title: title,
             detail: body,
-            occupied: isOccupied,
           );
           _activity = AsyncData([newEvent, ...list]);
         }
@@ -839,10 +826,6 @@ class KitchenStore extends ChangeNotifier {
     try {
       final list = await api.fetchActivity(id, range: range);
       _activity = AsyncData(list);
-      final latestPresence = list.where((e) => e.isPresence).firstOrNull;
-      if (latestPresence != null) {
-        _isKitchenOccupied = latestPresence.isOccupied;
-      }
     } catch (e) {
       _activity = AsyncError(e.toString());
     }
@@ -971,11 +954,6 @@ class KitchenStore extends ChangeNotifier {
     final sorted = List<KEvent>.from(acts)..sort((a, b) => b.happenedAt.compareTo(a.happenedAt));
     final newest = sorted.first;
     
-    // If the most recent event is the user leaving, instantly revert to Idle
-    if (newest.isPresence && (newest.title.contains('Left') || newest.title.contains('Empty'))) {
-      return "💤 Idle";
-    }
-    
     final now = DateTime.now();
     final currentHour = now.hour;
     
@@ -983,16 +961,14 @@ class KitchenStore extends ChangeNotifier {
     final thirtyMinsAgo = now.subtract(const Duration(minutes: 30));
     final recent = sorted.where((a) => a.happenedAt.isAfter(thirtyMinsAgo)).toList();
     
-    int pCount = 0;
     int cCount = 0;
     for (final e in recent) {
-      if (e.isPresence) pCount++;
       if (e.isConsumption && !e.isTare) cCount++;
     }
     
     if (recent.isEmpty && hoursSinceLast < 4) return "💤 Idle";
     
-    return _knnPredict(currentHour.toDouble(), pCount.toDouble(), cCount.toDouble(), hoursSinceLast);
+    return _knnPredict(currentHour.toDouble(), 0.0, cCount.toDouble(), hoursSinceLast);
   }
   
   String _knnPredict(double h, double p, double c, double idle) {

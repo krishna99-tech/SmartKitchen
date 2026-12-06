@@ -13,8 +13,6 @@ extern Adafruit_ILI9341 tft;
 extern SemaphoreHandle_t stateMutex;
 extern SemaphoreHandle_t displayMutex;
 extern SemaphoreHandle_t commsMutex;
-extern SemaphoreHandle_t pirPresenceSem;
-extern bool isHumanPresent;
 extern QueueHandle_t eventQueue;
 
 struct UpdateMessage {
@@ -38,6 +36,7 @@ extern float lastStableWeight[NUM_SCALES];
 extern long tareOffset[NUM_SCALES];
 extern bool isPaired;
 extern bool isTared[NUM_SCALES];
+extern bool isCalibrated[NUM_SCALES];
 extern int activeScaleCount;
 extern uint32_t seqCounter;
 

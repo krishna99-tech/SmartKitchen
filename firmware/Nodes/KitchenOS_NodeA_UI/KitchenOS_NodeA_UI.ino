@@ -19,7 +19,6 @@ void setup() {
   stateMutex = xSemaphoreCreateMutex();
   displayMutex = xSemaphoreCreateMutex();
   commsMutex = xSemaphoreCreateMutex();
-  pirPresenceSem = xSemaphoreCreateBinary();
   eventQueue = xQueueCreate(25, sizeof(UpdateMessage));
   displayQueue = xQueueCreate(16, sizeof(UiCommand));
   consumptionQueue = xQueueCreate(10, sizeof(ConsumptionEvent));

@@ -19,6 +19,7 @@ class DeviceSetupScreen extends StatefulWidget {
 
 class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
   late List<KSensorConfig> _sensors;
+  late int _initialConfiguredCount;
   bool _saving = false;
 
   @override
@@ -28,6 +29,7 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
     final initialCount = widget.device.sensors.isNotEmpty
         ? widget.device.sensors.length
         : (widget.device.sensorCount > 0 ? widget.device.sensorCount : 1);
+    _initialConfiguredCount = widget.device.isConfigured ? initialCount : 0;
 
     _sensors = List.generate(
       initialCount,
@@ -74,23 +76,34 @@ class _DeviceSetupScreenState extends State<DeviceSetupScreen> {
     }
 
     setState(() => _saving = true);
+    final normalizedSensors = _sensors
+        .map((s) => s.containerCapacity > 0
+            ? s
+            : s.copyWith(containerCapacity: 1000.0))
+        .toList();
     final store = context.read<KitchenStore>();
     final ok = await store.saveConfig(
       widget.device.id,
-      _sensors,
+      normalizedSensors,
       widget.device.isConfigured,
     );
     if (mounted) {
       setState(() => _saving = false);
       if (ok) {
         final updatedDevice = widget.device.copyWith(
-          sensors: _sensors,
-          sensorCount: _sensors.length,
+          sensors: normalizedSensors,
+          sensorCount: normalizedSensors.length,
         );
         await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => TareSyncScreen(device: updatedDevice),
+            builder: (_) => TareSyncScreen(
+              device: updatedDevice,
+              previouslyConfiguredCount:
+                  (_initialConfiguredCount > 0 && normalizedSensors.length > _initialConfiguredCount)
+                      ? _initialConfiguredCount
+                      : null,
+            ),
           ),
         );
         // Refresh devices AFTER returning from TareSyncScreen to properly unmount this screen
@@ -304,11 +317,11 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
       if (_nameCtrl.text != widget.sensor.materialName) {
         _nameCtrl.text = widget.sensor.materialName;
       }
-      final curCap = double.tryParse(_capacityCtrl.text.trim());
+      final curCap = double.tryParse(_capacityCtrl.text.trim()) ?? 0.0;
       if (curCap != widget.sensor.containerCapacity) {
         _capacityCtrl.text = widget.sensor.containerCapacity > 0
             ? widget.sensor.containerCapacity.toStringAsFixed(0)
-            : '1000';
+            : '';
       }
       final curLimit = double.tryParse(_limitCtrl.text.trim()) ?? 0.0;
       if (curLimit != widget.sensor.weeklyHealthLimit) {
@@ -331,7 +344,7 @@ class _SensorConfigCardState extends State<_SensorConfigCard> {
     final capParsed = double.tryParse(_capacityCtrl.text.trim());
     widget.onChanged(widget.sensor.copyWith(
       materialName: _nameCtrl.text,
-      containerCapacity: (capParsed != null && capParsed > 0) ? capParsed : 1000.0,
+      containerCapacity: (capParsed != null && capParsed > 0) ? capParsed : 0.0,
       weeklyHealthLimit: double.tryParse(_limitCtrl.text.trim()) ?? 0,
     ));
   }
