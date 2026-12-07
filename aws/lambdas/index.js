@@ -241,6 +241,9 @@ async function handleIotEvent(event) {
         // Intercept calibration events from ESP32 and broadcast them to the app
         if (event.event && event.event.startsWith('calibration_')) {
             const sIdx = event.sensorIndex !== undefined ? Number(event.sensorIndex) : 0;
+            if (deviceId) {
+                await markDeviceOnlineIfPaired(deviceId);
+            }
             await broadcastWebSocketMessage(deviceId, {
                 deviceId: deviceId,
                 type: event.event,
@@ -268,6 +271,11 @@ async function handleIotEvent(event) {
         const configResp = await docClient.send(new GetCommand({ TableName: DEVICE_TABLE, Key: { deviceId } }));
         const deviceData = configResp.Item || {};
         const labels = deviceData.labels || [];
+
+        // Keep DynamoDB isOnline/lastSeenAt fresh when live telemetry arrives (throttled to 60s if already online)
+        if (configResp.Item && (!deviceData.isOnline || (Date.now() - (deviceData.lastSeenAt || 0) > 60000))) {
+            await markDeviceOnlineIfPaired(deviceId);
+        }
 
         const incomingSeq = event.seq;
 
@@ -1292,7 +1300,19 @@ async function pairDevice(deviceId, dataCount, userId) {
         return respond(400, { error: "This device is already allocated. Try to pair with a different device!" });
     }
 
-    await docClient.send(new PutCommand({ TableName: DEVICE_TABLE, Item: { deviceId, ownerId: userId, isPaired: 1, configured: false, dataCount: dataCount || 1, labels: existing.Item ? (existing.Item.labels || []) : [] } }));
+    const item = {
+        deviceId,
+        ownerId: userId,
+        isPaired: 1,
+        configured: false,
+        dataCount: dataCount || 1,
+        labels: existing.Item ? (existing.Item.labels || []) : [],
+        isOnline: existing.Item ? Boolean(existing.Item.isOnline) : false
+    };
+    if (existing.Item && existing.Item.lastSeenAt) {
+        item.lastSeenAt = existing.Item.lastSeenAt;
+    }
+    await docClient.send(new PutCommand({ TableName: DEVICE_TABLE, Item: item }));
     return respond(200, { success: true });
 }
 
@@ -1428,6 +1448,25 @@ async function getIotEndpoint() {
     } catch (e) {
         console.error("Failed to get IoT endpoint:", e);
         return null; // fallback
+    }
+}
+
+async function markDeviceOnlineIfPaired(deviceId) {
+    try {
+        await docClient.send(new UpdateCommand({
+            TableName: DEVICE_TABLE,
+            Key: { deviceId },
+            UpdateExpression: "SET isOnline = :o, lastSeenAt = :ls",
+            ConditionExpression: "attribute_exists(deviceId)",
+            ExpressionAttributeValues: {
+                ":o": true,
+                ":ls": Date.now()
+            }
+        }));
+    } catch (err) {
+        if (err.name !== 'ConditionalCheckFailedException') {
+            console.error("Failed to mark device online in DynamoDB:", err);
+        }
     }
 }
 

@@ -767,6 +767,7 @@ class KitchenStore extends ChangeNotifier {
   Future<bool> calibrateDevice({required String deviceId, required String action, required String expectedStatus, required int scaleIndex}) async {
     _lastCalibrationError = null;
     try {
+      api.ensureLiveConnected(deviceId);
       final result = Completer<bool>();
       late StreamSubscription<KLiveReading> sub;
       sub = api.liveReadings.listen((reading) {

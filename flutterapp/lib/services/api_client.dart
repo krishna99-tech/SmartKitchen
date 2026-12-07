@@ -14,8 +14,22 @@ import 'auth_service.dart';
 /// REST → AWS API Gateway HTTP
 /// WebSocket → real-time sensor push
 class KApiClient {
-  String get _httpBase => dotenv.env['API_BASE_URL'] ?? 'https://ikisfipvve.execute-api.ap-southeast-1.amazonaws.com/Prod/';
-  String get _wsUrl => dotenv.env['WEBSOCKET_URL'] ?? 'wss://b8ue8ppa26.execute-api.ap-southeast-1.amazonaws.com/production';
+  static const String _defaultHttpBase =
+      'https://ikisfipvve.execute-api.ap-southeast-1.amazonaws.com/Prod/';
+  static const String _defaultWsUrl =
+      'wss://b8ue8ppa26.execute-api.ap-southeast-1.amazonaws.com/production';
+
+  String get _httpBase {
+    final v = dotenv.env['API_BASE_URL']?.trim();
+    if (v == null || v.isEmpty || v.contains('example.com')) return _defaultHttpBase;
+    return v;
+  }
+
+  String get _wsUrl {
+    final v = dotenv.env['WEBSOCKET_URL']?.trim();
+    if (v == null || v.isEmpty || v.contains('example.com')) return _defaultWsUrl;
+    return v;
+  }
 
   final KAuthService _auth;
   final _http = http.Client();
@@ -649,6 +663,12 @@ class KApiClient {
   // ══════════════════════════════════════════════════════════════════════════
   // WEBSOCKET – live weight push
   // ══════════════════════════════════════════════════════════════════════════
+
+  void ensureLiveConnected(String deviceId) {
+    if (_ws == null || _wsDeviceId != deviceId || _wsStopRequested) {
+      connectLive(deviceId);
+    }
+  }
 
   void connectLive(String deviceId) {
     disconnectLive();
