@@ -102,10 +102,11 @@ jobs:
             echo "Configuring release keystore for CI..."
             if [ -n "$KEYSTORE_BASE64" ]; then
               echo "Restoring permanent release keystore from secrets..."
-              echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+              printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/upload-keystore.jks
             elif [ ! -f android/app/upload-keystore.jks ]; then
               keytool -genkey -v -keystore android/app/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000 -storepass smartkitchen123 -keypass smartkitchen123 -dname "CN=KitchenOS, OU=KitchenOS, O=KitchenOS, L=City, S=State, C=US"
             fi
+            keytool -list -keystore android/app/upload-keystore.jks -storepass smartkitchen123 -alias upload > /dev/null
             echo "storePassword=smartkitchen123" > android/key.properties
             echo "keyPassword=smartkitchen123" >> android/key.properties
             echo "keyAlias=upload" >> android/key.properties
@@ -118,6 +119,10 @@ jobs:
           flutter build apk --release --build-name="${{ steps.versioning.outputs.app_version }}" --build-number="${{ steps.versioning.outputs.build_num }}"
           
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/KitchenOS.apk
+
+          # Verify APK signature (v1/v2/v3) before publishing to GitHub Releases
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs /tmp/KitchenOS.apk
           
           FILE_SIZE=$(du -h /tmp/KitchenOS.apk | cut -f1)
           echo "file_size=${FILE_SIZE}" >> $GITHUB_OUTPUT
