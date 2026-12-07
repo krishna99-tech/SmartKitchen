@@ -635,9 +635,24 @@ class KitchenStore extends ChangeNotifier {
     try {
       final ok = await api.saveDeviceConfig(deviceId, sensors, isUpdate);
       if (ok) {
+        if (isUpdate) {
+          if (_devices case AsyncData(value: final list)) {
+            final updated = list
+                .map((d) => d.id == deviceId
+                    ? d.copyWith(
+                        sensors: sensors,
+                        sensorCount: sensors.length,
+                        isConfigured: true,
+                      )
+                    : d)
+                .toList();
+            _devices = AsyncData(updated);
+            notifyListeners();
+          }
+        }
         _notify('Configuration saved!', 'success');
-        // Do NOT _loadDevices() here, because it instantly unmounts DeviceSetupScreen
-        // before we can push TareSyncScreen. Let the UI handle reloading.
+        // When !isUpdate, do NOT _loadDevices() here because it unmounts
+        // DeviceSetupScreen before TareSyncScreen can be pushed.
       }
       return ok;
     } catch (e) {
@@ -746,7 +761,11 @@ class KitchenStore extends ChangeNotifier {
     }
   }
 
+  String? _lastCalibrationError;
+  String? get lastCalibrationError => _lastCalibrationError;
+
   Future<bool> calibrateDevice({required String deviceId, required String action, required String expectedStatus, required int scaleIndex}) async {
+    _lastCalibrationError = null;
     try {
       final result = Completer<bool>();
       late StreamSubscription<KLiveReading> sub;
@@ -754,6 +773,10 @@ class KitchenStore extends ChangeNotifier {
         if (reading.deviceId == deviceId &&
             (reading.sensorIndex == scaleIndex || reading.sensorIndex == null) &&
             (reading.type == expectedStatus || reading.type == 'calibration_error')) {
+          if (reading.type == 'calibration_error') {
+            _lastCalibrationError =
+                'Scale ${scaleIndex + 1} reported a calibration error — check load cell wiring and weight.';
+          }
           if (!result.isCompleted) result.complete(reading.type == expectedStatus);
           sub.cancel();
         }
@@ -761,14 +784,18 @@ class KitchenStore extends ChangeNotifier {
       final sent = await api.sendDeviceCommand(deviceId, action);
       if (!sent) {
         await sub.cancel();
+        _lastCalibrationError = 'Failed to send calibration command to cloud.';
         return false;
       }
       return await result.future.timeout(const Duration(seconds: 15), onTimeout: () {
         sub.cancel();
+        _lastCalibrationError =
+            'Timed out waiting for Scale ${scaleIndex + 1} to respond — ensure the device is online.';
         return false;
       });
     } catch (e) {
       debugPrint('calibrateDevice error: $e');
+      _lastCalibrationError = 'Calibration error: $e';
       return false;
     }
   }

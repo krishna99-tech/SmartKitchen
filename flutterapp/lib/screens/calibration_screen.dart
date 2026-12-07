@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -65,7 +67,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         scaleIndex: _selectedScale,
       );
       if (!ok && mounted) {
-        setState(() => _errorMsg = 'Command failed — check device connection.');
+        setState(() => _errorMsg =
+            store.lastCalibrationError ?? 'Command failed — check device connection.');
       }
     } catch (e) {
       if (mounted) setState(() => _errorMsg = 'Error: $e');
@@ -203,7 +206,10 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   Widget _buildPickScale(bool isDark) {
     final store = context.watch<KitchenStore>();
     final sensors = widget.device.sensors;
-    final count = widget.device.sensorCount;
+    final count = math.max(widget.device.sensorCount, sensors.length).clamp(1, 6);
+    if (_selectedScale >= count) {
+      _selectedScale = 0;
+    }
     final textColor = isDark ? kFigmaWhite : kFigmaCharcoal;
 
     return Column(
@@ -371,10 +377,13 @@ class _CalibrationScreenState extends State<CalibrationScreen>
           child: FigmaPrimaryButton(
             icon: Icons.arrow_forward_rounded,
             text: 'Begin Calibration Wizard',
-            onPressed: () async {
-              await _sendCommand('calib_start_$_selectedScale', 'calibration_started');
-              if (_errorMsg == null) _nextStep();
-            },
+            isLoading: _busy,
+            onPressed: _busy
+                ? null
+                : () async {
+                    await _sendCommand('calib_start_$_selectedScale', 'calibration_started');
+                    if (_errorMsg == null) _nextStep();
+                  },
           ),
         ),
       ],
@@ -741,14 +750,18 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                 text: 'Go to Zero Scale & Tare Menu',
                 onPressed: () {
                   final store = Provider.of<KitchenStore>(context, listen: false);
-                  if (store.activeDevice != null) {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TareSyncScreen(device: store.activeDevice!),
-                      ),
-                    );
-                  }
+                  final active = store.activeDevice;
+                  final targetDevice = (active != null &&
+                          active.id == widget.device.id &&
+                          active.sensorCount >= widget.device.sensorCount)
+                      ? active
+                      : widget.device;
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TareSyncScreen(device: targetDevice),
+                    ),
+                  );
                 },
               ),
               SizedBox(height: 12.h),
