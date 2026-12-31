@@ -34,12 +34,12 @@ flowchart LR
 
     subgraph NODE_B ["Node B: Network & Gateway Controller"]
         BUZZ["Passive PWM Buzzer\nGPIO 12 (LEDC)"]
-        PIR["HC-SR501 PIR Sensor\nGPIO 33 (Motion)"]
-        BTN["Hardware Button\nGPIO 26 (Pair / Reset)"]
+        RST["Factory Reset Button\nGPIO 27 (Hold 3s)"]
+        BTN["Wi-Fi Re-Provision Button\nGPIO 26 (Hold 3s)"]
         BLE["BLE GATT Server\n(Wi-Fi Onboarding)"]
         WIFI["Wi-Fi 802.11 b/g/n\nTLS 1.2 mTLS Client"]
-        CORE_B0["Core 0: TaskNetwork (MQTT)"]
-        CORE_B1["Core 1: TaskButton & TaskPIR"]
+        CORE_B0["Core 0: TaskNetwork & TaskCommsB"]
+        CORE_B1["Core 1: TaskButton & Buzzer"]
     end
 
     NODE_A <==> UART <==> NODE_B
@@ -50,38 +50,33 @@ flowchart LR
 
 ## 📦 Firmware Directory Layout
 
-The primary, active codebase is located in [`firmware/main_ble/Nodes/`](firmware/main_ble/Nodes/):
+The primary, active codebase is located in [`firmware/Nodes/`](firmware/Nodes/):
 
 ```
 firmware/
-├── main_ble/
-│   └── Nodes/
-│       ├── KitchenOS_NodeA_UI/          # Node A: Display & Sensor Controller
-│       │   ├── KitchenOS_NodeA_UI.ino    # Setup and FreeRTOS task spawns
-│       │   ├── SensorManager.cpp / .h    # MultiHX711 sampling & stability engine
-│       │   ├── MultiHX711.cpp / .h       # 6-channel synchronized load cell driver
-│       │   ├── DisplayManager.cpp / .h   # ILI9341 320x240 SPI display renderer
-│       │   ├── CommsManager.cpp / .h     # Serial2 UART RX/TX with Node B
-│       │   ├── StorageManager.cpp / .h   # EEPROM tare and calibration retention
-│       │   ├── State.cpp / .h            # Global memory state and mutexes
-│       │   └── Config.h                  # Node A GPIO pins, thresholds & timing
-│       │
-│       └── KitchenOS_NodeB_Net/          # Node B: Gateway & Network Controller
-│           ├── KitchenOS_NodeB_Net.ino   # Setup and gateway tasks
-│           ├── BuzzerManager.cpp / .h    # PWM passive buzzer driver (GPIO 12)
-│           ├── NetworkManager.cpp / .h   # Wi-Fi, SNTP time & MQTT over mTLS
-│           ├── FleetProvisioning.cpp / .h# AWS IoT automated claim certificate onboarding
-│           ├── BleProvisioning.cpp / .h  # BLE GATT server for mobile credential sync
-│           ├── ButtonManager.cpp / .h    # Debounced input & reset handler (GPIO 26)
-│           ├── CommsManager.cpp / .h     # Serial2 UART bridge to Node A
-│           ├── StorageManager.cpp / .h   # NVS flash preferences storage
-│           ├── State.cpp / .h            # Network & appliance state
-│           └── Config.h                  # Node B GPIO pins & AWS credentials
-│
-└── claimcertificates/                   # AWS IoT Core X.509 Claim Certificates
-    ├── 07390a19fd...-certificate.pem.crt
-    ├── 07390a19fd...-private.pem.key
-    └── AmazonRootCA1.pem
+└── Nodes/
+    ├── KitchenOS_NodeA_UI/               # Node A: Display & Sensor Controller
+    │   ├── KitchenOS_NodeA_UI.ino        # Setup and FreeRTOS task spawns
+    │   ├── SensorManager.cpp / .h        # MultiHX711 sampling & stability engine
+    │   ├── MultiHX711.cpp / .h           # 6-channel synchronized load cell driver
+    │   ├── DisplayManager.cpp / .h       # ILI9341 320x240 SPI display renderer
+    │   ├── CommsManager.cpp / .h         # Serial2 UART RX/TX with Node B
+    │   ├── StorageManager.cpp / .h       # EEPROM (v0x06) & SPIFFS display state
+    │   ├── State.cpp / .h                # Global memory state and mutexes
+    │   └── Config.h                      # Node A GPIO pins, thresholds & timing
+    │
+    └── KitchenOS_NodeB_Net/              # Node B: Gateway & Network Controller
+        ├── KitchenOS_NodeB_Net.ino       # Setup and gateway tasks
+        ├── BuzzerManager.cpp / .h        # PWM passive buzzer driver (GPIO 12)
+        ├── NetworkManager.cpp / .h       # Wi-Fi, SNTP time & MQTT over mTLS
+        ├── FleetProvisioning.cpp / .h    # AWS IoT automated claim cert onboarding
+        ├── BleProvisioning.cpp / .h      # BLE GATT server for Wi-Fi onboarding
+        ├── ButtonManager.cpp / .h        # Factory reset hold handler (GPIO 27)
+        ├── CommsManager.cpp / .h         # Serial2 UART bridge to Node A
+        ├── StorageManager.cpp / .h       # SPIFFS certs & NVS Wi-Fi storage
+        ├── State.cpp / .h                # Network & appliance state
+        ├── Config.h                      # Node B GPIO pins & EEPROM offsets
+        └── secrets.example.h             # Template -> copy to gitignored secrets.h
 ```
 
 ---
@@ -96,7 +91,7 @@ firmware/
   * **Core 1:** `TaskSensor` (Priority 2) reads HX711 ADCs, evaluates container presence, and evaluates stability; `TaskDisplay` (Priority 1) refreshes the 320x240 SPI screen at 100ms intervals.
 
 ### 2. Node B: Network Gateway & Multi-Pattern Buzzer
-* **Passive PWM Buzzer Engine ([`BuzzerManager.cpp`](firmware/main_ble/Nodes/KitchenOS_NodeB_Net/BuzzerManager.cpp)):**  
+* **Passive PWM Buzzer Engine ([`BuzzerManager.cpp`](firmware/Nodes/KitchenOS_NodeB_Net/BuzzerManager.cpp)):**  
   Uses ESP32 `LEDC` hardware PWM on **GPIO 12** at a 50% duty cycle for maximum acoustic resonance:
   * **`TONE_LONG_ALERT` (Tone 1):** Solid **2800 Hz** tone for **5.0 seconds** (triggered on health limits exceeded or low-stock alerts).
   * **`TONE_CONFIRM` (Tone 2):** Rising triad (**1500 Hz** $\rightarrow$ **2000 Hz** $\rightarrow$ **2600 Hz**, 130ms each) for pairing and Wi-Fi success.
@@ -119,16 +114,16 @@ firmware/
 | | Data 4 (`DT4` - Scale 4) | **GPIO 4** |
 | | Data 5 (`DT5` - Scale 5) | **GPIO 33** |
 | | Data 6 (`DT6` - Scale 6) | **GPIO 13** |
-| **ILI9341 Display** | SPI MOSI / SCK / CS / DC | Standard VSPI (`MOSI: 23`, `SCK: 18`, `CS: 15`, `DC: 2`) |
-| | Backlight Control | **GPIO 21** |
+| **ILI9341 Display** | SPI (`MOSI` / `MISO` / `SCK`) | **GPIO 23 / 19 / 18** |
+| | Control (`CS` / `DC` / `RST`) | **GPIO 25 / 22 / 21** |
 | **Inter-Node UART** | Serial2 RX / TX | **RX: 16, TX: 17** |
 
 ### Node B (Network & Alerts)
 | Peripheral | Function / Line | ESP32 GPIO |
 |---|---|---|
-| **Passive Buzzer** | Hardware PWM (LEDC Channel 0) | **GPIO 12** |
-| **PIR Motion Sensor**| Digital Input (Presence Detection)| **GPIO 33** |
-| **Hardware Button** | Pull-up Input (Pairing / Reset) | **GPIO 26** |
+| **Passive Buzzer** | Hardware PWM (LEDC) | **GPIO 12** |
+| **Factory Reset Button** | Pull-up Input (`RESET_BTN_PIN`, hold > 3s) | **GPIO 27** |
+| **Wi-Fi Provision Button** | Active-low Input (`BUTTON_PIN`, hold 3s) | **GPIO 26** |
 | **Inter-Node UART** | Serial2 RX / TX | **RX: 16, TX: 17** |
 
 ---
@@ -153,13 +148,15 @@ firmware/
 * **Core Debug Level:** `None` (or `Info` for serial diagnostics)
 
 ### Flashing Steps
-1. **Flash Node A:**
-   * Open [`firmware/main_ble/Nodes/KitchenOS_NodeA_UI/KitchenOS_NodeA_UI.ino`](firmware/main_ble/Nodes/KitchenOS_NodeA_UI/KitchenOS_NodeA_UI.ino).
+1. **Configure Node B Secrets:**
+   * Copy [`firmware/Nodes/KitchenOS_NodeB_Net/secrets.example.h`](firmware/Nodes/KitchenOS_NodeB_Net/secrets.example.h) to `firmware/Nodes/KitchenOS_NodeB_Net/secrets.h` (gitignored).
+   * Fill in `SECRET_AWS_IOT_ENDPOINT`, `SECRET_CLAIM_CERT`, and `SECRET_CLAIM_KEY` (Wi-Fi credentials are provisioned over BLE from the Flutter app, not hardcoded).
+2. **Flash Node A:**
+   * Open [`firmware/Nodes/KitchenOS_NodeA_UI/KitchenOS_NodeA_UI.ino`](firmware/Nodes/KitchenOS_NodeA_UI/KitchenOS_NodeA_UI.ino).
    * Connect Node A via USB and hit **Upload**.
-2. **Flash Node B:**
-   * Open [`firmware/main_ble/Nodes/KitchenOS_NodeB_Net/KitchenOS_NodeB_Net.ino`](firmware/main_ble/Nodes/KitchenOS_NodeB_Net/KitchenOS_NodeB_Net.ino).
-   * Verify AWS IoT Core endpoint and Wi-Fi credentials in `Config.h`.
+3. **Flash Node B:**
+   * Open [`firmware/Nodes/KitchenOS_NodeB_Net/KitchenOS_NodeB_Net.ino`](firmware/Nodes/KitchenOS_NodeB_Net/KitchenOS_NodeB_Net.ino).
    * Connect Node B via USB and hit **Upload**.
-3. **Verify Inter-Node Link:**
+4. **Verify Inter-Node Link:**
    * Open Serial Monitor at **115200 baud**.
-   * Node B will output `[Buzzer] Initialized Passive Buzzer PWM on GPIO 12` and initiate inter-node UART synchronization with Node A.
+   * Node B will output `[Buzzer] Initialized Passive Buzzer PWM on GPIO 12 (3 Tones)` and respond to Node A's `request_sync` over `Serial2`.
