@@ -9,8 +9,8 @@
 </p>
 
 > [!NOTE]
-> **Branch Edition:** `feature/passive-buzzer-patterns`  
-> This branch is strictly isolated for **Edge Microcontroller Firmware**. It houses the dual ESP32 microcontroller architecture, FreeRTOS multitasking subsystems, HX711 multi-channel load cell sampling, SPI display drivers, BLE provisioning, and the multi-pattern PWM passive buzzer engine.
+> **Branch Edition:** `production`  
+> This is the **Production** branch for the complete KitchenOS ecosystem. It houses the **Dual-ESP32 Edge Firmware** (`firmware/Nodes/`), **AWS Serverless Cloud Brain** (`aws/`), **Flutter Mobile Client** (`flutterapp/`), **Admin Portal** (`admin_portal/`), **CI/CD Workflows** (`.github/`), and **System Documentation** (`docs/`).
 
 ---
 
@@ -21,7 +21,7 @@ KitchenOS distributes embedded responsibilities across two ESP32 microcontroller
 ```mermaid
 flowchart LR
     subgraph NODE_A ["Node A: UI & Sensor Controller"]
-        TFT["2.8\" ILI9341 SPI Display\n(320x240 RGB)"]
+        TFT["2.8-inch ILI9341 SPI Display\n(320x240 RGB)"]
         HX["MultiHX711 (6x Load Cells)\nShared Clock SCK: 32"]
         EEPROM["EEPROM Storage\n(Tare Offsets & Cal Factors)"]
         CORE_A0["Core 0: UART TaskCommsA"]
