@@ -3,7 +3,7 @@ name: Build Flutter APK & Publish to GitHub Releases
 on:
   push:
     branches:
-      - work-from-8e09dc8
+      - production
       - admin-portal
       - main
     paths:

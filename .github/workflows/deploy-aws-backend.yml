@@ -3,7 +3,7 @@ name: Deploy KitchenOS AWS Backend (All 4 Functions)
 on:
   push:
     branches:
-      - work-from-8e09dc8
+      - production
       - admin-portal
       - main
     paths:
